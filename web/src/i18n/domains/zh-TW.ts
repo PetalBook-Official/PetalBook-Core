@@ -122,14 +122,6 @@ export const domainsZhTW = {
     badge: { auto: '自動加入', request: '需核准' },
     saved: '已儲存',
   },
-  // 按邮箱域名加入的人得到的角色（domains.joinRole），自动加入和批准申请都用它。
-  joinRole: {
-    title: '加入者的角色',
-    help: '透過電子郵件網域加入本組織的使用者所獲得的角色，無論是直接加入，還是在管理員核准申請之後。透過此方式加入的使用者不會成為管理員。',
-    label: '加入時的角色',
-    roles: { member: '成員', viewer: '唯讀' } as Record<string, string>,
-    saved: '已儲存',
-  },
   // 关闭加入方式或移除域名会取消正在等待的申请（domain_join_off）。
   joinOff: {
     title: (domain: string) => `取消 ${domain} 上等待中的申請？`,

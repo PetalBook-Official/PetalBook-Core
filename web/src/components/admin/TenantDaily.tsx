@@ -9,7 +9,7 @@ import { SourceList } from './daily/SourceList'
 import { useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
 import { SettingsDraft } from './settings/draft'
-import { UseSite } from './settings/UseSite'
+import { OrgLine } from './settings/Sections'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 const to = tm.orgDaily
@@ -34,7 +34,6 @@ export function OrgDaily() {
 export function TenantDaily({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
   const off = settings.data?.settings.find((s) => s.key === OWN_DAILY)?.effective === false
-  const useSite = settings.data?.settings.find((s) => s.key === USE_SITE_APIS)
   if (settings.isPending) return <SectionSkeleton />
   if (settings.isError)
     return <ErrorState error={settings.error} message={to.loadFailed} onRetry={() => void settings.refetch()} />
@@ -51,11 +50,7 @@ export function TenantDaily({ tenant }: { tenant: string }) {
       ) : (
         <Own tenant={tenant} />
       )}
-      {useSite && (
-        <div className="max-w-3xl">
-          <UseSite tenant={tenant} setting={useSite} words={to.useSite} slot="org-daily-usesite" />
-        </div>
-      )}
+      <OrgLine tenant={tenant} settingKey={USE_SITE_APIS} />
     </SettingsDraft>
   )
 }

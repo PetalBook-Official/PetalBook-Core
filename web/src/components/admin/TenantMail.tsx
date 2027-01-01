@@ -32,7 +32,7 @@ import { useScope } from './TenantScope'
 import { RowActionsMenu } from './RowActionsMenu'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
-import { UseSite } from './settings/UseSite'
+import { OrgLine } from './settings/Sections'
 import { ownTenantOf } from '@/lib/access'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -56,11 +56,10 @@ export function OrgMail() {
 }
 
 // One component for the organization's console and the site's page of a tenant: whether the organization has the
-// feature, its server, a test message, and the switch that lends it the site's mail while it has none.
+// feature, its server, a test message, and the line that lends it the site's mail while it has none.
 export function TenantMail({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
   const off = settings.data?.settings.find((s) => s.key === OWN_SENDER)?.effective === false
-  const useSite = settings.data?.settings.find((s) => s.key === USE_SITE)
   if (settings.isPending) return <SectionSkeleton />
   if (settings.isError)
     return <ErrorState error={settings.error} message={to.loadFailed} onRetry={() => void settings.refetch()} />
@@ -75,15 +74,7 @@ export function TenantMail({ tenant }: { tenant: string }) {
       ) : (
         <OwnServer tenant={tenant} />
       )}
-      {useSite && (
-        <UseSite
-          tenant={tenant}
-          setting={useSite}
-          words={to.useSite}
-          slot="org-mail-usesite"
-          dependsOn={`org-mail:${tenant}`}
-        />
-      )}
+      <OrgLine tenant={tenant} settingKey={USE_SITE} after={`org-mail:${tenant}`} />
     </SettingsDraft>
   )
 }

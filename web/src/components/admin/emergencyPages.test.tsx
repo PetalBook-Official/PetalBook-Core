@@ -27,9 +27,8 @@ afterEach(async () => {
   m = undefined
 })
 
-// Not lines of the fixtures' organization: the join role has its own control beside the domains, and the others are
-// left out for a reader who has nothing to choose in them.
-const NOT_LINES = ['domains.joinRole', 'moderation.filter', 'todos.email']
+// Not lines of the fixtures' organization: they are left out for a reader who has nothing to choose in them.
+const NOT_LINES = ['moderation.filter', 'todos.email']
 
 const routes = (
   <SidebarProvider>
@@ -133,8 +132,8 @@ describe('the administration held by an emergency proof', () => {
       for (const part of document.querySelectorAll('[data-slot="admin-page-content"] [data-edits]'))
         for (const edited of part.getAttribute('data-edits')!.split(' ')) forms.add(edited)
     }
-    // The role of who joins by a domain, beside the domains, with none verified; no other key comes by a control.
-    expect([...forms]).toEqual(['domains.joinRole'])
+    // No key comes by a control of its own: the role of who joins by a domain is a line beside the domains.
+    expect([...forms]).toEqual([])
     expect([...lines].sort()).toEqual(KEYS.filter((k) => !NOT_LINES.includes(k)))
     // Every request of the administration is one the proof reaches.
     const beyond = m.requests

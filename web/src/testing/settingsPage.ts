@@ -1,5 +1,6 @@
 import { act } from 'react'
 import { orgPlace, sitePlace } from '@/components/admin/settings/places'
+import { tt } from '@/i18n/tenants'
 import { click, settle } from './harness'
 
 // The Settings page saves as one (components/admin/settings): a changed row is marked, and the save bar at the bottom
@@ -114,4 +115,15 @@ export async function openSetting(key: string, org?: string) {
 export async function customValue(root: ParentNode | null) {
   const custom = root?.querySelector<HTMLElement>('[data-slot="usual-value"] [role="radio"][data-value="custom"]')
   if (custom && custom.getAttribute('aria-checked') !== 'true') await click(custom)
+}
+
+// An organization's line of a key, opened, with a value of its own where it followed the level above. Returns the line.
+export async function ownLine(key: string) {
+  await revealSetting(key)
+  const row = () => document.querySelector<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)!
+  const closed = row().querySelector('[data-slot="open-row"][aria-expanded="false"]')
+  if (closed) await click(closed)
+  const follow = row().querySelector<HTMLElement>(`[role="switch"][aria-label$="${tt.settings.follow}"]`)
+  if (follow?.getAttribute('aria-checked') === 'true') await click(follow)
+  return row()
 }

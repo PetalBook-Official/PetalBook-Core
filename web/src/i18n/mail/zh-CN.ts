@@ -282,14 +282,6 @@ export const mailZhCN = {
     testSending: '正在发送…',
     testOk: '测试邮件已发出。',
     testFailed: (message: string) => `发送失败：${message}`,
-    useSite: {
-      title: '借用站点的发信',
-      label: '没有自己的发信服务器时，通过站点的发信服务器发信',
-      help: '关闭后，在组织设置好自己的发信服务器之前，将无法发出邀请和通知；验证和找回密码的邮件不受影响。',
-      lockedOn: '站点已将其锁定为开启，不能关闭。',
-      lockedOff: '站点已将其锁定为关闭，不能开启。',
-      onlyOff: '站点限制只能关闭，不能再开启。',
-    },
     errors: {
       mail_insecure: '组织的发信服务器不允许不加密，请选择 STARTTLS 或 TLS。',
       mail_from_required: '启用发信须先填写发件人地址。',
@@ -311,14 +303,6 @@ export const mailZhCN = {
       site: '目前组织成员使用的是站点的接口（组织未开启自己的接口）。',
       none: '目前没有接口为组织成员提供文字：组织未开启自己的接口，站点的接口也对其关闭。',
     } as Record<string, string>,
-    useSite: {
-      title: '借用站点的接口',
-      label: '未开启自己的接口时，使用站点的接口',
-      help: '关闭：在组织开启自己的接口之前，没有外部的每日一句。开启了自己的接口时，始终使用自己的接口。',
-      lockedOn: '站点已将其锁定为开启，不能关闭。',
-      lockedOff: '站点已将其锁定为关闭，不能开启。',
-      onlyOff: '站点只允许将其关闭，不能开启。',
-    },
   },
   orgCaptcha: {
     tab: '验证码',

@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { useSiteSettings, useTenantSettings } from '@/api/admin'
+import { useSiteSettings, useTenant, useTenantSettings } from '@/api/admin'
+import { useSession } from '@/api/hooks'
 import type { TenantSetting } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { SettingsNote } from '@/components/settings/SettingsParts'
@@ -9,9 +10,11 @@ import { SectionSkeleton, SettingsTableSkeleton } from '@/components/skeletons'
 import { tt } from '@/i18n/tenants'
 import { chunk } from '@/lib/chunk'
 import { useLeavesOutHeld } from '@/lib/siteLimit'
+import { ownTenantOf } from '@/lib/access'
 import type { AdminSection } from '@/lib/urls'
 import { AdminTabs } from '../AdminTabs'
 import { SecretsSection } from '../SecretsSection'
+import { useAcrossSite } from '../TenantScope'
 import { nothingToChoose, SiteRow, siteForced, TenantRow, tenantForced, type RowExtra } from '../SettingsPanel'
 import { TenantLogo } from '../TenantLogo'
 import { Arranged, useAskedSetting, type FoldForm } from './Arranged'
@@ -192,6 +195,54 @@ export function OrgLines({
       </div>
       {lines}
     </div>
+  )
+}
+
+// The ordinary line of one key among the parts of a page that is about it (who joins by a domain, borrowing the site's
+// mail and daily text, SCIM): the value, following the level above, the rule for the level below, and the site's note,
+// lock and, on the site's page of the organization, its force.
+export function OrgLine({
+  tenant,
+  settingKey,
+  after,
+  leaveOut = false,
+}: {
+  tenant: string
+  settingKey: string
+  // The id of the page's entry that is saved before this is switched off.
+  after?: string
+  // Not there for one who is not told what the site holds, where there is nothing to choose.
+  leaveOut?: boolean
+}) {
+  const q = useTenantSettings(tenant)
+  const isSite = useAcrossSite()
+  const own = ownTenantOf(useSession().data?.user)
+  const other = useTenant(own?.id === tenant ? null : tenant)
+  const leavesOut = useLeavesOutHeld()
+  const asked = useAskedSetting()
+  const s = q.data && tenantRows(q.data.settings).find((x) => x.key === settingKey)
+  if (!q.data || !s || (leaveOut && leavesOut && nothingToChoose(s))) return null
+  const name = (own?.id === tenant ? own.name : other.data?.name) ?? ''
+  const forced = tenantForced(q.data.settings)
+  return (
+    <Arranged
+      items={[s]}
+      groupOf={() => 'first'}
+      rowId={() => `tenant:${tenant}:${settingKey}`}
+      asked={asked}
+      openRow={asked ? `tenant:${tenant}:${asked}` : undefined}
+      row={(x) => (
+        <TenantRow
+          key={`${tenant}:${x.key}:${JSON.stringify([x.site, x.tenant])}`}
+          tenant={tenant}
+          org={name}
+          s={x}
+          isSite={isSite}
+          forced={forced}
+          extra={after ? { after: () => after } : undefined}
+        />
+      )}
+    />
   )
 }
 

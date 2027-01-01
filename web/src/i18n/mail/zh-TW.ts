@@ -286,14 +286,6 @@ export const mailZhTW = {
     testSending: '正在傳送…',
     testOk: '測試郵件已發出。',
     testFailed: (message: string) => `傳送失敗：${message}`,
-    useSite: {
-      title: '借用網站的寄信',
-      label: '沒有自己的寄件伺服器時，透過網站的寄件伺服器寄信',
-      help: '關閉後，在組織設定好自己的寄件伺服器之前，將無法發出邀請和通知；驗證和找回密碼的郵件不受影響。',
-      lockedOn: '網站已將其鎖定為開啟，不能關閉。',
-      lockedOff: '網站已將其鎖定為關閉，不能開啟。',
-      onlyOff: '網站限制只能關閉，不能再開啟。',
-    },
     errors: {
       mail_insecure: '組織的寄件伺服器不允許不加密，請選擇 STARTTLS 或 TLS。',
       mail_from_required: '啟用寄信須先填寫寄件者地址。',
@@ -315,14 +307,6 @@ export const mailZhTW = {
       site: '目前組織成員使用的是網站的介面（組織未開啟自己的介面）。',
       none: '目前沒有介面為組織成員提供文字：組織未開啟自己的介面，網站的介面也對其關閉。',
     } as Record<string, string>,
-    useSite: {
-      title: '借用網站的介面',
-      label: '未開啟自己的介面時，使用網站的介面',
-      help: '關閉：在組織開啟自己的介面之前，沒有外部的每日一句。開啟了自己的介面時，始終使用自己的介面。',
-      lockedOn: '網站已將其鎖定為開啟，不能關閉。',
-      lockedOff: '網站已將其鎖定為關閉，不能開啟。',
-      onlyOff: '網站只允許將其關閉，不能開啟。',
-    },
   },
   orgCaptcha: {
     tab: '驗證碼',

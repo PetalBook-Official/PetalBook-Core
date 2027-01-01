@@ -310,14 +310,6 @@ export const mailEn: MailMessages = {
     testSending: 'Sending…',
     testOk: 'The test message was sent.',
     testFailed: (message: string) => `Not sent: ${message}`,
-    useSite: {
-      title: "Borrow the site's mail",
-      label: "With no mail server of its own, send through the site's",
-      help: 'Off: the organization sends no invitations or notices until it has a server of its own. Verification and password reset mail is not affected.',
-      lockedOn: 'The site has locked this on; it cannot be turned off.',
-      lockedOff: 'The site has locked this off; it cannot be turned on.',
-      onlyOff: 'The site only lets this be turned off, not on.',
-    },
     errors: {
       mail_insecure: "An organization's mail server may not be unencrypted; use STARTTLS or TLS.",
       mail_from_required: 'Enter the sender address to enable mail.',
@@ -341,14 +333,6 @@ export const mailEn: MailMessages = {
       site: "Right now the organization's people get the text from the site's interfaces (it has none of its own switched on).",
       none: "Right now no interface gives the organization's people a text: it has none of its own switched on, and the site's are off for it.",
     } as Record<string, string>,
-    useSite: {
-      title: "Borrow the site's interfaces",
-      label: "With no interface of its own switched on, use the site's",
-      help: 'Off: the organization has no external daily text until it switches on an interface of its own. An organization with an interface of its own switched on always uses its own.',
-      lockedOn: 'The site has locked this on; it cannot be turned off.',
-      lockedOff: 'The site has locked this off; it cannot be turned on.',
-      onlyOff: 'The site only lets this be turned off, not on.',
-    },
   },
   orgCaptcha: {
     tab: 'Captcha',

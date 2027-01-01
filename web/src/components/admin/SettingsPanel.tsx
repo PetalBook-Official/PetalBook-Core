@@ -1129,8 +1129,9 @@ export function TenantRow({
   forced,
   extra,
 }: {
-  // A control and words of its own for the value (the third-party lines').
-  extra?: Pick<RowExtra, 'editor' | 'words'>
+  // A control and words of its own for the value (the third-party lines'), and an entry of the page that has to be
+  // sent first where the value is switched off.
+  extra?: Pick<RowExtra, 'editor' | 'words' | 'after'>
   tenant: string
   org: string
   s: TenantSetting
@@ -1216,7 +1217,7 @@ export function TenantRow({
     rowId,
     dirty,
     () => change,
-    undefined,
+    (follow ? s.effective : value) === false ? extra?.after : undefined,
     () =>
       widening(
         s.key,

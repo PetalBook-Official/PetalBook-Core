@@ -1,16 +1,15 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { KeyRound, Trash2 } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { usePutSetting, useScim, useScimChange } from '@/api/admin'
+import { useScim, useScimChange } from '@/api/admin'
 import { ApiError } from '@/api/client'
-import { keys, useSession } from '@/api/hooks'
+import { useSession } from '@/api/hooks'
 import type { CreatedScimToken, ScimToken } from '@/api/types'
-import { Field, FormNotice } from '@/components/auth/Field'
+import { Field } from '@/components/auth/Field'
 import { AddButton, FormDialog } from '@/components/people/FormDialog'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
-import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
+import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +21,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { ownTenantOf } from '@/lib/access'
 import { relativeTime } from '@/lib/time'
@@ -31,6 +29,8 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, UseGuideButton, type GuideStepDef } from '@/components/guide/Guide'
 import { RecordField } from './DomainsSection'
 import { useScope } from './TenantScope'
+import { SettingsDraft } from './settings/draft'
+import { OrgLine } from './settings/Sections'
 import { CARD_EDGE } from '@/lib/density'
 import { usePrivate } from '@/lib/privateEntry'
 
@@ -46,7 +46,10 @@ export function OrgScim() {
   const own = ownTenantOf(useSession().data?.user)?.id ?? ''
   return (
     <div className="max-w-3xl">
-      <ScimSection tenant={scope ?? own} />
+      {/* Turning it on is a setting of the organization's, saved with the page's bar. */}
+      <SettingsDraft key={scope ?? own} className="grid min-w-0 grid-cols-1">
+        <ScimSection tenant={scope ?? own} />
+      </SettingsDraft>
     </div>
   )
 }
@@ -65,7 +68,7 @@ export function ScimSection({ tenant }: { tenant: string }) {
     <SettingsSection title={ts.title} description={ts.help} id={`scim-${tenant}`}>
       <UseGuideButton />
       <div className="grid min-w-0 gap-4" data-slot="scim">
-        <EnableRow tenant={tenant} enabled={enabled} />
+        <OrgLine tenant={tenant} settingKey="features.scim" />
         <div className={`grid min-w-0 gap-2 rounded-lg border p-4 ${CARD_EDGE}`} data-slot="scim-endpoint">
           <h4 className="text-sm font-medium">{ts.endpoint.title}</h4>
           <RecordField label={ts.endpoint.label} text={endpoint} />
@@ -110,7 +113,7 @@ export function ScimSection({ tenant }: { tenant: string }) {
       title: g.enable.title,
       outside: false,
       body: <p>{g.enable.body}</p>,
-      children: <EnableRow tenant={tenant} enabled={enabled} />,
+      children: <OrgLine tenant={tenant} settingKey="features.scim" />,
       ready: enabled,
       hint: g.enable.needed,
     },
@@ -164,38 +167,6 @@ export function ScimSection({ tenant }: { tenant: string }) {
       }
       form={plain}
     />
-  )
-}
-
-// Turning it on is the organization's own setting (features.scim), which the site may lock.
-function EnableRow({ tenant, enabled }: { tenant: string; enabled: boolean }) {
-  const put = usePutSetting()
-  const qc = useQueryClient()
-  const id = useId()
-  const [error, setError] = useState('')
-  const change = (on: boolean) => {
-    setError('')
-    put.mutate(
-      { tenant, key: 'features.scim', value: on },
-      {
-        onSuccess: () => {
-          // What the page reads is the answer of its own route, which the setting's change does not move.
-          void qc.invalidateQueries({ queryKey: keys.scim(tenant) })
-          toast.success(on ? ts.enable.on : ts.enable.off)
-        },
-        onError: (e) => setError(explain(e, ts.enable.failed)),
-      },
-    )
-  }
-  return (
-    <div className="grid min-w-0 gap-1" data-slot="scim-enable" data-edits="features.scim">
-      <SettingsRows>
-        <SettingsRow inline title={ts.enable.label} help={ts.enable.help} controlId={id}>
-          <Switch id={id} checked={enabled} disabled={put.isPending} onCheckedChange={change} />
-        </SettingsRow>
-      </SettingsRows>
-      <FormNotice>{error}</FormNotice>
-    </div>
   )
 }
 

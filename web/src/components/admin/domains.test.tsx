@@ -1,3 +1,4 @@
+import { ownLine, savePage } from '@/testing/settingsPage'
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
@@ -68,6 +69,12 @@ const buttonIn = (root: ParentNode | null, label: string) =>
   ([...(root?.querySelectorAll('button') ?? [])].find(
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   ) ?? null) as HTMLButtonElement | null
+
+// The role's line, opened with a value of the organization's own: the choice under it.
+const roleSelect = async () => {
+  const row = await ownLine('domains.joinRole')
+  return row.querySelector<HTMLSelectElement>(`select[aria-label="${tt.settings.names['domains.joinRole']}"]`)!
+}
 
 describe("a tenant's email domains", () => {
   it('claims a domain and shows its TXT and CNAME records once, each with a copy button', async () => {
@@ -273,11 +280,10 @@ describe("a tenant's email domains", () => {
         ]
       },
     )
-    await settle(() => document.querySelector('[data-slot="join-role"]') !== null, 'the role setting')
-    const select = document.querySelector<HTMLSelectElement>('[data-slot="join-role"] select')!
+    const select = await roleSelect()
     expect([...select.options].map((o) => o.value)).toEqual(['member', 'viewer'])
     expect(select.value).toBe('member')
-    expect(document.body.textContent).toContain(tdom.joinRole.title)
+    expect(document.body.textContent).toContain(tt.settings.names['domains.joinRole'])
   })
 
   it.each([
@@ -285,12 +291,15 @@ describe("a tenant's email domains", () => {
     ['its own console', (id: string) => `/admin/t/${id}/security/sso`],
   ])('the role of people who join by domain can be set with no verified domain, from %s', async (_, path) => {
     await open(path)
-    await settle(() => document.querySelector('[data-slot="join-role"]') !== null, 'the role setting')
-    const select = document.querySelector<HTMLSelectElement>('[data-slot="join-role"] select')!
+    const select = await roleSelect()
     expect(select.disabled).toBe(false)
     await type(select, 'viewer')
-    await settle(() => document.body.textContent!.includes(tdom.joinRole.saved), 'saved')
-    expect(document.querySelectorAll('[data-slot="join-role"]')).toHaveLength(1)
+    await savePage()
+    await settle(
+      () => m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/domains.joinRole')),
+      'saved',
+    )
+    expect(document.querySelectorAll('[data-key="domains.joinRole"]')).toHaveLength(1)
   })
 
   it("the site's list shows each state as a dot, keeps transfer under the menu, and narrows by state with a chip", async () => {

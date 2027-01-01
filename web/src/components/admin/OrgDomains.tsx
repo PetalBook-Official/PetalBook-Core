@@ -4,7 +4,8 @@ import { known } from '@/lib/known'
 import { PanelSkeleton } from '@/components/skeletons'
 import { tsec } from '@/i18n/security'
 import { DomainsSection } from './DomainsSection'
-import { JOIN_ROLE_KEY, JoinRole } from './JoinRole'
+import { SettingsDraft } from './settings/draft'
+import { OrgLine } from './settings/Sections'
 import { JoinRequests } from './JoinRequests'
 import { ProvidersSection } from './ProvidersSection'
 import { useScope } from './TenantScope'
@@ -28,7 +29,6 @@ export function OrgDomains() {
 export function TenantSignin({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
   const feature = (key: string) => settings.data?.settings.find((s) => s.key === key)?.effective
-  const joinRole = settings.data?.settings.find((s) => s.key === JOIN_ROLE_KEY)
   const ssoOff = feature('features.ownSso') === false
   // Naming administrators by the identity provider's groups is off unless the site allows it for the tenant.
   const idpAdmins = feature('features.idpAdmins') === true
@@ -65,7 +65,12 @@ export function TenantSignin({ tenant }: { tenant: string }) {
         offered={providers.data?.offered}
       />
       {/* Always there, whatever the domains: it can be set ahead of the first one. */}
-      {joinRole && <JoinRole tenant={tenant} setting={joinRole} />}
+      {/* The role of who joins by the domain of their address, at once or once approved (3.6 d5). */}
+      {!domains.isPending && (
+        <SettingsDraft key={tenant} className="grid min-w-0 grid-cols-1">
+          <OrgLine tenant={tenant} settingKey="domains.joinRole" leaveOut />
+        </SettingsDraft>
+      )}
       {settings.isSuccess && (!domainsOff || approval) && <JoinRequests tenant={tenant} asking={asking} />}
     </div>
   )
