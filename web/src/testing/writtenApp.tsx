@@ -97,6 +97,8 @@ export function setUpWrittenApp(keeps = true) {
 }
 
 export async function start(path = `/s/${main()}`) {
+  // What is still being read is read whole first (appScene, closeApp).
+  await vi.dynamicImportSettled()
   vi.resetModules()
   window.history.pushState({}, '', path)
   const { pace } = await import('@/lib/connection')

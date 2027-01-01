@@ -52,6 +52,8 @@ type Rendered struct {
 	HTML string
 	// HasMath says the body has a formula: the page loads KaTeX.
 	HasMath bool
+	// HasAlert says the body has a callout: the page has the style for it.
+	HasAlert bool
 	// Pages are the ids of the pages the body links to by id, without repeats:
 	// what the rendering depends on besides the body (which of them are public,
 	// and under which address).
@@ -119,7 +121,7 @@ func Body(body string, o Options) Rendered {
 		}
 	}
 	markCodeGaps(doc)
-	markAlerts(doc, src)
+	out.HasAlert = markAlerts(doc, src)
 	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, doc); err != nil {
 		buf.Reset()
@@ -162,8 +164,8 @@ func markCodeGaps(doc ast.Node) {
 var alertLine = regexp.MustCompile(`(?i)^\[!(note|tip|important|warning|caution)\]$`)
 
 // markAlerts gives such a quote the class of its kind, whose name the style
-// writes over it, and takes the line away.
-func markAlerts(doc ast.Node, src []byte) {
+// writes over it, and takes the line away. It says whether there is one.
+func markAlerts(doc ast.Node, src []byte) (found bool) {
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		quote, ok := n.(*ast.Blockquote)
 		if !ok || !entering {
@@ -191,8 +193,10 @@ func markAlerts(doc ast.Node, src []byte) {
 			quote.RemoveChild(quote, p)
 		}
 		quote.SetAttributeString("class", append([]byte("alert "), bytes.ToLower(m[1])...))
+		found = true
 		return ast.WalkContinue, nil
 	})
+	return found
 }
 
 // unwrap replaces a link by what it holds.
