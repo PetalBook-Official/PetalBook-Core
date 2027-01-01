@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
-import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en-US'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { addTenant } from '@/testing/adminScene'
-import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { openGroup, pickRule, ruleModes, ruleRadios, openRows } from '@/testing/settingsPage'
+import { installDomShims, mount, type FxMounted } from '@/testing/harness'
+import { openLine, openSetting, pickRule, ruleModes, ruleRadios, settingAddress } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The words of the rule for the layers below: what the columns are called at the site's layer and at a tenant's, what
@@ -37,21 +36,17 @@ const rows = (key: string) => [
   ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
 ]
 
-async function open(scene?: (d: FixtureData) => unknown) {
+// The line of `key`, on the site's page or on the organization's: the default organization (the administrator's own)
+// has no layer of its own, so another one is picked.
+const ORG = '01TNOURSXX'
+async function open(key = 'registration.perHour', org?: string) {
+  await m?.unmount()
   m = await mount(routes, {
     signIn: true,
-    fixtures: {
-      mode: 'accounts',
-      data: (d) => {
-        // The default organization (the administrator's own) has no layer of its own: another one is picked.
-        addTenant(d, 'ours', 'Ours')
-        scene?.(d)
-      },
-    },
-    entries: () => ['/admin/settings/people?tenant=01TNOURSXX'],
+    fixtures: { mode: 'accounts', data: (d) => void addTenant(d, 'ours', 'Ours') },
+    entries: () => [settingAddress(key, org)],
   })
-  await settle(() => rows('registration.perHour').length === 2, 'both layers')
-  await openRows()
+  await openSetting(key, org)
 }
 
 describe('the columns', () => {
@@ -71,8 +66,8 @@ describe('the columns', () => {
   })
 
   it('say at a tenant that the value is its own and the rule is for spaces and people', async () => {
-    await open()
-    const labels = [...rows('registration.perHour')[1].querySelectorAll('span[aria-hidden="true"]')].map(
+    await open('registration.perHour', ORG)
+    const labels = [...rows('registration.perHour')[0].querySelectorAll('span[aria-hidden="true"]')].map(
       (s) => s.textContent,
     )
     expect(labels).toContain(ts.tenantValue)
@@ -80,20 +75,11 @@ describe('the columns', () => {
     expect(tenantsZhCN.settings.tenantValue).toBe('本组织的值')
     expect(tenantsZhCN.settings.tenantCanChange).toBe('空间和个人能否更改')
   })
-
-  it('names the section of the site as its defaults, with the help that says what they do', async () => {
-    await open()
-    expect(tenantsZhCN.settings.siteLayer).toBe('全站默认设置')
-    expect(tenantsEn.settings.siteLayer).toBe('Site defaults')
-    const section = document.getElementById('settings-site-heading')!.closest('section')!
-    expect(section.textContent).toContain(ts.siteLayer)
-    expect(section.textContent).toContain(ts.siteHelp)
-  })
 })
 
 describe('the modes', () => {
   it('are called what they do, each with a tooltip and a description of one sentence', async () => {
-    await open()
+    await open('storage.partial.unsupported')
     expect(tenantsZhCN.settings.modes).toMatchObject({
       allow: '允许更改',
       tighten: '只能更严',
@@ -107,7 +93,6 @@ describe('the modes', () => {
       lock: 'Not allowed',
     })
     // A choice with an order offers all four.
-    await openGroup('storage', () => rows('storage.partial.unsupported').length === 2)
     const [site] = rows('storage.partial.unsupported')
     const radios = ruleRadios(site)
     expect(radios.map((r) => r.textContent)).toEqual([
@@ -126,7 +111,7 @@ describe('the modes', () => {
   })
 
   it('offer a boolean with an order what it can do: allow, stricter only, turn off only, not allowed', async () => {
-    await open()
+    await open('registration.approval')
     const [site] = rows('registration.approval')
     expect(ruleModes(site)).toEqual(['allow', 'tighten', 'restrict', 'lock'])
     expect(ruleRadios(site).map((r) => r.textContent)).toEqual([
@@ -136,13 +121,15 @@ describe('the modes', () => {
       ts.modes.lock,
     ])
     // A boolean without an order of strictness has no "stricter only".
-    await openGroup('records', () => rows('daily.own').length === 2)
-    expect(ruleModes(rows('daily.own')[0])).toEqual(['allow', 'restrict', 'lock'])
+    // (The daily text's stands in its form.)
+    await m!.unmount()
+    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/daily/settings'] })
+    await openLine('site:daily.own:rule')
+    expect(ruleModes(rows('daily.own:rule')[0])).toEqual(['allow', 'restrict', 'lock'])
   })
 
   it('start a boolean whose default rule is "stricter only" on it, enabled, and can be left and come back', async () => {
-    await open()
-    await openGroup('login', () => rows('signin.ssoOnly').length === 2)
+    await open('signin.ssoOnly')
     const [site] = rows('signin.ssoOnly')
     const radio = (mode: string) => ruleRadios(site).find((r) => r.dataset.value === mode)!
     expect(radio('tighten').getAttribute('aria-checked')).toBe('true')

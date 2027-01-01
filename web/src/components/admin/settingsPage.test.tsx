@@ -6,20 +6,28 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
-import { tc } from '@/i18n/console'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { answer, question } from '@/testing/question'
 import { addTenant, setSite, setting, tenancyOn } from '@/testing/adminScene'
-import { openGroup, pickRule, pressSave, ruleRadios, saveBar, savePage, openRows } from '@/testing/settingsPage'
+import {
+  openLine,
+  openSetting,
+  pickRule,
+  pressSave,
+  revealSetting,
+  ruleRadios,
+  saveBar,
+  savePage,
+  settingAddress,
+} from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 import type { TenantSetting } from '@/api/types'
 import { nothingToChoose } from './SettingsPanel'
-import { GROUP_IDS, type SettingGroupId, groupOfCategory, groupOfKey } from './settings/categories'
 
-// The Settings page saves as one: a changed row is marked and can be undone, one bar at the bottom counts the changes
+// A page of settings saves as one: a changed row is marked and can be undone, one bar at the bottom counts the changes
 // and saves them all (a request for each, no batch), a row the server refuses keeps what was typed, and leaving with
-// changes asks first. The groups are a directory beside the rows.
+// changes asks first.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -50,8 +58,7 @@ const routes = (
     </Routes>
   </SidebarProvider>
 )
-const row = (key: string, layer = 0) =>
-  document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)[layer]
+const row = (key: string) => document.querySelector<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)!
 const approvalSwitch = () => row('registration.approval').querySelector<HTMLElement>('[role="switch"]')!
 const perHour = () =>
   row('registration.perHour').querySelector<HTMLInputElement>(`input[aria-label="${names['registration.perHour']}"]`)!
@@ -68,14 +75,17 @@ async function changedOnServer(change: (d: FixtureData) => void) {
 }
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.startsWith('/api/admin/settings/'))
 
-// The organization whose layer the page shows under the site's: the default organization, the signed-in
-// administrator's own, has none (it follows the site's), so one is picked.
+// The organization whose page the site is shown: the default organization, the signed-in administrator's own, has none
+// (it follows the site's), so one is picked.
 const ORG = '01TNOURSXX'
+// The line of `key` opened, on the site's page or on the organization's.
 async function open(
   scene?: (d: FixtureData) => void,
   delay?: (method: string, url: string) => number,
-  path = '/admin/settings/people',
+  key = 'registration.perHour',
+  org?: string,
 ) {
+  await m?.unmount()
   m = await mount(routes, {
     signIn: true,
     fixtures: {
@@ -85,11 +95,17 @@ async function open(
         scene?.(d)
       },
     },
-    entries: () => [`${path}${path.includes('?') ? '&' : '?'}tenant=${ORG}`],
+    entries: () => [settingAddress(key, org)],
     delay,
   })
-  await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 2, 'both layers')
-  await openRows()
+  await openSetting(key, org)
+}
+// A site with a domain of an organization's in use, on the line of the switch that would end it.
+const inUse = (d: FixtureData) => {
+  tenancyOn(d)
+  d.admin.siteHost = 'notes.example.test'
+  const id = addTenant(d, 'acme', 'Acme').id
+  d.admin.domains[id] = [{ ...newDomain('acme.example', 'x', 'x'), state: 'verified', verifiedAt: 'x' }]
 }
 
 describe('a page that saves as one', () => {
@@ -135,8 +151,8 @@ describe('a page that saves as one', () => {
     await savePage()
     expect(saveBar()).toBeNull()
     expect(puts().map((r) => [r.url.slice('/api/admin/settings/'.length), JSON.parse(r.body!)])).toEqual([
-      ['registration.perHour', { value: 40 }],
       ['registration.approval', { value: true }],
+      ['registration.perHour', { value: 40 }],
     ])
     await settle(() => document.body.textContent!.includes(ts.savedCount(2)), 'the summary')
   })
@@ -157,27 +173,18 @@ describe('a page that saves as one', () => {
     await settle(() => document.body.textContent!.includes(ts.savedSome(1, 1)), 'the summary')
     // The first row that needs attention takes the focus.
     await settle(() => document.activeElement === row('registration.perHour'), 'the focus')
-    await openRows()
   })
 
   it('asks for the confirmation of a feature in use after the others are saved, and keeps the row when it is declined', async () => {
-    await open(
-      (d) => {
-        tenancyOn(d)
-        d.admin.siteHost = 'notes.example.test'
-        const id = addTenant(d, 'acme', 'Acme').id
-        d.admin.domains[id] = [{ ...newDomain('acme.example', 'x', 'x'), state: 'verified', verifiedAt: 'x' }]
-      },
-      undefined,
-      '/admin/settings/features',
-    )
+    await open(inUse, undefined, 'features.domains')
+    await revealSetting('features.customRoles')
     await click(row('features.domains').querySelector('[role="switch"]'))
-    await click(row('features.feedback').querySelector('[role="switch"]'))
+    await click(row('features.customRoles').querySelector('[role="switch"]'))
     await pressSave()
     const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
     await settle(() => dlg()?.querySelector('[data-slot="plan-line"]') != null, 'the preview')
     // The row without a question was sent first.
-    expect(puts().map((r) => r.url.slice('/api/admin/settings/'.length))).toContain('features.feedback')
+    expect(puts().map((r) => r.url.slice('/api/admin/settings/'.length))).toContain('features.customRoles')
     const cancel = [...dlg()!.querySelectorAll('button')].find((b) => b.textContent === tdom.capability.cancel)!
     await click(cancel)
     await settle(() => !saveBar()?.querySelector<HTMLButtonElement>('[data-slot="save-bar-save"]')!.disabled, 'saved')
@@ -187,36 +194,41 @@ describe('a page that saves as one', () => {
 })
 
 describe('a change kept by the page, not by the row', () => {
-  it('sends what each row had when Save was pressed, even when a row is drawn anew by an earlier request', async () => {
-    // The site's requests change what the tenant's rows show, so the tenant's row is drawn again before its turn.
-    await open(undefined, (method, url) =>
-      method === 'PUT' && url === '/api/admin/settings/registration.approval' ? 100 : 0,
+  it('sends what each row had when Save was pressed, even when a row is drawn anew while an earlier request is out', async () => {
+    await open(
+      undefined,
+      (method, url) => (method === 'PUT' && url.endsWith('/settings/registration.approval') ? 100 : 0),
+      'registration.perHour',
+      ORG,
     )
-    await type(perHour(), '40')
-    await click(approvalSwitch())
-    const tenantRow = row('registration.perHour', 1)
-    await click(tenantRow.querySelector(`[role="switch"][aria-label="${names['registration.perHour']}: ${ts.follow}"]`))
-    await type(
-      row('registration.perHour', 1).querySelector<HTMLInputElement>(
-        `input[aria-label="${names['registration.perHour']}"]`,
-      )!,
-      '33',
+    await click(
+      row('registration.perHour').querySelector(
+        `[role="switch"][aria-label="${names['registration.perHour']}: ${ts.follow}"]`,
+      ),
     )
-    expect(saveBar()!.textContent).toContain(ts.unsaved(3))
-    await savePage()
-    expect(puts().map((r) => JSON.parse(r.body!))).toEqual([{ value: 40 }, { value: true }])
-    expect(tenantPuts().map((r) => JSON.parse(r.body!))).toEqual([{ value: 33 }])
-    expect(saveBar()).toBeNull()
-    await settle(() => document.body.textContent!.includes(ts.savedCount(3)), 'the summary')
+    await type(perHour(), '33')
+    const approval = await openSetting('registration.approval', ORG)
+    await click(approval.querySelector(`[role="switch"][aria-label$="${ts.follow}"]`))
+    await click(approval.querySelector(`[role="switch"][aria-label="${names['registration.approval']}"]`))
+    expect(saveBar()!.textContent).toContain(ts.unsaved(2))
+    await pressSave()
+    // The site's rule for the other row changes while the first request is out: that row is drawn again before its turn.
+    await changedOnServer((d) => setSite(d, 'registration.perHour', 45))
+    await settle(() => saveBar() === null, 'saved')
+    expect(tenantPuts().map((r) => [r.url.split('/').pop(), JSON.parse(r.body!)])).toEqual(
+      expect.arrayContaining([
+        ['registration.perHour', { value: 33 }],
+        ['registration.approval', { value: true }],
+      ]),
+    )
+    expect(tenantPuts()).toHaveLength(2)
+    await settle(() => document.body.textContent!.includes(ts.savedCount(2)), 'the summary')
   })
 
   it('keeps an unsaved change when the server value of the row changes under it', async () => {
     await open()
     await type(perHour(), '40')
     await changedOnServer((d) => setSite(d, 'registration.perHour', 45))
-    // The tenant's layer shows the site's new value: the page has read the settings again.
-    await settle(() => row('registration.perHour', 1).textContent!.length > 0 && perHour() !== null, 'read again')
-    await openRows()
     await settle(() => m!.requests.filter((r) => r.url === '/api/admin/settings').length >= 2, 'the refetch')
     expect(perHour().value).toBe('40')
     expect(row('registration.perHour').hasAttribute('data-changed')).toBe(true)
@@ -231,7 +243,6 @@ describe('a change kept by the page, not by the row', () => {
     // Another administrator saves the same value: the row is no longer changed.
     await changedOnServer((d) => setSite(d, 'registration.perHour', 40))
     await settle(() => !row('registration.perHour').hasAttribute('data-changed'), 'the row clean')
-    await openRows()
     // Then someone saves another: the row shows it, with nothing to send.
     await changedOnServer((d) => setSite(d, 'registration.perHour', 55))
     await settle(() => perHour().value === '55', 'the new value')
@@ -241,27 +252,20 @@ describe('a change kept by the page, not by the row', () => {
 
   it('does not let a row be undone while the page saves', async () => {
     await open(undefined, (method, url) =>
-      method === 'PUT' && url === '/api/admin/settings/registration.perHour' ? 100 : 0,
+      method === 'PUT' && url === '/api/admin/settings/registration.approval' ? 100 : 0,
     )
     await type(perHour(), '40')
     await click(approvalSwitch())
     await pressSave()
-    const undo = row('registration.approval').querySelector<HTMLButtonElement>('[data-slot="undo-row"]')!
+    const undo = row('registration.perHour').querySelector<HTMLButtonElement>(
+      `[aria-label="${ts.undo(names['registration.perHour'])}"]`,
+    )!
     expect(undo.disabled).toBe(true)
     await settle(() => saveBar() === null, 'saved')
   })
 
   it('keeps the confirmation of a feature in use open when its row is drawn anew, and ends the save on cancel', async () => {
-    await open(
-      (d) => {
-        tenancyOn(d)
-        d.admin.siteHost = 'notes.example.test'
-        const id = addTenant(d, 'acme', 'Acme').id
-        d.admin.domains[id] = [{ ...newDomain('acme.example', 'x', 'x'), state: 'verified', verifiedAt: 'x' }]
-      },
-      undefined,
-      '/admin/settings/features',
-    )
+    await open(inUse, undefined, 'features.domains')
     await click(row('features.domains').querySelector('[role="switch"]'))
     await pressSave()
     const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
@@ -277,7 +281,6 @@ describe('a change kept by the page, not by the row', () => {
           ?.getAttribute('aria-checked') === 'true',
       'the row drawn anew',
     )
-    await openRows()
     expect(dlg()).not.toBeNull()
     const cancel = [...dlg()!.querySelectorAll('button')].find((b) => b.textContent === tdom.capability.cancel)!
     await click(cancel)
@@ -292,7 +295,7 @@ describe('leaving with changes', () => {
     m = await mount(null, {
       signIn: true,
       fixtures: { mode: 'accounts' },
-      entries: ['/admin/settings/people'],
+      entries: ['/admin/users/settings'],
       routes: [
         {
           path: '/admin/*',
@@ -306,9 +309,7 @@ describe('leaving with changes', () => {
         { path: '/elsewhere', element: <div>elsewhere</div> },
       ],
     })
-    // The site's layer alone: the default organization, the administrator's own, has none (it follows the site's).
-    await settle(() => row('registration.perHour') !== undefined, "the site's layer")
-    await openRows()
+    await openSetting('registration.perHour')
   }
   const leave = () => [...document.querySelectorAll('a')].find((a) => a.textContent === 'leave')!
 
@@ -317,7 +318,7 @@ describe('leaving with changes', () => {
     await click(approvalSwitch())
     await click(leave())
     await answer(LEAVE, 'keep')
-    expect(locationText()).toBe('/admin/settings/people')
+    expect(locationText()).toBe('/admin/users/settings')
     expect(saveBar()).not.toBeNull()
     await click(leave())
     await answer(LEAVE, 'discard')
@@ -328,16 +329,16 @@ describe('leaving with changes', () => {
     await openRouted()
     const to = (id: string) =>
       [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label] a')].find(
-        (a) => a.getAttribute('href') === `/admin/settings/${id}`,
+        (a) => a.getAttribute('href') === `/admin/users/${id}`,
       )!
     await click(approvalSwitch())
-    await click(to('limits'))
+    await click(to('all'))
     await answer(LEAVE, 'keep')
-    expect(locationText()).toBe('/admin/settings/people')
+    expect(locationText()).toBe('/admin/users/settings')
     expect(saveBar()).not.toBeNull()
-    await click(to('limits'))
+    await click(to('all'))
     await answer(LEAVE, 'discard')
-    await settle(() => locationText() === '/admin/settings/limits', 'the limits tab')
+    await settle(() => locationText() === '/admin/users/all', 'the list of people')
     expect(saveBar()).toBeNull()
   })
 
@@ -361,118 +362,46 @@ describe('leaving with changes', () => {
   })
 })
 
-describe('the groups', () => {
-  const tabLinks = () => [...document.querySelectorAll<HTMLAnchorElement>('[data-slot="admin-page"] nav[aria-label] a')]
-  const sections = (layer = 0) =>
-    [
-      ...document
-        .querySelectorAll<HTMLElement>('[data-slot="setting-layer"]')
-        [layer].querySelectorAll<HTMLElement>('[data-slot="setting-group"]'),
-    ].map((g) => g.dataset.group)
-  const withCategory = async (path: string) => {
-    await m?.unmount()
-    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: () => [path] })
-    await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 1, "the site's layer")
-    await openRows()
-  }
-
-  it('is a tab for each group, named by the group, with no tab called Settings and one heading', async () => {
-    await open()
-    expect(
-      tabLinks()
-        .map((a) => a.textContent)
-        .slice(0, GROUP_IDS.length),
-    ).toEqual(GROUP_IDS.map((id) => ts.groupTabs[id]))
-    expect(tabLinks().map((a) => a.textContent)).not.toContain(tc.sections.settings)
-    expect(document.querySelectorAll('h1')).toHaveLength(1)
-    expect(tabLinks().find((a) => a.getAttribute('aria-current') === 'page')!.textContent).toBe(ts.groupTabs.people)
-  })
-
-  it('shows only the sections of its group, each with a heading, and none of another group', async () => {
-    await open()
-    for (const layer of [0, 1]) {
-      expect(sections(layer)).toContain('registration')
-      for (const id of sections(layer)) expect(groupOfCategory(id!)).toBe('people')
-    }
-    expect(row('features.feedback')).toBeUndefined()
-    for (const g of document.querySelectorAll<HTMLElement>('[data-slot="setting-group"]'))
-      expect(g.querySelector('h4')!.textContent).toBe(ts.groups[g.dataset.group!])
-  })
-
-  it('puts every category on a page in the group that holds it', async () => {
-    await open(undefined, undefined, '/admin/settings/storage')
-    expect(sections(0)).toContain('storage')
-    expect(sections(0)).toContain('attachments')
-    for (const r of document.querySelectorAll<HTMLElement>('[data-slot="setting-row"]'))
-      expect(groupOfKey(r.dataset.key!)).toBe('storage')
-  })
-
+describe('a setting on the page of its subject', () => {
   it("has no rule for the layers below where the value is the site's alone", async () => {
-    await open(undefined, undefined, '/admin/settings/login')
-    for (const key of ['apps.minVersion.desktop', 'apps.minVersion.ios', 'apps.minVersion.android']) {
+    const versions = ['apps.minVersion.desktop', 'apps.minVersion.ios', 'apps.minVersion.android']
+    await open(undefined, undefined, 'apps.minVersion.desktop')
+    for (const key of versions) {
+      await openSetting(key)
       expect(ruleRadios(row(key)), key).toHaveLength(0)
       expect(row(key).textContent, key).not.toContain(ts.canChange)
-      // An organization has no such row at all.
-      expect(row(key, 1), key).toBeUndefined()
     }
+    await openSetting('apps.maxDays')
     expect(ruleRadios(row('apps.maxDays')).length).toBeGreaterThan(0)
+    await openSetting('apps.minVersion.ios')
     await type(row('apps.minVersion.ios').querySelector('input')!, '2.0.0')
     await savePage()
     expect(JSON.parse(puts()[0].body!)).toEqual({ value: '2.0.0' })
     // A rule that was stored for one holds its value, and can be taken away.
     await changedOnServer((d) => setSite(d, 'apps.minVersion.ios', '2.0.0', { mode: 'lock' }))
     await settle(() => ruleRadios(row('apps.minVersion.ios')).length > 0, 'the rule')
-    await openRows()
+    // An organization has no such row at all.
+    await open(undefined, undefined, 'apps.maxDays', ORG)
+    for (const key of versions) expect(document.querySelector(`[data-key="${key}"]`), key).toBeNull()
   })
 
-  it('opens the group of a category in the address, and the first group for the old address of the page', async () => {
-    await withCategory('/admin/settings?category=signin')
-    expect(locationText()).toBe('/admin/settings/login?category=signin')
-    expect(sections(0)).toContain('signin')
-    await withCategory('/admin/settings/settings?category=quota')
-    expect(locationText()).toBe('/admin/settings/limits?category=quota')
-    await withCategory('/admin/settings?tenantCategory=storage')
-    expect(locationText()).toBe('/admin/settings/storage?tenantCategory=storage')
-    await withCategory('/admin/settings/settings')
-    expect(locationText()).toBe('/admin/settings/features')
-    // The welcome pages are a tab of their own, not a category of the list.
-    await m?.unmount()
-    m = await mount(routes, {
-      signIn: true,
-      fixtures: { mode: 'accounts' },
-      entries: () => ['/admin/settings?category=welcome'],
-    })
-    await settle(() => locationText() === '/admin/settings/welcome?category=welcome', 'the welcome pages')
-    await withCategory('/admin/settings')
-    expect(sections(0)).toContain('features')
-  })
-
-  it('keeps the organization that is picked when the tab changes', async () => {
-    await open((d) => {
-      tenancyOn(d)
-      addTenant(d, 'acme', 'Acme')
-      addTenant(d, 'beta', 'Beta')
-    })
-    const pick = () => document.querySelector<HTMLInputElement>('#settings-tenant-pick')!
-    await settle(() => document.querySelector('#settings-tenant-pick') !== null, 'the picker')
-    await click(pick())
-    await settle(() => document.querySelectorAll('#settings-tenant-pick-list [role="option"]').length > 2, 'the list')
-    const beta = [...document.querySelectorAll<HTMLElement>('#settings-tenant-pick-list [role="option"]')].find((o) =>
-      o.textContent?.includes('Beta'),
-    )!
-    await click(beta)
-    await click(tabLinks().find((a) => a.getAttribute('href')!.startsWith('/admin/settings/limits')))
-    await settle(() => locationText().startsWith('/admin/settings/limits'), 'the limits tab')
-    expect(locationText()).toContain('tenant=01TNBETAXX')
-    expect(pick().value).toBe('Beta')
+  it.each([
+    ['/admin/settings?category=signin', '/admin/security/settings'],
+    ['/admin/settings/settings?category=quota', '/admin/users/settings'],
+    ['/admin/settings?tenantCategory=storage', '/admin/storage/settings'],
+    ['/admin/settings/settings', '/admin/users/settings'],
+    ['/admin/settings?category=welcome', '/admin/users/welcome'],
+  ])('is where the former address %s leads', async (from, to) => {
+    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: () => [from] })
+    await settle(() => locationText() === to, `${from} -> ${to}`)
   })
 })
 
 describe("the settings on a tenant's own page", () => {
   let id = ''
   const strip = () => document.querySelector<HTMLElement>(`nav[aria-label="${ts.groupsLabel}"]`)!
-  const stripLink = (g: SettingGroupId) =>
-    [...strip().querySelectorAll('a')].find((a) => a.textContent === ts.groupTabs[g])!
+  const stripLink = (g: keyof typeof ts.parts) =>
+    [...strip().querySelectorAll('a')].find((a) => a.textContent === ts.parts[g])!
   const here = (path: string, before?: string) =>
     mount(null, {
       signIn: true,
@@ -498,90 +427,86 @@ describe("the settings on a tenant's own page", () => {
       ],
     })
   const ready = async (key: string) => {
-    await settle(() => row(key) !== undefined, key)
-    await openRows()
+    await openSetting(key, id)
   }
   const followSwitch = () =>
     row('registration.approval').querySelector<HTMLElement>(`[role="switch"][aria-label$="${ts.follow}"]`)!
 
-  it('shows the same groups as a strip, one at a time, and the group in the address', async () => {
+  it('shows the parts as a strip, one at a time, and the part in the address', async () => {
     m = await here('/admin/tenants/@/settings')
-    await ready('features.feedback')
-    expect([...strip().querySelectorAll('a')].map((a) => a.textContent)).toEqual(GROUP_IDS.map((g) => ts.groupTabs[g]))
-    expect(row('registration.approval')).toBeUndefined()
-    await click(stripLink('people'))
+    await settle(() => document.querySelector('[data-slot="tenant-logo"]') !== null, 'the general part')
+    await settle(() => strip().querySelectorAll('a').length === Object.keys(ts.parts).length, 'the strip')
+    expect([...strip().querySelectorAll('a')].map((a) => a.textContent)).toEqual(Object.values(ts.parts))
+    expect(document.querySelector('[data-key="registration.approval"]')).toBeNull()
+    await click(stripLink('users'))
     await ready('registration.approval')
-    expect(locationText()).toContain('group=people')
-    expect(row('features.feedback')).toBeUndefined()
+    expect(locationText()).toContain('group=users')
+    expect(document.querySelector('[data-key="features.feedback"]')).toBeNull()
   })
 
   it('asks before another group with a change, stays on no, goes on yes, and nothing changed just goes', async () => {
-    m = await here('/admin/tenants/@/settings?group=people')
+    m = await here('/admin/tenants/@/settings?group=users')
     await ready('registration.approval')
-    await click(stripLink('features'))
+    await click(stripLink('feedback'))
     await ready('features.feedback')
-    await click(stripLink('people'))
+    await click(stripLink('users'))
     await ready('registration.approval')
     await click(followSwitch())
     expect(saveBar()!.textContent).toContain(ts.unsaved(1))
-    await click(stripLink('features'))
+    await click(stripLink('feedback'))
     await answer(LEAVE, 'keep')
-    expect(locationText()).toContain('group=people')
+    expect(locationText()).toContain('group=users')
     expect(saveBar()).not.toBeNull()
-    await click(stripLink('features'))
+    await click(stripLink('feedback'))
     await answer(LEAVE, 'discard')
     await ready('features.feedback')
-    expect(locationText()).toContain('group=features')
+    expect(locationText()).toContain('group=feedback')
     // What was changed is given up, not kept out of sight.
     expect(saveBar()).toBeNull()
-    await click(stripLink('people'))
+    await click(stripLink('users'))
     await ready('registration.approval')
     expect(row('registration.approval').hasAttribute('data-changed')).toBe(false)
   })
 
   it('asks before Back with a change, and the strip makes no history entry of its own', async () => {
-    m = await here('/admin/tenants/@/settings?group=people', '/admin/tenants/@/settings?group=features')
+    m = await here('/admin/tenants/@/settings?group=users', '/admin/tenants/@/settings?group=feedback')
     await ready('registration.approval')
-    await click(stripLink('features'))
+    await click(stripLink('feedback'))
     await ready('features.feedback')
-    await click(stripLink('limits'))
-    await settle(() => locationText().includes('group=limits'), 'the limits group')
-    await click(stripLink('people'))
+    await click(stripLink('audit'))
+    await settle(() => locationText().includes('group=audit'), 'the audit part')
+    await click(stripLink('users'))
     await ready('registration.approval')
     await click(followSwitch())
     // Back is the one entry before the page (the strip replaced, it did not add): it asks, and stays on no.
     await click(document.querySelector('[data-slot="back"]'))
     await answer(LEAVE, 'keep')
-    expect(locationText()).toContain('group=people')
+    expect(locationText()).toContain('group=users')
     expect(saveBar()).not.toBeNull()
     // Yes: back is the entry before the page, not one of the strip's clicks.
     await click(document.querySelector('[data-slot="back"]'))
     await answer(LEAVE, 'discard')
-    await settle(() => locationText().includes('group=features'), 'the entry before')
+    await settle(() => locationText().includes('group=feedback'), 'the entry before')
   })
 
-  it('opens the group of the category in an old address, and brings its section into view', async () => {
-    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  it('opens the part of the category in an old address', async () => {
     m = await here('/admin/tenants/@/settings?tenantCategory=storage')
-    await settle(() => row('storage.assets') !== undefined, 'the storage group')
-    await openRows()
+    await settle(() => document.querySelector('[data-key="storage.assets"]') !== null, 'the storage part')
     expect(stripLink('storage').getAttribute('aria-current')).toBe('page')
-    await settle(
-      () => scroll.mock.contexts.some((c) => (c as HTMLElement).dataset?.group === 'storage'),
-      'the section scrolled into view',
-    )
-    scroll.mockRestore()
   })
 
-  it('has the secrets and the logo only in their own groups', async () => {
-    m = await here('/admin/tenants/@/settings?group=people')
+  it('has the secrets and the logo only in their own parts', async () => {
+    m = await here('/admin/tenants/@/settings?group=users')
     await ready('registration.approval')
-    expect(document.querySelector('[data-slot="tenant-logo"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="tenant-logo"]')).toBeNull()
     expect(document.querySelector('[data-slot="secrets"]')).toBeNull()
-    await click(stripLink('records'))
+    await click(stripLink('general'))
+    await settle(() => document.querySelector('[data-slot="tenant-logo"]') !== null, 'the logo')
+    expect(document.querySelector('[data-slot="secrets"]')).toBeNull()
+    await click(stripLink('secrets'))
     await settle(() => document.querySelector('[data-slot="secrets"]') !== null, 'the secrets')
     expect(document.querySelector('[data-slot="tenant-logo"]')).toBeNull()
-    await click(stripLink('features'))
+    await click(stripLink('feedback'))
     await ready('features.feedback')
     expect(document.querySelector('[data-slot="secrets"]')).toBeNull()
     expect(document.querySelector('[data-slot="tenant-logo"]')).toBeNull()
@@ -591,7 +516,7 @@ describe("the settings on a tenant's own page", () => {
     const key = 'storage.remotes.scope'
     m = await here('/admin/tenants/@/settings?group=storage')
     await ready(key)
-    const org = () => [...document.querySelectorAll<HTMLElement>(`[data-key="${key}"]`)].at(-1)!
+    const org = () => row(key)
     const toggle = () => org().querySelector<HTMLElement>(`[role="switch"][aria-label="${names[key]}: ${ts.follow}"]`)!
     const said = () => org().querySelector('[data-slot="only-value"]')!.textContent
     const choices = () => org().querySelector(`select[aria-label="${names[key]}"]`)
@@ -623,14 +548,16 @@ describe("the settings on a tenant's own page", () => {
     expect(JSON.parse(tenantPuts()[1]!.body!)).toEqual({ value: null })
   })
 
-  it('says the force switch once, under the heading of the tenant layer, and keeps the label of each row short', async () => {
-    m = await here('/admin/tenants/@/settings?group=people')
+  it('says the force switch once, for the page, and keeps the label of each row short', async () => {
+    m = await here('/admin/tenants/@/settings?group=users')
     await ready('registration.approval')
-    const all = document.body.textContent!
-    expect(all.split(ts.siteLockHelp)).toHaveLength(2)
-    expect(document.getElementById('settings-tenant-heading')!.closest('section')!.textContent).toContain(
-      ts.siteLockHelp,
+    expect(document.body.textContent).not.toContain(ts.siteLockHelp)
+    await click(
+      document.querySelector('[data-slot="organization-help"] [data-slot="help-popover"]') ??
+        document.querySelector('[data-slot="organization-help"] button'),
     )
+    await settle(() => document.body.textContent!.includes(ts.siteLockHelp), 'the help')
+    expect(document.body.textContent!.split(ts.siteLockHelp)).toHaveLength(2)
     const lock = row('registration.approval').querySelector('[data-slot="site-lock"]')!
     expect(lock.textContent).toBe(ts.siteLock)
   })
@@ -638,11 +565,11 @@ describe("the settings on a tenant's own page", () => {
 
 describe('the row of a tenant', () => {
   const follow = (key: string) =>
-    row(key, 1).querySelector<HTMLElement>(`[role="switch"][aria-label="${names[key]}: ${ts.follow}"]`)!
+    row(key).querySelector<HTMLElement>(`[role="switch"][aria-label="${names[key]}: ${ts.follow}"]`)!
 
   it('shows an inherited value as it is, grayed out and not to be edited, with the words that it follows', async () => {
-    await open()
-    const r = row('registration.perHour', 1)
+    await open(undefined, undefined, 'registration.perHour', ORG)
+    const r = row('registration.perHour')
     const input = r.querySelector<HTMLInputElement>(`input[aria-label="${names['registration.perHour']}"]`)!
     expect(follow('registration.perHour').getAttribute('aria-checked')).toBe('true')
     expect(r.textContent).toContain(ts.follow)
@@ -656,8 +583,8 @@ describe('the row of a tenant', () => {
   })
 
   it('keeps the switch of the site lock tight against its words, on one line', async () => {
-    await open()
-    const lock = row('registration.perHour', 1).querySelector<HTMLElement>('[data-slot="site-lock"]')!
+    await open(undefined, undefined, 'registration.perHour', ORG)
+    const lock = row('registration.perHour').querySelector<HTMLElement>('[data-slot="site-lock"]')!
     const label = lock.querySelector('label')!
     expect(
       [...label.children].filter((c) => c.tagName !== 'INPUT').map((c) => c.getAttribute('data-slot') ?? c.tagName),
@@ -671,20 +598,25 @@ describe('the row of a tenant', () => {
 
 describe('the rule for the layers below', () => {
   it('is a radio group of only the modes the key allows, moved with the arrow keys', async () => {
-    await open(undefined, undefined, '/admin/settings/storage')
+    await open(undefined, undefined, 'storage.partial.unsupported')
     expect(ruleRadios(row('storage.partial.unsupported')).map((r) => r.dataset.value)).toEqual([
       'allow',
       'tighten',
       'restrict',
       'lock',
     ])
-    await openGroup('records', () => row('daily.own', 1) !== undefined)
+    // A free text has no restriction.
+    await open(undefined, undefined, 'legal.termsUrl')
+    expect(ruleRadios(row('legal.termsUrl')).map((r) => r.dataset.value)).toEqual(['allow', 'lock'])
+    // The daily text's rules stand in its form.
+    await m!.unmount()
+    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/daily/settings'] })
+    await openLine('site:daily.own:rule')
     // A boolean: allow, restrict, lock. A key with an order adds the minimum; a free text has no restriction.
-    const radios = () => ruleRadios(row('daily.own'))
+    const radios = () => ruleRadios(row('daily.own:rule'))
     expect(radios().map((r) => r.dataset.value)).toEqual(['allow', 'restrict', 'lock'])
     expect(radios().map((r) => r.textContent)).toEqual([ts.modes.allow, ts.modes.restrictOff, ts.modes.lock])
-    expect(ruleRadios(row('legal.termsUrl')).map((r) => r.dataset.value)).toEqual(['allow', 'lock'])
-    const group = row('daily.own').querySelector<HTMLElement>('[role="radiogroup"]')!
+    const group = row('daily.own:rule').querySelector<HTMLElement>('[role="radiogroup"]')!
     expect(group.getAttribute('aria-label')).toBe(`${names['daily.own']}: ${ts.canChange}`)
     expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
     // One stop for Tab, on the chosen one.
@@ -695,7 +627,7 @@ describe('the rule for the layers below', () => {
     radios()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
     await settle(() => radios()[2].getAttribute('aria-checked') === 'true', 'lock')
     expect(saveBar()!.textContent).toContain(ts.unsaved(1))
-    await pickRule(row('daily.own'), 'allow')
+    await pickRule(row('daily.own:rule'), 'allow')
     // Back to what is stored: nothing is changed.
     expect(saveBar()).toBeNull()
   })
@@ -749,10 +681,15 @@ describe('the rule for the layers below', () => {
 
 describe('what the site above says', () => {
   it('replaces the controls of a locked value by a line that says who locked it and to what', async () => {
-    await open((d) => {
-      setSite(d, 'registration.approval', true, { mode: 'lock' })
-    })
-    const tenantRow = row('registration.approval', 1)
+    await open(
+      (d) => {
+        setSite(d, 'registration.approval', true, { mode: 'lock' })
+      },
+      undefined,
+      'registration.approval',
+      ORG,
+    )
+    const tenantRow = row('registration.approval')
     const line = tenantRow.querySelector('[data-slot="above-rule"][data-mode="lock"]')!
     expect(line.textContent).toBe(ts.lockedValue(ts.on))
     expect(line.querySelector('svg')).not.toBeNull()
@@ -763,26 +700,28 @@ describe('what the site above says', () => {
   })
 
   it('says a restriction and a minimum in a sentence with an icon', async () => {
-    await open((d) => {
-      setSite(d, 'registration.perHour', 20, { mode: 'tighten' })
-      setSite(d, 'groups.adminsAppoint', false, { mode: 'restrict', options: [false] })
-    })
-    const restricted = async () => {
-      await openGroup('features', () => row('groups.adminsAppoint', 1) !== undefined)
-      return row('groups.adminsAppoint', 1).querySelector('[data-slot="above-rule"]')!
-    }
-    const minimum = row('registration.perHour', 1).querySelector('[data-slot="above-rule"]')!
+    await open(
+      (d) => {
+        setSite(d, 'registration.perHour', 20, { mode: 'tighten' })
+        setSite(d, 'groups.adminsAppoint', false, { mode: 'restrict', options: [false] })
+      },
+      undefined,
+      'registration.perHour',
+      ORG,
+    )
+    const minimum = row('registration.perHour').querySelector('[data-slot="above-rule"]')!
     expect(minimum.textContent).toBe(ts.tightenedBy)
     expect(minimum.querySelector('svg')).not.toBeNull()
-    expect((await restricted()).textContent).toBe(ts.restrictedBy(ts.onlyOff))
+    const appoint = await openSetting('groups.adminsAppoint', ORG)
+    expect(appoint.querySelector('[data-slot="above-rule"]')!.textContent).toBe(ts.restrictedBy(ts.onlyOff))
   })
 })
 
 describe('a line', () => {
-  const line = (key: string, layer = 0) => row(key, layer).querySelector<HTMLElement>('[data-slot="setting-line"]')!
+  const line = (key: string) => row(key).querySelector<HTMLElement>('[data-slot="setting-line"]')!
   const panel = (key: string) => row(key).querySelector('[data-slot="setting-panel"]')
   // The page as it is first drawn: nothing opened.
-  const fresh = async (scene?: (d: FixtureData) => void, group = 'people') => {
+  const fresh = async (scene?: (d: FixtureData) => void, key = 'registration.perHour') => {
     m = await mount(routes, {
       signIn: true,
       fixtures: {
@@ -792,15 +731,17 @@ describe('a line', () => {
           scene?.(d)
         },
       },
-      entries: () => [`/admin/settings/${group}?tenant=${ORG}`],
+      entries: () => [settingAddress(key)],
     })
-    await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 2, 'both layers')
+    // Its group opened, not its line.
+    await revealSetting(key)
   }
 
   it('says what a setting is now, and has its help, its control and its rule only once it is opened', async () => {
     await fresh()
     const key = 'registration.perHour'
-    expect(line(key).textContent).toBe(`${names[key]}${ts.modes.restrictMax}50`)
+    // The line says the value; what organizations may do is said under it.
+    expect(line(key).textContent).toBe(`${names[key]}50`)
     expect(document.querySelector('[data-slot="setting-panel"], [role="radiogroup"]')).toBeNull()
     await click(line(key).querySelector('[data-slot="open-row"]'))
     expect(panel(key)!.textContent).toContain(ts.helps[key])
@@ -817,9 +758,13 @@ describe('a line', () => {
     expect(saveBar()!.textContent).toContain(ts.unsaved(1))
   })
 
-  it('says the rule only where it is not the usual one', async () => {
+  it('says the rule under the line, not on it', async () => {
     await fresh((d) => setSite(d, 'registration.perHour', 50, { mode: 'lock' }))
-    expect(line('registration.perHour').querySelector('[data-slot="rule-word"]')!.textContent).toBe(ts.modes.lock)
+    expect(line('registration.perHour').querySelector('[data-slot="rule-word"]')).toBeNull()
+    await click(line('registration.perHour').querySelector('[data-slot="open-row"]'))
+    const chosen = ruleRadios(row('registration.perHour')).find((r) => r.getAttribute('aria-checked') === 'true')!
+    expect(chosen.textContent).toBe(ts.modes.lock)
+    await revealSetting('registration.mode')
     expect(line('registration.mode').querySelector('[data-slot="rule-word"]')).toBeNull()
   })
 
@@ -836,7 +781,7 @@ describe('a line', () => {
   })
 
   it('does not call an empty number "no limit" where it means something else', async () => {
-    await fresh(undefined, 'records')
+    await fresh(undefined, 'audit.keepDays.reads')
     expect(line('audit.keepDays.reads').textContent).toContain(ts.emptyValues['audit.keepDays.reads']!.none)
     expect(line('audit.keepDays.reads').textContent).not.toContain(ts.none)
   })
@@ -865,17 +810,5 @@ describe('what the site holds, for an administrator of the organization alone', 
     expect(nothing({ ...choice, reason: { mode: 'restrict', options: ['a', 'b'] } })).toBe(false)
     // A number can always be lower.
     expect(nothing({ kind: 'limit', effective: 5, reason: { mode: 'restrict', max: 5 } })).toBe(false)
-  })
-})
-
-describe('the words of a row', () => {
-  it('has one line under the heading of the layer, and its longer explanation behind a "?"', async () => {
-    await open()
-    const heading = document.getElementById('settings-site-heading')!
-    const section = heading.closest('section')!
-    expect(section.textContent).toContain(ts.siteHelp)
-    expect(section.textContent).not.toContain(ts.help)
-    await click(section.querySelector('[data-slot="help-popover"]'))
-    await settle(() => document.body.textContent!.includes(ts.help), 'the explanation')
   })
 })
