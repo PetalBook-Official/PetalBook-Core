@@ -121,14 +121,6 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'storage.pinnedBytes',
       'storage.moveCooldownHours',
     ],
-    archive: [
-      'storage.advanced.evictDays',
-      'storage.advanced.evictDaysElevated',
-      'storage.advanced.archiveDays',
-      'storage.advanced.archiveDaysHigh',
-      'storage.advanced.prefetch.enabled',
-      'storage.advanced.prefetch.activeDays',
-    ],
   },
   exports: {
     first: [
@@ -221,12 +213,33 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
   },
 }
 
+// Keys that at the site are typed in a form standing among the lines of their tab, not on a line of their own, with
+// the id of the form's line. An organization has plain lines for those it has a layer of.
+export const SITE_FORM: Readonly<Record<string, string>> = {
+  'storage.remotes.scope': 'storage-line:scope',
+  'storage.remotes.graceDays': 'storage-line:grace',
+  'storage.remotes.require': 'storage-line:require',
+  'storage.assets.separate': 'storage-line:separate',
+  'storage.assets.scope': 'storage-line:assetsScope',
+  'storage.assets.graceDays': 'storage-line:assetsGrace',
+  'storage.assets.ownStorageExempt': 'site:storage.assets.ownStorageExempt',
+  'storage.hosts': 'storage-line:hosts',
+  'storage.localSpaces.maxBytes': 'storage-line:maxMiB',
+}
+
 // Keys whose only editor is a page of their own (not a settings tab).
 export const SITE_OWN: Readonly<Record<string, SettingPlace>> = {
   'daily.languages': { section: 'daily', tab: 'settings' },
   'welcome.space': { section: 'users', tab: 'welcome' },
-  'storage.siteBudget': { section: 'storage', tab: 'budget' },
-  'storage.advanced': { section: 'storage', tab: 'budget' },
+  'storage.siteBudget': { section: 'storage', tab: 'usage' },
+  'storage.advanced': { section: 'storage', tab: 'usage' },
+  // At the site the controller's values are fields of its advanced settings, with the rule for organizations there.
+  'storage.advanced.evictDays': { section: 'storage', tab: 'usage' },
+  'storage.advanced.evictDaysElevated': { section: 'storage', tab: 'usage' },
+  'storage.advanced.archiveDays': { section: 'storage', tab: 'usage' },
+  'storage.advanced.archiveDaysHigh': { section: 'storage', tab: 'usage' },
+  'storage.advanced.prefetch.enabled': { section: 'storage', tab: 'usage' },
+  'storage.advanced.prefetch.activeDays': { section: 'storage', tab: 'usage' },
   'captcha.provider': { section: 'security', tab: 'captcha' },
   'thirdParty.apps': { section: 'security', tab: 'access' },
   'audit.places': { section: 'audit', tab: 'places' },
@@ -246,6 +259,12 @@ const at = (section: AdminSection, tab: string, group?: Group): SettingPlace => 
 
 // Where an organization's console differs from the site's: sections it does not have, and pages of its own.
 const ORG_MOVES: Readonly<Record<string, SettingPlace>> = {
+  'storage.advanced.evictDays': at('storage', 'settings', 'archive'),
+  'storage.advanced.evictDaysElevated': at('storage', 'settings', 'archive'),
+  'storage.advanced.archiveDays': at('storage', 'settings', 'archive'),
+  'storage.advanced.archiveDaysHigh': at('storage', 'settings', 'archive'),
+  'storage.advanced.prefetch.enabled': at('storage', 'settings', 'archive'),
+  'storage.advanced.prefetch.activeDays': at('storage', 'settings', 'archive'),
   'features.scim': at('security', 'scim'),
   'domains.joinRole': at('security', 'sso'),
   'limits.credentialPerMinute': at('security', 'settings', 'protection'),

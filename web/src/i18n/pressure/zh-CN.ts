@@ -88,6 +88,7 @@ export const pressureZhCN: PressureMessages = {
     customSize: '自定义容量',
     invalid: { maxFile: '请填写文件大小。', days: '请填写 1 到 365 之间的整数。', cap: '请填写不小于 16 MB 的容量。' },
   },
+  activity: '清理与等待',
   recent: { title: '最近清理', empty: '尚未执行过清理。' },
   next: { title: '接下来可能清理', empty: '当前没有候选项。' },
   steps: {

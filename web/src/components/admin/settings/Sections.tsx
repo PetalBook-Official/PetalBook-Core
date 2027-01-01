@@ -4,23 +4,49 @@ import { useSiteSettings, useTenantSettings } from '@/api/admin'
 import type { TenantSetting } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { SettingsNote } from '@/components/settings/SettingsParts'
-import { SettingsTableSkeleton } from '@/components/skeletons'
+import { SectionSkeleton, SettingsTableSkeleton } from '@/components/skeletons'
 import { tt } from '@/i18n/tenants'
+import { chunk } from '@/lib/chunk'
 import { useLeavesOutHeld } from '@/lib/siteLimit'
 import type { AdminSection } from '@/lib/urls'
 import { AdminTabs } from '../AdminTabs'
 import { SecretsSection } from '../SecretsSection'
 import { nothingToChoose, SiteRow, siteForced, TenantRow, tenantForced } from '../SettingsPanel'
 import { TenantLogo } from '../TenantLogo'
-import { Arranged, useAskedSetting } from './Arranged'
+import { Arranged, useAskedSetting, type FoldForm } from './Arranged'
 import { SettingsDraft, useRowEdit } from './draft'
-import { orgPlace, sitePlace, type Group, type SettingPlace } from './places'
+import { ruleId } from './LayerRule'
+import { orgPlace, SITE_FORM, SITE_OWN, sitePlace, type FoldId, type Group, type SettingPlace } from './places'
 import { siteRows, tenantRows } from './rows'
 import { SigninNotices, useSigninRows } from './signinRows'
 
 const ts = tt.settings
 
 const skeleton = <SettingsTableSkeleton groups={[5]} />
+
+const StorageRulesForm = chunk<object>(() => import('../StorageRules').then((m) => ({ default: m.StorageRulesForm })))
+
+// The forms that stand among the site's lines, by section.
+const SITE_FORMS: Partial<Record<AdminSection, Partial<Record<FoldId, FoldForm>>>> = {
+  storage: {
+    repos: {
+      keys: Object.keys(SITE_FORM),
+      ids: [
+        'storage:remotes',
+        'storage:hosts',
+        'storage:local',
+        ...Object.values(SITE_FORM),
+        ...['storage.remotes.scope', 'storage.assets.separate', 'storage.assets.scope'].map(ruleId),
+      ],
+      rowOf: (key) => SITE_FORM[key],
+      node: (
+        <div className="px-3 py-2" data-slot="storage-rules-form">
+          <StorageRulesForm waiting={<SectionSkeleton sections={3} />} />
+        </div>
+      ),
+    },
+  },
+}
 
 // The site's settings of one section. A key the server lists and no place names is on the system status's tab, so that a
 // newer server's setting is never out of reach.
@@ -44,6 +70,7 @@ export function SiteLines({ section }: { section: AdminSection }) {
   if (q.isPending) return skeleton
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = siteRows(q.data.settings).filter((s) => {
+    if (s.key in SITE_FORM || Object.hasOwn(SITE_OWN, s.key)) return false
     if (lockOff && (s.key === 'signin.lockout.minutes' || s.key === 'signin.lockout.scope')) return false
     const place = sitePlace(s.key)
     return place ? place.section === section && place.tab === 'settings' && !!place.group : section === 'status'
@@ -54,6 +81,7 @@ export function SiteLines({ section }: { section: AdminSection }) {
       items={items}
       groupOf={(key) => sitePlace(key)?.group}
       rowId={(s) => `site:${s.key}`}
+      forms={SITE_FORMS[section]}
       asked={asked}
       openRow={asked ? `site:${asked}` : undefined}
       row={(s) => <SiteRow quiet key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={forced} extra={signin(s)} />}

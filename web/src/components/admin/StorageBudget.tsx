@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { ChevronDown, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { usePressureSettings, useSavePressureSettings, useStoragePressure } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { PressureBand, PresetName, StorageAdvancedDoc, StoragePressure } from '@/api/types'
@@ -31,6 +31,9 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { useAcrossSite } from './TenantScope'
 import { Fact, Line, Meter, NextList, Notice, stepName, Waits } from './storageParts'
 import { AttachmentCache } from './AttachmentCache'
+import { useAskedSetting } from './settings/Arranged'
+import { BLOCK, Fold } from './settings/Folds'
+import { LayerRules, ruleId } from './settings/LayerRule'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
@@ -61,6 +64,7 @@ function explain(e: unknown): string {
 }
 
 function Budget() {
+  const asked = useAskedSetting()
   const pressure = useStoragePressure()
   const settings = usePressureSettings()
   if (pressure.isPending) return <SectionSkeleton />
@@ -74,6 +78,8 @@ function Budget() {
     )
   const p = pressure.data
   const adv = settings.data?.advanced
+  // The key of the budget's own (`?setting=`) opens the group it is typed in.
+  const advancedKeys = ['storage.advanced', ...CACHE_KEYS]
   return (
     <div className="min-w-0" data-slot="storage-budget" data-band={p.band}>
       <SettingsDraft className={`grid min-w-0 ${SECTION_STACK}`}>
@@ -84,14 +90,36 @@ function Budget() {
           saved={settings.data?.siteBudget ?? null}
           ready={settings.isSuccess}
         />
-        <div className={`grid min-w-0 ${SECTION_STACK} @3xl:grid-cols-2`}>
-          <Recent p={p} />
-          <NextList next={p.next} />
-        </div>
-        <Reveal open={!!p.waits}>{p.waits && <Waits waits={p.waits} />}</Reveal>
-        {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
-        {adv && <AttachmentCache p={p} doc={adv} />}
-        {adv && <Advanced doc={adv} />}
+        <ul className={BLOCK} data-slot="storage-activity">
+          <Fold id="activity" name={tp.activity} keys={[]} ids={[]}>
+            <div className={`grid min-w-0 p-3 ${SECTION_STACK}`}>
+              <div className={`grid min-w-0 ${SECTION_STACK} @3xl:grid-cols-2`}>
+                <Recent p={p} />
+                <NextList next={p.next} />
+              </div>
+              <Reveal open={!!p.waits}>{p.waits && <Waits waits={p.waits} />}</Reveal>
+              {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
+              {adv && <AttachmentCache p={p} doc={adv} />}
+            </div>
+          </Fold>
+        </ul>
+        {adv && (
+          <ul className={BLOCK} data-slot="storage-advanced">
+            <Fold
+              id="advanced"
+              name={tp.advanced.title}
+              keys={advancedKeys}
+              ids={[ADVANCED_PART, ...CACHE_KEYS.map(ruleId)]}
+              asked={asked}
+            >
+              <div className={`grid min-w-0 p-3 ${SECTION_STACK}`} data-edits={advancedKeys.join(' ')}>
+                <AdvancedForm key={JSON.stringify(withoutCache(adv))} doc={adv} />
+                {/* The values go first: what an organization may do is said of them. */}
+                <LayerRules keys={CACHE_KEYS} after={() => ADVANCED_PART} />
+              </div>
+            </Fold>
+          </ul>
+        )}
       </SettingsDraft>
     </div>
   )
@@ -230,7 +258,7 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
   return (
     <SettingsSection title={b.title} description={b.help}>
       <BlockPart id={BUDGET_PART}>
-        <div className="grid gap-3" data-slot="storage-budget-form">
+        <div className="grid gap-3" data-slot="storage-budget-form" data-edits="storage.siteBudget">
           <p className="text-sm" data-slot="storage-budget-current">
             <span className="text-muted-foreground">{b.current}: </span>
             <span className="font-medium">{current}</span>
@@ -329,51 +357,15 @@ function PartialSync({ p }: { p: StoragePressure }) {
 
 // --- advanced ---
 
-// Collapsed until asked for: the presets and every value of the controller.
-function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
-  const [open, setOpen] = useState(false)
-  // Once opened it stays drawn (hidden when folded), so that what was typed in it is not lost by folding it.
-  const [drawn, setDrawn] = useState(false)
-  const panel = useId()
-  const a = tp.advanced
-  return (
-    <section aria-labelledby={`${panel}-h`} className="grid min-w-0 grid-cols-1 gap-3" data-slot="storage-advanced">
-      <h3 id={`${panel}-h`} className="text-sm font-semibold">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panel}
-          onClick={() => {
-            setOpen((x) => !x)
-            setDrawn(true)
-          }}
-          className={`flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CARD_EDGE}`}
-        >
-          <span>{a.title}</span>
-          <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
-            {open ? a.hide : a.show}
-            <ChevronDown
-              aria-hidden="true"
-              className={`size-4 transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
-            />
-          </span>
-        </button>
-      </h3>
-      {/* Not a Reveal: that takes its content off the page, and what was typed with it. Shut, the row is nothing
-          high and out of reach, and gives back the section's gap. */}
-      <div
-        id={panel}
-        inert={!open}
-        className={`grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,margin-top,opacity] duration-base ease-move motion-reduce:transition-none ${open ? 'grid-rows-[1fr]' : '-mt-3 grid-rows-[0fr] opacity-0'}`}
-      >
-        {/* Four pixels of room, given back by the margin: a focus ring is not cut off. */}
-        <div className="-m-1 min-h-0 overflow-clip p-1">
-          {drawn && <AdvancedForm key={JSON.stringify(withoutCache(doc))} doc={doc} />}
-        </div>
-      </div>
-    </section>
-  )
-}
+// The controller's values that a setting of the server names, each with a rule for organizations.
+const CACHE_KEYS = [
+  'storage.advanced.evictDays',
+  'storage.advanced.evictDaysElevated',
+  'storage.advanced.archiveDays',
+  'storage.advanced.archiveDaysHigh',
+  'storage.advanced.prefetch.enabled',
+  'storage.advanced.prefetch.activeDays',
+]
 
 // The fields by group, in the order of the contract's table.
 const GROUPS: { keys: FieldKey[] }[] = [

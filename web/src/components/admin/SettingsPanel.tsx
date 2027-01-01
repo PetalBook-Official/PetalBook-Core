@@ -575,10 +575,13 @@ export function SettingLine({
   valueIcon,
   openNow = false,
   soft = false,
+  edits,
   children,
 }: {
   rowId: string
   settingKey: string
+  // The setting of the server a line of a form edits, where the line is not named by it.
+  edits?: string
   titleId?: string
   name: string
   marks?: ReactNode
@@ -633,6 +636,7 @@ export function SettingLine({
       className="relative scroll-mt-32 rounded-lg outline-none before:absolute before:inset-y-1 before:left-0 before:w-1 before:rounded-full before:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:before:bg-primary lg:scroll-mt-24"
       data-slot="setting-row"
       data-key={settingKey}
+      data-edits={edits}
       data-setting-id={rowId}
       data-changed={changed ? '' : undefined}
       data-open={open ? '' : undefined}

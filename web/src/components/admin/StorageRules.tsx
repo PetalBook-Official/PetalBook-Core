@@ -15,10 +15,11 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Reveal } from '@/components/ui/motion'
 import { absoluteTime } from '@/lib/time'
-import { OpenRowsProvider, SettingLine, SiteRow } from './SettingsPanel'
+import { SettingLine, SiteRow } from './SettingsPanel'
 import { LevelChoice, PreviewBox } from './StorageLevels'
 import { BlockError, BlockPart } from './settings/Changed'
-import { SettingsDraft, useBlockMessage, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
+import { LayerRules } from './settings/LayerRule'
+import { useBlockMessage, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { t } from '@/i18n'
 import { tor } from '@/i18n/ownRepo'
 import { ts } from '@/i18n/storage'
@@ -27,11 +28,10 @@ import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 
 const MIB = 1024 ** 2
 
-// The site's storage policy (docs/api.md, "Server storage"): how far repositories
-// of people's own are asked for, the hosts they may be on, the limit on spaces that have none,
-// and how much disk the server may use and what it reclaims is the budget part
-// (StorageBudget). It is the "rules" tab of the storage section.
-export function StorageRules() {
+// The site's storage policy (docs/api.md, "Server storage"): how far repositories of people's own are asked for, the
+// hosts they may be on, and the limit on spaces that have none (how much disk the server may use and what it reclaims is
+// the budget's, StorageBudget). It is the form of the group of repositories on the settings tab of the storage section.
+export function StorageRulesForm() {
   const storage = useStoragePolicy()
   if (storage.isPending) return <SectionSkeleton sections={3} />
   if (storage.isError)
@@ -42,13 +42,7 @@ export function StorageRules() {
         onRetry={() => void storage.refetch()}
       />
     )
-  return (
-    <SettingsDraft className="min-w-0">
-      <OpenRowsProvider single>
-        <StorageForm data={storage.data} />
-      </OpenRowsProvider>
-    </SettingsDraft>
-  )
+  return <StorageForm data={storage.data} />
 }
 
 // What is typed in the form; numbers stay text, so a field can be half typed.
@@ -159,6 +153,7 @@ function RuleLine({
   return (
     <SettingLine
       {...row}
+      edits={Object.keys(FIELD_OF_KEY).find((k) => FIELD_OF_KEY[k] === field)}
       rowId={id}
       settingKey={id}
       message={refused ? { tone: 'error', text: refused } : message}
@@ -643,6 +638,12 @@ function StorageForm({ data }: { data: AdminStorage }) {
       <SettingsSection title={a.assets.title} help={a.assets.help}>
         <OwnExemptRow />
       </SettingsSection>
+
+      {/* The policy's write goes first, as a rule may refuse what the value asks for. */}
+      <LayerRules
+        keys={[K.remotesScope, K.assetsSeparate, K.assetsScope]}
+        after={() => (parts.includes('remotes') ? partId('remotes') : undefined)}
+      />
     </div>
   )
 }

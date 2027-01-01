@@ -95,6 +95,7 @@ export const pressureEn = {
       cap: 'Enter a capacity of at least 16 MB.',
     },
   },
+  activity: 'Reclaiming and waits',
   recent: { title: 'Recently reclaimed', empty: 'Nothing has been reclaimed yet.' },
   next: { title: 'Next in line', empty: 'There are no candidates now.' },
   steps: {

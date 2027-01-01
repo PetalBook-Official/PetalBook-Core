@@ -90,6 +90,12 @@ group(['statistics', 'settings'], ['settings', 'general'], 'usage')
 same(['audit', 'settings'], 'audit')
 same(['users', 'welcome'], 'welcome')
 
+// Where a former page of the storage section is now, and what opens its part there.
+const STORAGE: Record<string, readonly [tab: string, name: string, value: string]> = {
+  rules: ['settings', 'setting', 'storage.remotes.scope'],
+  budget: ['usage', 'open', 'budget'],
+}
+
 const UNKNOWN: readonly [To, To] = [
   ['users', 'settings'],
   ['settings', 'general'],
@@ -120,6 +126,12 @@ export function newAddress(
   const q = new URLSearchParams(search)
   if (section === 'security' && tab === 'signin')
     return { section: 'security', tab: site ? 'settings' : 'sso', search: written(q) }
+  // Pages of the storage section that are now parts of other pages. (An organization never had them.)
+  if (section === 'storage' && site && tab !== undefined && Object.hasOwn(STORAGE, tab)) {
+    const [to, name, value] = STORAGE[tab]!
+    q.set(name, value)
+    return { section: 'storage', tab: to, search: written(q) }
+  }
   if (section !== 'settings' || asDefault) return null
   const category = q.get('category') ?? q.get('tenantCategory')
   const organization = site ? q.get('tenant') : null

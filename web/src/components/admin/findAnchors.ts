@@ -19,27 +19,11 @@ const part =
 
 // By `section/tab` (adminNav).
 export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext>[]>> = {
-  'storage/usage': [{ at: (w) => w.usage.admin.people, help: (w) => w.usage.admin.peopleHelp }],
-  'storage/rules': [
-    {
-      at: (w) => w.storage.admin.where,
-      help: (w) => `${w.storage.admin.cache.title} ${w.storage.admin.cache.help}`,
-    },
-    // (The platform is a line only where a level asks for repositories: its words are found with the level.)
-    {
-      at: (w) => w.storage.admin.remotes.title,
-      help: (w) =>
-        `${w.storage.admin.remotes.help} ${w.storage.admin.remotes.require} ${w.storage.admin.remotes.requireHelp}`,
-    },
-    { at: (w) => w.storage.admin.hosts.title, help: (w) => w.storage.admin.hosts.help },
-    { at: (w) => w.storage.admin.local.title, help: (w) => w.storage.admin.local.help },
-    { at: (w) => w.storage.admin.assets.title, help: (w) => w.storage.admin.assets.help },
-  ],
-  'storage/budget': [
-    { at: (w) => w.pressure.title, help: (w) => w.pressure.intro },
-    { at: (w) => w.pressure.budget.title, help: (w) => w.pressure.budget.help },
-    { at: (w) => w.pressure.recent.title },
-    { at: (w) => w.pressure.partialSync.title },
+  'storage/usage': [
+    { at: (w) => w.usage.admin.people, help: (w) => w.usage.admin.peopleHelp },
+    // The site's budget stands above them.
+    { at: (w) => w.pressure.title, help: (w) => w.pressure.intro, when: (c) => c.site !== false },
+    { at: (w) => w.pressure.budget.title, help: (w) => w.pressure.budget.help, when: (c) => c.site !== false },
   ],
   'storage/site': [{ at: (w) => w.siteStorage.title, help: (w) => w.siteStorage.intro }],
   'storage/bucket': [{ at: (w) => w.bucket.title, help: (w) => w.bucket.intro }],

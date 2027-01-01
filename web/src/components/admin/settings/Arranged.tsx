@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { tt } from '@/i18n/tenants'
 import { OpenRowsProvider } from '../SettingsPanel'
@@ -20,20 +20,25 @@ export interface FoldForm {
   // The settings it edits, and the ids its parts have in the page's draft.
   keys: readonly string[]
   ids: readonly string[]
+  // The line of one of its keys, where an address asks for it.
+  rowOf?: (key: string) => string | undefined
   node: ReactNode
 }
 
-// The key the address asks for (`?setting=`). It is taken out of the address once the lines are drawn.
+// The key the address asks for (`?setting=`). It is taken out of the address at once and kept here, for the lines that
+// are not read yet.
 export function useAskedSetting(): string | null {
   const [search, setSearch] = useSearchParams()
   const asked = search.get('setting')
+  const [kept, setKept] = useState(asked)
+  if (asked !== null && asked !== kept) setKept(asked)
   useEffect(() => {
     if (asked === null) return
     const next = new URLSearchParams(search)
     next.delete('setting')
     setSearch(next, { replace: true })
   }, [asked, search, setSearch])
-  return asked
+  return asked ?? kept
 }
 
 // The lines of a settings tab: all of them, or on a long page what is changed often in a block at the top and the rest
@@ -62,7 +67,16 @@ export function Arranged<T extends { key: string }>({
   const counts = Object.fromEntries(Object.entries(forms).map(([id, f]) => [id, f.keys.length]))
   const { shown, folds } = arrange(sorted, (it) => groupOf(it.key), counts)
   return (
-    <OpenRowsProvider single asked={openRow}>
+    <OpenRowsProvider
+      single
+      asked={
+        (asked &&
+          Object.values(forms)
+            .map((f) => f.rowOf?.(asked))
+            .find(Boolean)) ||
+        openRow
+      }
+    >
       <div className="@container grid max-w-2xl gap-4">
         {shown.length > 0 && <ul className={BLOCK}>{shown.map(row)}</ul>}
         {folds.length > 0 && (

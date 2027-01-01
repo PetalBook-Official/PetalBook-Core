@@ -31,13 +31,12 @@ import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
 import { tm } from '@/i18n/mail'
-import { OrgGeneral, OrgPage, SiteForm, OrgSecrets, SettingsTab } from './settings/tabs'
+import { OrgGeneral, OrgPage, SiteForm, OrgSecrets, SettingsTab, UsageTab } from './settings/tabs'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
 import { SpacesPanel } from './SpacesPanel'
 import { StatusPanel } from './StatusPanel'
 import { TenantsPanel } from './TenantsPanel'
-import { UsagePanel } from './UsagePanel'
 import { TenantStorageUsage } from './TenantStorageUsage'
 import { TenantStorageMoves } from './TenantStorageMoves'
 import { HomePanel } from './home/HomePanel'
@@ -59,7 +58,6 @@ const DeletedSpaces = named(() => import('./manage/RecyclePanel'), 'DeletedSpace
 const UsageOverviewPanel = named(() => import('./UsageOverviewPanel'), 'UsageOverviewPanel')
 const TrafficPanel = named(() => import('./TrafficPanel'), 'TrafficPanel')
 const AccessPanel = named(() => import('./AccessPanel'), 'AccessPanel')
-const StorageRules = named(() => import('./StorageRules'), 'StorageRules')
 const StoragePending = named(() => import('./StoragePending'), 'StoragePending')
 const StorageBudget = named(() => import('./StorageBudget'), 'StorageBudget')
 const ConnectionsSection = named(() => import('./ConnectionsSection'), 'ConnectionsSection')
@@ -329,7 +327,12 @@ export const NAV: readonly NavSection[] = [
         render: () => later(ManagePanel),
         preload: ManagePanel.ahead,
       },
-      { key: 'usage', label: tc.tabs.storage.usage, render: () => <UsagePanel /> },
+      {
+        key: 'usage',
+        label: tc.tabs.storage.usage,
+        render: () => <UsageTab budget={later(StorageBudget)} />,
+        preload: StorageBudget.ahead,
+      },
       // A tenant's own usage and waits, in an organization's console; the site's page is the budget.
       {
         key: 'waits',
@@ -345,25 +348,11 @@ export const NAV: readonly NavSection[] = [
         render: () => <TenantStorageMoves />,
       },
       {
-        key: 'rules',
-        label: tc.tabs.storage.rules,
-        siteOnly: true,
-        render: () => later(StorageRules),
-        preload: StorageRules.ahead,
-      },
-      {
         key: 'pending',
         label: tc.tabs.storage.pending,
         siteOnly: true,
         render: () => later(StoragePending),
         preload: StoragePending.ahead,
-      },
-      {
-        key: 'budget',
-        label: tc.tabs.storage.budget,
-        siteOnly: true,
-        render: () => later(StorageBudget),
-        preload: StorageBudget.ahead,
       },
       // The GitHub organization that is the storage the site provides to every tenant (mode `site`).
       {
