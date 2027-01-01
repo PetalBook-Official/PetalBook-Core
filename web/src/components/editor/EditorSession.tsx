@@ -147,6 +147,7 @@ import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { PageActions } from '@/components/editor/PageActions'
 import { coverKey, headKey, TitleRow } from '@/components/editor/PageHead'
 import { useFileOps } from '@/components/files/FileOps'
+import { copyInput } from '@/editor/copyPage'
 import { PageText } from '@/components/editor/PageText'
 import { PANEL_WAITING, PropertyPanel } from '@/components/editor/propertyPanelPart'
 import { fieldsKey, subtitleKey, textKey } from '@/components/editor/stillPage'
@@ -1498,6 +1499,7 @@ export function EditorSession({
                     onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
                     onShare={sharable ? () => setShareOpen(true) : undefined}
                     onSave={() => void controller.commit()}
+                    onCopy={() => void ops?.copyPage(copyInput(page.folder, fields, page.meta, readMarkdown()))}
                     onMove={() => setMoveOpen(true)}
                     onDelete={() => setDeleteOpen(true)}
                   />

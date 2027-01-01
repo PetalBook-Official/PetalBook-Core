@@ -9,6 +9,7 @@
 import type { DocJSON, MdNode } from './types'
 import { EMPTY_PARAGRAPH } from './toMdast'
 import { withoutLastLines } from './openHtml'
+import { takeAlert } from './alerts'
 import { definitionsSource, isBare, unusedDefinitions } from './kept'
 import { LAST_NUMBER, printer } from './processors'
 
@@ -179,7 +180,11 @@ export function blocksFromMdast(
         break
       }
       case 'blockquote':
-        out.push({ type: 'blockquote', content: blocksFromMdast(node.children, defs, source, inside, true) })
+        {
+          const callout = takeAlert(node, source.text)
+          const content = blocksFromMdast(callout?.children ?? node.children, defs, source, inside, true)
+          out.push({ type: 'blockquote', ...(callout ? { attrs: { alert: callout.alert } } : {}), content })
+        }
         break
       case 'code':
         out.push(

@@ -15,6 +15,7 @@ import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { t } from '@/i18n'
 import { useMouseOnTouch } from '@/lib/lastPointer'
+import { alertKind } from '@/markdown/alerts'
 import { COMMANDS, canTurnInto, isCurrent, labelOf, turnInto } from '../slash/commands'
 import { openSlashMenu, opensSlashMenu } from '../slash/slashTrigger'
 import { shortcutText } from '../shortcuts'
@@ -270,7 +271,7 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
   }
 
   const block = current()
-  const turnable = block && canTurn(block) ? turnChoices(editor, block) : []
+  const turnable = !block ? [] : canTurn(block) ? turnChoices(editor, block) : quoteChoices(block)
 
   return (
     <HandleLayer editor={editor} onMouseEnter={() => clearTimeout(hideTimer.current)}>
@@ -400,6 +401,16 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
         </DropdownMenu>
       </div>
     </HandleLayer>
+  )
+}
+
+// A quote as a whole becomes a callout, a callout one of another kind or a quote. (One that begins with a quote is left
+// out: the cursor would be put into that.)
+function quoteChoices({ node }: Block) {
+  if (node.type.name !== 'blockquote' || node.firstChild?.type.name === 'blockquote') return []
+  const callout = !!alertKind(node.attrs.alert)
+  return COMMANDS.filter((c) => c.id === 'quote' || (callout ? c.group === 'kind' : c.id === 'alert')).filter(
+    (c) => !isCurrent(c, node, null),
   )
 }
 

@@ -27,7 +27,7 @@ import { canMove, selectedBlock } from './block/blockOps'
 import { canInsertFootnote, insertFootnote } from './footnote'
 import { askForLink, canIndent, clearFormat, indent, useLinkBoxShown } from './formatCommands'
 import { canInsertMathInline, insertMathBlock, insertMathInline } from './math/mathCommands'
-import { insertDate } from './slash/commands'
+import { insertDate, toggleQuote } from './slash/commands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
 import { openSlashMenu } from './slash/slashTrigger'
 import { inTableCell, insertTable } from './table/tableOps'
@@ -219,7 +219,7 @@ export function useEditTools(
         canIndent: canIndent(e, 1),
         canOutdent: canIndent(e, -1),
         codeBlock: e.isActive('codeBlock'),
-        quote: e.isActive('blockquote'),
+        quote: e.isActive('blockquote', { alert: null }),
         table: e.isActive('table'),
         // A block cannot be made in a table cell (a cell is one line of text in Markdown).
         canTable:
@@ -335,7 +335,7 @@ export function useEditTools(
       shortcut: 'Mod-Alt-c',
       active: s.codeBlock,
     }),
-    item('quote', t.slash.items.quote, slash('quote'), !s.canQuote, () => run().toggleBlockquote().run(), {
+    item('quote', t.slash.items.quote, slash('quote'), !s.canQuote, () => toggleQuote(run()).run(), {
       shortcut: 'Mod-Shift-b',
       active: s.quote,
     }),

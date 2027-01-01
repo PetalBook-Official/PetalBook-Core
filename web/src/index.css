@@ -897,6 +897,38 @@ input.pb-check.pb-check-disc::before {
     padding: 0.1em 0 0.1em 1.1em;
     color: var(--muted-foreground);
 }
+/* A callout: its name and sign over the text, in the color of its kind. */
+.pb-prose blockquote[data-alert] {
+    --alert: var(--info);
+    --alert-text: var(--info-text);
+    border-left-color: var(--alert);
+    color: inherit;
+}
+.pb-prose blockquote[data-alert]::before {
+    content: attr(data-alert-name);
+    display: block;
+    margin-bottom: 0.25em;
+    color: var(--alert-text);
+    font-size: 0.9em;
+    font-weight: 600;
+    user-select: none;
+}
+.pb-prose blockquote[data-alert="tip"] {
+    --alert: var(--success);
+    --alert-text: var(--success-text);
+}
+.pb-prose blockquote[data-alert="important"] {
+    --alert: var(--brand);
+    --alert-text: var(--brand);
+}
+.pb-prose blockquote[data-alert="warning"] {
+    --alert: var(--warning);
+    --alert-text: var(--warning-text);
+}
+.pb-prose blockquote[data-alert="caution"] {
+    --alert: var(--destructive);
+    --alert-text: var(--destructive);
+}
 .pb-prose code {
     font-family: var(--font-mono);
     font-size: 0.88em;

@@ -593,6 +593,8 @@ export const zhTW = {
   pageMenu: {
     label: '頁面操作',
     search: '搜尋操作',
+    copy: '建立副本',
+    copyTitle: (title: string) => `${title} 副本`,
     openSearch: '搜尋…',
     goToFolder: '前往所在資料夾',
     placeholder: '搜尋操作…',
@@ -608,6 +610,7 @@ export const zhTW = {
     created: (when: string) => `建立於${when}`,
     // 标签之外还能搜到的词；英文的在另一本词典里，菜单两本都搜。
     keywords: {
+      copy: 'copy duplicate 複製 副本 拷貝',
       openFull: '展開 全螢幕 完整頁面',
       newTab: '新分頁 新視窗',
       goToFolder: '資料夾 目錄 上級 位置 路徑',
@@ -695,6 +698,8 @@ export const zhTW = {
     linkOptional: '可不填',
   },
   // The `/` menu of the page editor: what it lists and says.
+  // The name over a callout (a quote that begins with `[!NOTE]`).
+  alerts: { note: '說明', tip: '提示', important: '重要', warning: '警告', caution: '注意' },
   slash: {
     label: '插入內容',
     hint: '輸入以篩選，↑↓ 選擇，Enter 確認，Esc 關閉',
@@ -714,6 +719,12 @@ export const zhTW = {
       ordered: '編號清單',
       task: '待辦事項清單',
       quote: '引用',
+      alert: '提示框',
+      note: '說明',
+      tip: '提示',
+      important: '重要',
+      warning: '警告',
+      caution: '注意',
       code: '程式碼區塊',
       table: '表格',
       rule: '分隔線',
