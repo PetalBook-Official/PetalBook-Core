@@ -112,8 +112,23 @@ export interface NewAddress {
   tenant?: string
 }
 
-// The part of an organization's page that holds what a page of its console does.
-const partOf = ([section]: To) => (section === 'settings' || section === 'status' ? 'general' : section)
+// The tab of an organization's page at the site, and the part of its settings, that hold what a page of its console
+// does: its mail (to-dos' messages among it), daily text, sign-in by domain and captcha have tabs of their own.
+const OWN_TABS: Readonly<Record<string, string>> = {
+  'settings/mail': 'mail',
+  'settings/daily': 'daily',
+  'security/sso': 'signin',
+  'security/captcha': 'captcha',
+}
+function onOrganization([section, tab]: To, q: URLSearchParams): string {
+  const own = OWN_TABS[`${section}/${tab}`]
+  if (own) {
+    q.delete('group')
+    return own
+  }
+  q.set('group', tab === 'secrets' ? 'secrets' : section === 'settings' || section === 'status' ? 'general' : section)
+  return 'settings'
+}
 
 const written = (q: URLSearchParams) => (q.size > 0 ? `?${q.toString()}` : '')
 
@@ -152,14 +167,14 @@ export function newAddress(
   const to = pair[site ? 0 : 1]
   for (const name of ['category', 'tenantCategory', 'tenant']) q.delete(name)
   if (organization) {
-    q.set('group', partOf(pair[1]))
-    return { section: 'tenants', tab: 'settings', search: written(q), tenant: organization }
+    const part = onOrganization(pair[1], q)
+    return { section: 'tenants', tab: part, search: written(q), tenant: organization }
   }
   return { section: to[0], tab: to[1], search: written(q) }
 }
 
 // The same for an organization's page at the site, whose strip was by the old groups.
-export function newTenantSearch(search: string): string | null {
+export function newTenantAddress(search: string): { tab: string; search: string } | null {
   const q = new URLSearchParams(search)
   const category = q.get('tenantCategory') ?? q.get('category')
   const asked = q.get('group')
@@ -169,6 +184,6 @@ export function newTenantSearch(search: string): string | null {
     category !== null ? (Object.hasOwn(CATEGORIES, category) ? CATEGORIES[category]! : UNKNOWN) : PAGES[asked!]!
   q.delete('category')
   q.delete('tenantCategory')
-  q.set('group', partOf(pair[1]))
-  return written(q)
+  const part = onOrganization(pair[1], q)
+  return { tab: part, search: written(q) }
 }

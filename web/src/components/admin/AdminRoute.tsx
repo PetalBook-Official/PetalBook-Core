@@ -31,7 +31,7 @@ import { useConsoleFeature } from './useConsoleFeature'
 import { useThirdPartyShown } from './thirdParty/held'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useScopesState } from './ScopeSelector'
-import { newAddress, newTenantSearch } from './settings/oldAddress'
+import { newAddress, newTenantAddress } from './settings/oldAddress'
 import { hasOrgSettingsTab, useSettingsShown } from './settings/present'
 
 // An announcement's page is a chunk of its own, as the other large pages are.
@@ -331,8 +331,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     return <Redirect to={to} replace />
   }
   // One organization's page at the site had its strip by the former groups.
-  const oldGroup = !reading && ofTenant && third === 'settings' ? newTenantSearch(search) : null
-  if (oldGroup !== null) return <Redirect to={`${pathname}${oldGroup}`} replace />
+  const old = !reading && ofTenant && third === 'settings' ? newTenantAddress(search) : null
+  if (old) return <Redirect to={`${adminTenantPath(second!, old.tab)}${old.search}`} replace />
   if (!reading) {
     // /admin/home is the home's own address, /admin.
     if (first === 'home' && section) return <Redirect to={path('home')} replace />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newAddress, newTenantSearch } from './oldAddress'
+import { newAddress, newTenantAddress } from './oldAddress'
 
 const to = (address: string, site: boolean) => {
   const url = new URL(address, 'http://x')
@@ -82,14 +82,29 @@ describe('former addresses of the console', () => {
 
   it('leads a picked organization to its own page', () => {
     expect(to('/admin/settings/limits?tenant=01A', true)).toBe('/admin/tenants/01A/settings?group=users')
-    expect(to('/admin/settings?tenant=01A&category=mail', true)).toBe('/admin/tenants/01A/settings?group=general')
+    expect(to('/admin/settings?tenant=01A&category=moderation', true)).toBe('/admin/tenants/01A/settings?group=reports')
     expect(to('/admin/settings/login?tenant=', true)).toBe('/admin/security/settings')
   })
 
+  // Mail, daily text, sign-in by domain and captcha are tabs of the organization's page, not parts of its settings.
+  it.each([
+    ['?tenant=01A&category=mail', '/admin/tenants/01A/mail'],
+    ['?tenant=01A&category=todos', '/admin/tenants/01A/mail'],
+    ['?tenant=01A&category=daily', '/admin/tenants/01A/daily'],
+    ['?tenant=01A&category=domains', '/admin/tenants/01A/signin'],
+    ['/mail?tenant=01A', '/admin/tenants/01A/mail'],
+    ['/daily?tenant=01A', '/admin/tenants/01A/daily'],
+    ['/signin?tenant=01A', '/admin/tenants/01A/signin'],
+    ['/captcha?tenant=01A', '/admin/tenants/01A/captcha'],
+    ['/secrets?tenant=01A', '/admin/tenants/01A/settings?group=secrets'],
+  ])('leads %s to its tab', (old, now) => expect(to(`/admin/settings${old}`, true)).toBe(now))
+
   it("puts an old part of an organization's page in the new one", () => {
-    expect(newTenantSearch('?group=login')).toBe('?group=security')
-    expect(newTenantSearch('?group=storage')).toBeNull()
-    expect(newTenantSearch('?tenantCategory=sharing')).toBe('?group=spaces')
+    expect(newTenantAddress('?group=login')).toEqual({ tab: 'settings', search: '?group=security' })
+    expect(newTenantAddress('?group=storage')).toBeNull()
+    expect(newTenantAddress('?tenantCategory=sharing')).toEqual({ tab: 'settings', search: '?group=spaces' })
+    expect(newTenantAddress('?tenantCategory=mail')).toEqual({ tab: 'mail', search: '' })
+    expect(newTenantAddress('?group=security&category=domains')).toEqual({ tab: 'signin', search: '' })
   })
 
   it("leaves the default organization's one page", () => {
