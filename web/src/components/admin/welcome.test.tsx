@@ -70,7 +70,7 @@ async function open(
         if (as === 'tenantAdmin') asTenantAdmin(d)
       },
     },
-    entries: () => [path === 'site' ? '/admin/settings/welcome' : `/admin/t/${tenant}/settings/welcome`],
+    entries: () => [path === 'site' ? '/admin/users/welcome' : `/admin/t/${tenant}/settings/welcome`],
   })
   await settle(() => panel() !== null && document.querySelector('[data-slot="welcome-form"]') !== null, 'the page')
   await settle(() => [...pick().options].some((o) => o.value === siteSpace), 'the list of spaces')
@@ -88,7 +88,7 @@ describe('the Welcome pages of the site’s console', () => {
     await open('site')
     expect(
       [...document.querySelectorAll('a')].some(
-        (a) => a.getAttribute('href') === '/admin/settings/welcome' && a.textContent === tw.tab,
+        (a) => a.getAttribute('href') === '/admin/users/welcome' && a.textContent === tw.tab,
       ),
     ).toBe(true)
     expect(status().textContent).toContain(tw.status.unset)

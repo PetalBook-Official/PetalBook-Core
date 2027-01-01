@@ -10,7 +10,7 @@ import { tt } from '@/i18n/tenants'
 import { tu } from '@/i18n/usage'
 import { click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
 import { addPerson, addTenant, asTenantAdmin, measured, setting, tenancyOn } from '@/testing/adminScene'
-import { saveBar, savePage, openRows } from '@/testing/settingsPage'
+import { saveBar, savePage, openLine } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's Usage page, the limits on a user, and the usage of a tenant, against the fixture server. Which people are over a limit, and what a tenant uses, are what the server
@@ -370,25 +370,37 @@ describe('the quotas on the Settings page', () => {
     ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
   ]
 
+  const line = (key: string) => rows(key)[0]!
+  const ready = () => settle(() => rows('quota.spacesPerPerson').length === 1, 'the quota rows')
+
   it('has the three limits on the site layer and the tenant layer, named in words', async () => {
-    // An organization is picked: the default organization (the administrator's own) has no layer of its own.
-    await open('settings/limits?tenant=01TNOURSXX', (d) => void addTenant(d, 'ours', 'Ours'))
-    await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
-    await openRows()
-    for (const key of ['quota.spacesPerPerson', 'quota.bytesPerPerson', 'quota.pagesPerPerson']) {
-      expect(rows(key)).toHaveLength(2)
-      expect(rows(key)[0].textContent).toContain((tt.settings.names as Record<string, string>)[key])
+    const keys = ['quota.spacesPerPerson', 'quota.bytesPerPerson', 'quota.pagesPerPerson']
+    const named = () => {
+      for (const key of keys) {
+        expect(rows(key)).toHaveLength(1)
+        expect(line(key).textContent).toContain((tt.settings.names as Record<string, string>)[key])
+      }
     }
+    // An organization is picked: the default organization (the administrator's own) has no layer of its own.
+    await open('tenants/01TNOURSXX/settings?group=users', (d) => void addTenant(d, 'ours', 'Ours'))
+    await ready()
+    named()
+    await m!.unmount()
+    await open('users/settings', (d) => void addTenant(d, 'ours', 'Ours'))
+    await ready()
+    named()
     // The site's value of the number of spaces is the default 3; disk and pages are not limited.
-    expect(rows('quota.spacesPerPerson')[0].querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('3')
-    expect(
-      rows('quota.bytesPerPerson')[0].querySelector<HTMLInputElement>('[data-slot="size-input"] input')!.value,
-    ).toBe('')
+    await openLine('site:quota.spacesPerPerson')
+    expect(line('quota.spacesPerPerson').querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('3')
+    await openLine('site:quota.bytesPerPerson')
+    expect(line('quota.bytesPerPerson').querySelector<HTMLInputElement>('[data-slot="size-input"] input')!.value).toBe(
+      '',
+    )
   })
 
   it('--max-spaces makes the site value of the number of spaces read only, and says so', async () => {
     await open(
-      'settings/limits?tenant=01TNOURSXX',
+      'users/settings',
       (d) => void addTenant(d, 'ours', 'Ours'),
       (d) => {
         const s = setting(d, 'quota.spacesPerPerson')
@@ -396,9 +408,9 @@ describe('the quotas on the Settings page', () => {
         s.site.fromFlag = true
       },
     )
-    await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
-    await openRows()
-    const site = rows('quota.spacesPerPerson')[0]
+    await ready()
+    await openLine('site:quota.spacesPerPerson')
+    const site = line('quota.spacesPerPerson')
     expect(site.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('7')
     expect(site.querySelector<HTMLInputElement>('input[type="number"]')!.disabled).toBe(true)
     expect(site.textContent).toContain(tt.settings.fromFlag)

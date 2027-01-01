@@ -25,7 +25,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
-import { closeHelp, openLine, openRows, pressSave, saveBar, savePage } from '@/testing/settingsPage'
+import { closeHelp, openLine, openRows, pressSave, saveBar, savePage, revealSetting } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administrators' page for the storage policy, what the spaces list shows of each space's copy
@@ -104,14 +104,18 @@ async function openMenu(name: string) {
 }
 
 const storagePage = (delay?: (method: string) => number) =>
-  mount(routes, { entries: ['/admin/storage/rules'], signIn: true, fixtures: { mode: 'accounts' }, delay })
+  mount(routes, { entries: ['/admin/storage/settings'], signIn: true, fixtures: { mode: 'accounts' }, delay })
 
 // The lines of the rules page, one open at a time: a control is there once its line is open.
 const line = (field: string) => document.querySelector<HTMLElement>(`[data-setting-id="storage-line:${field}"]`)
 const said = (field: string) => line(field)?.textContent ?? ''
 const value = (field: string) => line(field)!.querySelector('[data-slot="setting-value"]')!.textContent
 const open = (field: string) => openLine(`storage-line:${field}`)
-const ready = () => settle(() => line('scope') !== null, 'the form')
+// The rules for people's own repositories are one group of the storage settings.
+const ready = async () => {
+  await revealSetting('storage.remotes.scope')
+  await settle(() => line('scope') !== null, 'the form')
+}
 const inLine = async (field: string, label: string) => {
   await open(field)
   return byLabel(label) as HTMLInputElement
@@ -203,6 +207,7 @@ describe('the storage page', () => {
 
   it('writes both levels in one request when attachments are set apart', async () => {
     m = await storagePage()
+    await ready()
     await settle(() => choice() !== undefined, 'the form')
     await click(byLabel(tor.rules.separate) as HTMLElement)
     await settle(() => line('assetsScope') !== null, "the attachments' levels")
@@ -394,6 +399,7 @@ describe('the storage page', () => {
 
   it('switches the exemption of spaces on their own storage, saved with the page', async () => {
     m = await storagePage()
+    await ready()
     await settle(() => byLabel(ts.admin.assets.ownExemptLabel) !== null, 'the exemption')
     const sw = byLabel(ts.admin.assets.ownExemptLabel) as HTMLElement
     expect(sw.getAttribute('aria-checked')).toBe('true')

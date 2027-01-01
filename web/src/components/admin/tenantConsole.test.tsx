@@ -189,14 +189,10 @@ describe("the console in a tenant's scope", () => {
     const links = sidebarLinks()
     expect(links).toContain(tc.sections.users)
     expect(links).toContain(tc.sections.audit)
-    for (const gone of [
-      tc.sections.tenants,
-      tc.sections.security,
-      tc.sections.mail,
-      tc.sections.status,
-      tc.sections.daily,
-    ])
+    for (const gone of [tc.sections.tenants, tc.sections.mail, tc.sections.status, tc.sections.daily])
       expect(links).not.toContain(gone)
+    // Sign-in is the organization's too: its own providers and its settings.
+    expect(links).toContain(tc.sections.security)
     // Every link stays in the scope.
     for (const a of document.querySelectorAll<HTMLAnchorElement>(`aside nav[aria-label="${tc.nav}"] a`))
       expect(a.getAttribute('href')).toMatch(new RegExp(`^/admin/t/${tenant}(/|$)`))
@@ -221,16 +217,20 @@ describe("the console in a tenant's scope", () => {
   it("decides the audit log from the scoped tenant's features, not the administrator's own tenant's", async () => {
     const off = (d: FixtureData, id: string) =>
       ownRule(d, id, 'features.tenantAudit', { value: false, lower: { mode: 'lock' }, siteLocked: true })
-    // The site withholds it from this tenant: neither the section nor a person's audit tab is there in its scope.
-    await open((id) => `/admin/t/${id}/users/all`, off)
-    await settle(() => sidebarLinks().includes(tc.sections.users), 'the sidebar')
-    await settle(() => !sidebarLinks().includes(tc.sections.audit), 'no audit section in the scope')
+    // The site withholds it from this tenant: neither the log nor a person's audit tab is there in its scope. The
+    // section holds what is recorded, which is still the organization's to set.
+    const log = () => document.querySelector(`nav a[href="/admin/t/${tenant}/audit/audit"]`)
+    await open((id) => `/admin/t/${id}/audit`, off)
+    await settle(() => document.querySelector('[data-key="audit.signins"]') !== null, 'what is recorded')
+    expect(locationText()).toBe(`/admin/t/${tenant}/audit`)
+    expect(log()).toBeNull()
+    expect(document.querySelector('[data-slot="audit"]')).toBeNull()
     // A person's page is the site's (an organization manages memberships only): in the scope it sends to the members.
     await open(() => `/admin/t/${tenant}/user/${person}`, off)
     await settle(() => locationText() === `/admin/t/${tenant}/users`, 'sent to the members')
-    // The tenant has it: its section is there.
-    await open((id) => `/admin/t/${id}/users/all`)
-    await settle(() => sidebarLinks().includes(tc.sections.audit), 'the audit section in the scope')
+    // The tenant has it: the log is a page of the section.
+    await open((id) => `/admin/t/${id}/audit`)
+    await settle(() => log() !== null, 'the log in the scope')
     await open(() => '/admin/users/all', off)
     await settle(() => sidebarLinks().includes(tc.sections.audit), 'the site has the audit section')
   })
