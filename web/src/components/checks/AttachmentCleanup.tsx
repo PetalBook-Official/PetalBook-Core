@@ -189,7 +189,7 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                       </div>
                       <Rows
                         aria-label={ct.attachments.dialog.listLabel}
-                        className="max-h-[50dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border"
+                        className="max-h-[50dvh] overflow-y-auto overscroll-contain rounded-lg border"
                       >
                         {items.map((i) => (
                           <li key={i.path} data-attachment={i.path}>
@@ -232,7 +232,7 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                     : ct.attachments.dialog.nothingToRemove}
                 </p>
                 {preview.removed.length > 0 && (
-                  <ul className="max-h-[30dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
+                  <ul className="max-h-[30dvh] overflow-y-auto overscroll-contain rounded-lg border">
                     {preview.removed.map((r) => (
                       <li
                         key={r.path}
@@ -341,7 +341,7 @@ function Kept({ kept, intro }: { kept: CleanupAttachmentsResult['kept']; intro: 
   return (
     <div className="grid min-w-0 gap-1.5" data-testid="cleanup-kept">
       <p className="text-xs font-medium text-muted-foreground">{intro}</p>
-      <Rows className="max-h-[22dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
+      <Rows className="max-h-[22dvh] overflow-y-auto overscroll-contain rounded-lg border">
         {kept.map((k) => (
           <li
             key={k.path}
@@ -430,7 +430,7 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           ) : (
             <Rows
               aria-label={ct.attachments.removed.listLabel}
-              className="max-h-[50dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border"
+              className="max-h-[50dvh] overflow-y-auto overscroll-contain rounded-lg border"
             >
               {items.map((i) => (
                 <li key={i.path} data-removed={i.path}>

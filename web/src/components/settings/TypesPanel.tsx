@@ -62,7 +62,12 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
       <Reveal open={notices.length > 0}>
         <NoticesSection notices={notices} />
       </Reveal>
-      <SettingsSection title={tp.types.title} description={canManage ? tp.types.help : tp.types.helpReadOnly}>
+      <SettingsSection
+        title={tp.types.title}
+        // Who may only look is told why in view.
+        description={canManage ? undefined : tp.types.helpReadOnly}
+        help={canManage ? tp.types.help : undefined}
+      >
         <Reveal open={list.length === 0 && open !== 'new'}>
           <SettingsNote>
             <span data-slot="types-empty" className="grid gap-2">
@@ -206,13 +211,13 @@ function BindingsSection({
   const bind = useBindFolder()
   const title = (name: string) => types.find((x) => x.name === name)?.title || name
   return (
-    <SettingsSection title={tp.bindings.title} description={tp.bindings.help}>
+    <SettingsSection title={tp.bindings.title} help={tp.bindings.help}>
       {bindings.length === 0 && (
         <div className="pb-fade">
           <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
         </div>
       )}
-      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+      <Rows className="rounded-lg border empty:hidden">
         {bindings.map((b) => (
           <li
             key={b.folder}
@@ -650,7 +655,7 @@ function TypeView({ type }: { type: PageType }) {
       {type.fields.length === 0 ? (
         <p className="text-xs text-muted-foreground">{tp.types.noFields}</p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
+        <ul className="rounded-lg border">
           {type.fields.map((f) => (
             <li key={f.key} data-field={f.key} className={`grid gap-0.5 px-3 py-2 text-sm ${CARD_EDGE}`}>
               <span className="flex flex-wrap items-baseline justify-between gap-2">

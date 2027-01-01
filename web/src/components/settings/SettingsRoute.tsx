@@ -18,6 +18,7 @@ import { isOn, useOrgPlace, usePresence, useStillUnderPointer } from '@/lib/know
 import { can, canWrite } from '@/lib/permissions'
 import { useSpaceRights } from '@/lib/spaceRights'
 import { SectionSkeleton } from '@/components/skeletons'
+import { SECTION_STACK } from '@/lib/density'
 import { Button } from '@/components/ui/button'
 import { trapTab } from '@/components/ui/focusTrap'
 import { makeGhost, useExitGhost } from '@/components/ui/exitGhost'
@@ -45,6 +46,9 @@ import {
   groupsOf,
   CLOUD,
   groupTitle,
+  hasGroupsPart,
+  hasHomePart,
+  movedFrom,
   hasSpaceParts,
   hasStorageParts,
   isSectionId,
@@ -95,22 +99,20 @@ const StoragePanel = chunk(() => import('./StoragePanel'))
 const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
   about: AboutPanel,
   types: TypesPanel,
-  home: HomePanel,
+  general: HomePanel,
   templates: TemplatesPanel,
   tokens: TokensPanel,
   publishing: PublishingPanel,
-  blocked: BlockedPanel,
+  security: BlockedPanel,
   storage: StoragePanel,
 }
 
 // The sections to list, and the space whose sections are among them: until the spaces are known the one used last, with the
-// sections it had. `groups`: whether the person administers one, undefined while the account is not read.
-function useListed(told: Visibility, resolving: boolean, groups: boolean | undefined) {
+// sections it had.
+function useListed(told: Visibility, resolving: boolean) {
   const { space, last, rights } = useSpaceRights()
-  const administersGroup = isOn(usePresence('section.groups', groups, useOrgPlace()))
   const shown = visibleSections({
     ...told,
-    administersGroup,
     ...(last && {
       hasSpace: true,
       canRead: isOn(rights.read),
@@ -152,12 +154,12 @@ export default function SettingsRoute() {
   const requested = place?.section
   const navigate = useNavigate()
   const session = useSession().data
-  // The groups the person administers decide whether the Groups section is offered (the account is read for it
+  // The groups the person administers decide whether Organizations has them (the account is read for it
   // only in accounts mode: single-user mode has none).
   const accountQuery = useAccount(session?.mode === 'accounts' && !!session.user)
   const account = accountQuery.data
   const { id: space, spaces, resolving, failed } = useActiveSpace()
-  // An address that names the Groups section waits for the account that says whether the person has it.
+  // An address that names the groups one administers waits for the account that says whether the person has it.
   // (Asked for again after a failure the section stays: one that came anew would ask once more, and never end.)
   const spacesReady = !resolving && !(accountQuery.isLoading && accountQuery.errorUpdateCount === 0)
 
@@ -179,9 +181,12 @@ export default function SettingsRoute() {
   const shown = visibleSections(visibility)
   // A section of a space that is named and cannot be opened, or could not be asked for, stays where it is and says so:
   // no other space's takes its place. A person who has no space at all goes on to a section they have.
-  const asked = SECTIONS.find((s) => s.group === 'space' && s.id === requested)?.id
+  // What the address names: of a part that had a section of its own, the page that has it.
+  const moved = movedFrom(requested)
+  const named = moved?.section ?? requested
+  const asked = SECTIONS.find((s) => s.group === 'space' && s.id === named)?.id
   const unopened = !!session && spacesReady && !current && !!asked && (space !== null || failed !== null)
-  const section = unopened ? asked : resolveSection(requested, visibility)
+  const section = unopened ? asked : resolveSection(named, visibility)
   const notOpened = failed ? (
     <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
   ) : (
@@ -190,7 +195,7 @@ export default function SettingsRoute() {
   // What is listed goes by the answers of last time until those of the server are in (lib/known), and what was never
   // known is not listed: nothing shows and then goes. Where an address leads waits for the server's answers, above. What
   // this server cannot offer is not listed either; its address still opens the section, which says why there is nothing.
-  const { listed: known, space: listedSpace } = useListed(visibility, resolving, account && visibility.administersGroup)
+  const { listed: known, space: listedSpace } = useListed(visibility, resolving)
   // The code of the listed sections is read when the page is idle (lib/chunk leaves it alone where data is saved).
   const listedIds = known.map((s) => s.id).join(' ')
   useEffect(
@@ -236,7 +241,7 @@ export default function SettingsRoute() {
         scroll()
         if (bodyRef.current) grown.observe(bodyRef.current)
         timer = window.setTimeout(stop, SETTLE_MS)
-      } else if (tries++ < 10) timer = window.setTimeout(show, 50)
+      } else if (tries++ < SETTLE_MS / 50) timer = window.setTimeout(show, 50)
     }
     for (const e of OWN_MOVES) document.addEventListener(e, stop, { capture: true, passive: true })
     show()
@@ -294,12 +299,12 @@ export default function SettingsRoute() {
             ? 'security'
             : section
   // In a narrow window an address that names no page the person has is the list.
-  const toList = narrow && drawn && landing === section && requested !== section
+  const toList = narrow && drawn && landing === section && named !== section
   const listShown = narrow && (requested === undefined || toList)
   // While it is not yet known what the person has, the page keeps the name its address says.
-  const pageName = t.settingsUi.sections[!drawn && isSectionId(requested) ? requested : section]
+  const pageName = t.settingsUi.sections[!drawn && isSectionId(named) ? named : section]
   // The page below the section, by its address as well.
-  const below = !listShown && (!drawn || section === requested) ? place?.below : undefined
+  const below = !listShown && (!drawn || section === named) ? place?.below : undefined
   const belowName = below && BELOW_NAME[below]()
   useOverlayDocumentTitle(`${listShown ? '' : `${belowName ?? pageName} · `}${t.settingsUi.title} · ${t.appName}`)
 
@@ -345,7 +350,7 @@ export default function SettingsRoute() {
         to={{
           pathname: settingsPath(landing),
           search: toCloud ? `?${query}` : location.search,
-          hash: toExports ? MY_EXPORTS_HASH : location.hash,
+          hash: toExports ? MY_EXPORTS_HASH : location.hash || (moved?.has(visibility) ? moved.hash : ''),
         }}
         state={location.state}
         replace
@@ -364,19 +369,23 @@ export default function SettingsRoute() {
         body = <ProfilePanel />
         break
       case 'security':
-        body = <SecurityPanel />
-        break
-      case 'blocked':
-        body = <BlockedPanel waiting={<SectionSkeleton />} />
+        body = (
+          <div className={`flex flex-col ${SECTION_STACK}`}>
+            <SecurityPanel />
+            <BlockedPanel waiting={<SectionSkeleton />} />
+          </div>
+        )
         break
       case 'tokens':
         body = <TokensPanel waiting={<SectionSkeleton />} />
         break
       case 'organizations':
-        body = <OrganizationsPanel />
-        break
-      case 'groups':
-        body = <MyGroupsPanel />
+        body = (
+          <div className={`flex flex-col ${SECTION_STACK}`}>
+            <OrganizationsPanel />
+            {hasGroupsPart(visibility) && <MyGroupsPanel />}
+          </div>
+        )
         break
       case 'connections':
         body = <ConnectionsPanel />
@@ -388,16 +397,18 @@ export default function SettingsRoute() {
         body = <NotificationSettings />
         break
       case 'general':
-        body = <GeneralPanel space={sp} />
+        body = (
+          <div className={`flex flex-col ${SECTION_STACK}`}>
+            <GeneralPanel space={sp} />
+            {hasHomePart(visibility) && <HomePanel key={sp} waiting={<SectionSkeleton />} canManage />}
+          </div>
+        )
         break
       case 'types':
         body = <TypesPanel waiting={<SectionSkeleton />} canManage={can(current, 'manage')} />
         break
       case 'templates':
         body = <TemplatesPanel waiting={<SectionSkeleton />} canManage={can(current, 'manage')} />
-        break
-      case 'home':
-        body = <HomePanel waiting={<SectionSkeleton />} canManage={can(current, 'manage')} />
         break
       case 'members':
         body = <MembersPanel space={sp} />

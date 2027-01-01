@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Ban, Flag, LogOut, Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Ban, Flag, LogOut, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   forgetSpace,
@@ -38,6 +38,7 @@ import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { tg } from '@/i18n/groups'
 import { useQueryClient } from '@tanstack/react-query'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { spaceRoleName } from '@/lib/roleNames'
 import { useSpaceRoleChoices } from './SpaceRolePicker'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
@@ -49,6 +50,7 @@ import { MembersAccess } from '@/components/sharing/MembersAccess'
 import { LongList, Names, RoleWords, useListView } from '@/components/sharing/People'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { memberError } from './memberErrors'
+import { AddButton } from '@/components/people/FormDialog'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { SECTION_STACK_Y } from '@/lib/density'
 import { Reveal, Swap } from '@/components/ui/motion'
@@ -168,6 +170,7 @@ function MemberList({
   manage: boolean
 }) {
   const qc = useQueryClient()
+  const phone = useIsMobile()
   // The list carries no pictures yet; the caller's own is in the session.
   const mine = useSession().data?.user?.avatar
   const picker = useSpaceRoleChoices(space.id, manage && !space.personal)
@@ -274,11 +277,19 @@ function MemberList({
   }))
 
   return (
-    <SettingsSection title={t.members.title} id="members-heading" description={t.members.intro}>
-      {(adds || invited.length > 0) && (
-        <Toolbar
-          sides={
-            invited.length > 0 && (
+    <SettingsSection
+      title={t.members.title}
+      id="members-heading"
+      count={members.length}
+      // On a phone the bar over the page already says "Members": under it, only how many.
+      countWords={phone ? t.members.count(members.length) : undefined}
+      actions={adds && <AddButton onClick={() => setAdding(true)}>{invites ? tbl.members.invite : tp.add}</AddButton>}
+    >
+      {/* The switch between the two lists comes and goes with the first and the last invitation. */}
+      <Reveal open={invited.length > 0}>
+        <div className="@container">
+          <div data-slot="members-sides">
+            {invited.length > 0 && (
               <Segmented
                 label={tbl.members.sides}
                 value={side}
@@ -289,18 +300,10 @@ function MemberList({
                 ]}
                 className={SIDES}
               />
-            )
-          }
-          add={
-            adds && (
-              <Button type="button" className="ml-auto" onClick={() => setAdding(true)}>
-                <Plus aria-hidden="true" />
-                {invites ? tbl.members.invite : tp.add}
-              </Button>
-            )
-          }
-        />
-      )}
+            )}
+          </div>
+        </div>
+      </Reveal>
       <Reveal open={!!error}>
         <FormMessage>{error}</FormMessage>
       </Reveal>
@@ -397,22 +400,6 @@ function MemberList({
   )
 }
 
-// The switch between the two lists and the button that adds. In a wide place they stand on one line over the box, the
-// switch at its left edge and the button at its right one; in a narrow one the button stands over the switch. The
-// switch comes and goes with the first and the last invitation.
-function Toolbar({ sides, add }: { sides: ReactNode; add: ReactNode }) {
-  return (
-    <div className="@container">
-      <div className="flex flex-col-reverse gap-3 @md:flex-row @md:items-center">
-        <Reveal open={!!sides}>
-          <div data-slot="members-sides">{sides}</div>
-        </Reveal>
-        {add}
-      </div>
-    </div>
-  )
-}
-
-// As high as the button beside it where the two share a line (32 px, 36 under a finger), and as wide as its words need.
+// Where there is room, only as wide as its words need.
 const SIDES =
   '@md:[&>button]:min-h-7 @md:[&>button]:px-4 @md:[&>button]:whitespace-nowrap pointer-coarse:@md:[&>button]:min-h-8'

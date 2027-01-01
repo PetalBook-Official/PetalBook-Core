@@ -32,9 +32,11 @@ function reads(id: SectionId, space: string, cloud: boolean): Read[] {
         [ACCOUNT_DELETION_KEY, ({ signal }) => accountDeletionApi.plan(signal), 5_000],
       ]
     case 'security':
-      return [account, [[...keys.account, 'sessions'], ({ signal }) => api.accountSessions(signal)]]
-    case 'blocked':
-      return [[blocksKey, ({ signal }) => blocksApi.list(signal), 5_000]]
+      return [
+        account,
+        [[...keys.account, 'sessions'], ({ signal }) => api.accountSessions(signal)],
+        [blocksKey, ({ signal }) => blocksApi.list(signal), 5_000],
+      ]
     // What is on this device is asked when the page is opened.
     case 'storage':
       return cloud
@@ -51,23 +53,20 @@ function reads(id: SectionId, space: string, cloud: boolean): Read[] {
     case 'connections':
       return [connections]
     case 'organizations':
-      return [[joinableKey, ({ signal }) => orgApi.joinable(signal), 5_000]]
-    case 'groups':
-      return [account]
+      return [account, [joinableKey, ({ signal }) => orgApi.joinable(signal), 5_000]]
     case 'general':
-      return [[keys.remote(space), remoteQuery(space), 10_000]]
-    case 'types':
-      return [types, tree]
-    case 'templates':
-      return [[keys.templates(space), ({ signal }) => s().templates(signal)], types, tree]
-    case 'home':
       return [
+        [keys.remote(space), remoteQuery(space), 10_000],
         [keys.dailySettings(space), ({ signal }) => s().dailySettings(signal)],
         [keys.dailyPrefs(space), dailyPrefsQuery(space)],
         [keys.tags(space), ({ signal }) => s().tags(signal)],
         types,
         tree,
       ]
+    case 'types':
+      return [types, tree]
+    case 'templates':
+      return [[keys.templates(space), ({ signal }) => s().templates(signal)], types, tree]
     case 'members':
       return [[keys.members(space), ({ signal }) => s().members(signal), 10_000]]
     case 'sync':

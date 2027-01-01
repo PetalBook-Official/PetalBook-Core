@@ -10,6 +10,7 @@ import { SettingsSection } from './SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { EditProfileDialog, PendingEmail } from '@/components/people/ProfileDialogs'
 import { lang, t } from '@/i18n'
@@ -23,7 +24,7 @@ import { AccountDataSection } from './AccountDataSection'
 import { DeleteAccountSection } from './DeleteAccountSection'
 import { EmailsSection } from './EmailsSection'
 import { PictureActions } from './PictureSection'
-import { CARD_EDGE, VALUE_COLUMNS } from '@/lib/density'
+import { VALUE_COLUMNS } from '@/lib/density'
 import { SECTION_STACK } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
 
@@ -89,7 +90,7 @@ function MyGroups({ account }: { account: AccountInfo }) {
     return () => watch.disconnect()
   }, [account.groups])
   return (
-    <SettingsSection title={tg.account.title} id="my-groups-heading" description={tg.account.help}>
+    <SettingsSection title={tg.account.title} id="my-groups-heading">
       {groups.length === 0 ? (
         <p className="text-sm text-muted-foreground">{tg.account.none}</p>
       ) : (
@@ -169,7 +170,7 @@ function AllGroups({
           />
         )}
         {found.length === 0 && <p className="text-sm text-muted-foreground">{tg.account.noMatch}</p>}
-        <ul className="divide-y divide-border/60">
+        <ul>
           {found.map((g) => (
             <li key={g.id} className="flex min-w-0 items-center gap-2 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate" title={g.name}>
@@ -195,19 +196,16 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
   const language = languageName(lang)
   return (
     <SettingsSection title={t.settings.profile} id="profile-heading">
+      {/* The name and the username are the first of the values under it: they are not said twice. */}
       <PictureActions user={user}>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-medium">{user.name}</div>
-          <div className="truncate text-sm text-muted-foreground">{user.username}</div>
-        </div>
-        <Button type="button" onClick={() => setEditing(true)}>
+        <Button type="button" variant="outline" className="ml-auto" onClick={() => setEditing(true)}>
           <Pencil aria-hidden="true" />
           {tp.profile.editProfile}
         </Button>
       </PictureActions>
       {/* Each value beside its name, at every width and with a mouse too; under each other only in a very narrow box. */}
       <dl
-        className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-lg border p-3 text-sm @max-[14rem]:grid-cols-1 @xl:grid-cols-[8rem_minmax(0,1fr)] ${VALUE_COLUMNS} ${CARD_EDGE}`}
+        className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm @max-[14rem]:grid-cols-1 @xl:grid-cols-[8rem_minmax(0,1fr)] ${VALUE_COLUMNS}`}
         data-slot="profile-values"
       >
         <dt className="text-muted-foreground">{tp.profile.name}</dt>
@@ -217,6 +215,10 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
         <dt className="text-muted-foreground">{tp.profile.email}</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="break-all">{user.email || tp.profile.noEmail}</span>
+          {/* Whether it counts stands beside the address it is about. */}
+          {user.email && !multiple && (
+            <EmailVerification user={user} undeliverable={!!account.emails?.find((e) => e.primary)?.undeliverable} />
+          )}
           <Reveal open={!!account.emailPending} className="basis-full">
             {account.emailPending && <PendingEmail user={user} pending={account.emailPending} />}
           </Reveal>
@@ -224,9 +226,6 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
         <dt className="text-muted-foreground">{tp.profile.language}</dt>
         <dd>{language}</dd>
       </dl>
-      {user.email && !multiple && (
-        <EmailVerification user={user} undeliverable={!!account.emails?.find((e) => e.primary)?.undeliverable} />
-      )}
       <EditProfileDialog user={user} open={editing} onOpenChange={setEditing} />
     </SettingsSection>
   )
@@ -238,12 +237,6 @@ function EmailVerification({ user, undeliverable }: { user: AccountInfo['user'];
   const mailOn = providers.data?.forgot === true
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
-  if (!user.email)
-    return (
-      <p className="text-sm text-muted-foreground">
-        {tm.account.title}: {tm.account.none}
-      </p>
-    )
   const ask = async () => {
     setBusy(true)
     setMessage(null)
@@ -265,34 +258,29 @@ function EmailVerification({ user, undeliverable }: { user: AccountInfo['user'];
     setBusy(false)
   }
   return (
-    <div className="flex flex-col gap-2 text-sm" data-slot="email-verification">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{tm.account.title}</span>
-        <span className="break-all text-muted-foreground select-text">{user.email}</span>
-        <Badge variant={user.emailVerified ? 'secondary' : 'outline'}>
-          {user.emailVerified ? tm.account.verified : tm.account.unverified}
-        </Badge>
-        {undeliverable && <Badge variant="outline">{tm.emails.undeliverable}</Badge>}
-        {!user.emailVerified && mailOn && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            busy={busy && tm.account.sending}
-            onClick={() => void ask()}
-          >
-            <MailCheck aria-hidden="true" />
-            {tm.account.verify}
-          </Button>
-        )}
-      </div>
-      <Reveal open={undeliverable}>
+    <div className="contents" data-slot="email-verification">
+      <Badge variant={user.emailVerified ? 'secondary' : 'outline'}>
+        {user.emailVerified ? tm.account.verified : tm.account.unverified}
+      </Badge>
+      {undeliverable && <Badge variant="outline">{tm.emails.undeliverable}</Badge>}
+      {/* What a verified address is for; without mail there is no resetting a password. */}
+      {mailOn && (
+        <div className="relative z-10 -my-1.5 pointer-coarse:-my-2">
+          <HelpPopover label={t.settingsUi.about(tm.emails.title)}>{tm.account.help}</HelpPopover>
+        </div>
+      )}
+      {!user.emailVerified && mailOn && (
+        <Button type="button" size="sm" variant="outline" busy={busy && tm.account.sending} onClick={() => void ask()}>
+          <MailCheck aria-hidden="true" />
+          {tm.account.verify}
+        </Button>
+      )}
+      <Reveal open={undeliverable} className="basis-full">
         <p className="text-xs text-muted-foreground">{tm.emails.undeliverableHelpOne}</p>
       </Reveal>
-      <Reveal open={!user.emailVerified && mailOn}>
-        <p className="text-xs text-muted-foreground">{tm.account.help}</p>
+      <Reveal open={!!message} className="basis-full">
+        {message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}
       </Reveal>
-      <Reveal open={!!message}>{message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}</Reveal>
     </div>
   )
 }

@@ -119,8 +119,7 @@ export const mailEn: MailMessages = {
     toApp: 'Go to the home page',
   },
   account: {
-    title: 'Email',
-    none: 'No address yet',
+    help: 'A verified address can be used to reset your password, and lets single sign-on recognize your account.',
     verified: 'Verified',
     unverified: 'Not verified',
     verify: 'Send a verification message',
@@ -130,12 +129,12 @@ export const mailEn: MailMessages = {
     notConfigured: 'This server cannot send mail yet, so the address cannot be verified.',
     rateLimited: 'Try again later.',
     failed: 'Could not send the message',
-    help: 'A verified address can be used to reset your password, and lets single sign-on recognize your account.',
   },
   // More than one address per account (accounts.multipleEmails).
   emails: {
     title: 'Email addresses',
-    help: 'The primary address identifies your account and gets its notices. Any verified address signs in and resets your password. A new address takes effect once you follow the link sent to it.',
+    help: 'Any verified address signs in and resets your password.',
+    addVerified: 'Once verified, it signs in and resets your password.',
     helpNoMail:
       'The primary address identifies your account. This server sends no mail, so addresses cannot be added or changed here. Ask a site administrator.',
     none: 'No email address yet',

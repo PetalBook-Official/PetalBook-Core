@@ -103,7 +103,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
         key: 'password',
         type: m.type,
         title: ts.methods.password,
-        detail: ts.methods.passwordHelp,
+        detail: '',
         icon: <KeyRound aria-hidden="true" className="size-4" />,
         added: m.added,
         addedLabel: ts.methods.changed,
@@ -192,7 +192,6 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
     <SettingsSection
       title={ts.methods.title}
       id="methods-heading"
-      description={ts.methods.help}
       actions={
         <AddButton data-opens="add" onClick={add}>
           {ts.methods.addTitle}
@@ -203,7 +202,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
       {/* The layout follows the width of this box, not the window: the settings dialog is narrower than the window. In a box under 560px each method is a card of its own, its actions in a menu. */}
       <div className="@container/methods min-w-0">
         <Rows
-          className="divide-y divide-border/60 rounded-lg border @min-[560px]/methods:hidden"
+          className="rounded-lg border @min-[560px]/methods:hidden"
           aria-label={ts.methods.title}
           data-slot="methods-cards"
         >
@@ -249,7 +248,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
                 </th>
               </tr>
             </thead>
-            <Rows as="tbody" className="divide-y divide-border/60">
+            <Rows as="tbody">
               {rows.map((r) => (
                 <tr key={r.key} data-method={r.key} data-passkey={r.passkey?.id}>
                   <td className="px-3 py-2.5 align-top">

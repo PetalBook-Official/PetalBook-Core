@@ -50,6 +50,7 @@ describe('blocked people', () => {
   it('says so when nobody is blocked, and blocks by a whole username', async () => {
     await openBlocked(0)
     await settle(() => text().includes(tbl.section.empty), 'empty')
+    expect(document.querySelectorAll('[data-slot="share-people"] > li')).toHaveLength(0)
     blockPeople(m!.fx.data, 1)
     m!.fx.data.area.blocks = []
     await click(button(tbl.section.add))

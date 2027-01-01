@@ -118,7 +118,6 @@ export const githubEn = {
       unknown: 'Something went wrong.',
     },
     account: 'Account',
-    accountHelp: 'The GitHub account connected to you.',
     stateOk: 'Connected',
     stateExpired: 'Expired',
     connectedAt: 'Connected',

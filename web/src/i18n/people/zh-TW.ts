@@ -147,7 +147,6 @@ export const peopleZhTW = {
   picture: {
     menu: '大頭貼選項',
     title: '大頭貼',
-    hint: '顯示在成員清單和帳號選單中；圖片會從中心裁剪為正方形。',
     choose: '選擇圖片',
     change: '更換圖片',
     accept: 'PNG、JPEG、WebP 或 GIF，最大 1 MB。',
@@ -158,7 +157,6 @@ export const peopleZhTW = {
     saving: '正在儲存……',
     saved: '大頭貼已更新。',
     github: '使用 GitHub 大頭貼',
-    githubHelp: '僅讀取一次，之後不會再從 GitHub 讀取。',
     remove: '還原為首字母',
     removing: '正在還原……',
     removed: '已還原為預設大頭貼。',
@@ -185,7 +183,6 @@ export const peopleZhTW = {
   },
   spaceIcon: {
     title: '圖示',
-    help: '顯示在空間清單、切換器和側邊欄中。圖示與空間的檔案存放在一起，同步、匯出和移轉時都會隨空間一併保留。',
     none: '尚未設定圖示。',
     emojiNow: '目前使用的是表情符號。',
     iconNow: '目前使用的是圖示。',

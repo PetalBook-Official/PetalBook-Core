@@ -268,7 +268,6 @@ export const signinZhTW = {
     help: '這個帳號的所有登入方式，以及各自的新增時間和上次登入時間。',
     columns: { method: '方式', added: '新增時間', lastUsed: '上次登入', actions: '操作' },
     password: '密碼',
-    passwordHelp: '使用使用者名稱或電子郵件地址加密碼登入。',
     passkey: '通行密鑰',
     identity: '已關聯的登入方式',
     added: (date: string) => `新增於 ${date}`,

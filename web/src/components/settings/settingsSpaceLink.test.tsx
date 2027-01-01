@@ -289,7 +289,12 @@ describe('a save that is refused after the person has gone to another space', ()
     [
       'the publishing settings',
       'publishing',
-      async () => click(await until(() => button(tpub.panel.save), 'the form')),
+      async () => {
+        // Save is there once something differs.
+        await click(await until(() => q('#publishing-site'), 'the switch'))
+        await type(await until(() => q<HTMLInputElement>('#publishing-slug'), 'the name'), 'handbook')
+        await click(await until(() => button(tpub.panel.save), 'the form'))
+      },
     ],
     [
       'a template someone else changed',

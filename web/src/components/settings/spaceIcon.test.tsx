@@ -37,7 +37,9 @@ const w = tp.spaceIcon
 const section = () => document.querySelector<HTMLElement>('section[aria-labelledby="space-icon-title"]')
 const button = (label: string) =>
   [...(section()?.querySelectorAll<HTMLElement>('button') ?? [])].find((b) => b.textContent?.includes(label))
-const labels = () => [...(section()?.querySelectorAll('button') ?? [])].map((b) => b.textContent?.trim() ?? '')
+// (The "?" of the heading is not one of the section's actions.)
+const actions = () => [...(section()?.querySelectorAll('button:not([data-slot="help-popover"])') ?? [])]
+const labels = () => actions().map((b) => b.textContent?.trim() ?? '')
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && /\/icon$/.test(r.url))
 const spaceInList = () => m!.qc.getQueryData<{ spaces: SpaceInfo[] }>(keys.spaces)?.spaces[0]
 // The settings are a dialog too: the picker is the last one.
@@ -152,7 +154,7 @@ describe("a space's icon in its settings", () => {
       giveSpaceIcon(d, d.spaces[0].info.id, { emoji: '🔬' })
     })
     expect(section()!.textContent).toContain(w.readOnly)
-    expect(section()!.querySelectorAll('button')).toHaveLength(0)
+    expect(actions()).toHaveLength(0)
     expect(section()!.querySelector('[data-slot="space-icon"]')!.textContent).toBe('🔬')
   })
 })

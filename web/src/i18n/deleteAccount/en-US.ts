@@ -5,7 +5,6 @@ export const deleteAccountEn: DeleteAccountMessages = {
   intro:
     'Deleting your account permanently deletes your personal space, the spaces only you are in and your account data. This cannot be undone.',
   grace: (days) => `You can have it deleted in ${days} days, and cancel by signing in before then, or delete it now.`,
-  exportHelp: 'Before deleting, consider downloading your account data and exports of your spaces.',
   exportFirst: 'Export my data first',
   open: 'Delete account',
   loadFailed: 'The account deletion details could not be loaded',

@@ -25,7 +25,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
-import { absoluteTime } from '@/lib/time'
+import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
 import { SettingsSection } from './SettingsParts'
 
 const words = tcl.devices
@@ -63,14 +63,15 @@ export function SignedInDevices() {
       void qc.invalidateQueries({ queryKey: key })
     },
   })
-  const sessions = list.data?.sessions ?? []
+  // This device first.
+  const sessions = [...(list.data?.sessions ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current))
   const others = sessions.filter((s) => !s.current).length
   const nameOf = (s: AccountSession) => sessionName(s, words.unknown)
   return (
     <SettingsSection
       title={words.title}
       id="devices-title"
-      description={words.help}
+      help={words.help}
       icon={<MonitorSmartphone className="size-4" />}
     >
       {list.isPending ? (
@@ -93,7 +94,15 @@ export function SignedInDevices() {
               id={s.id}
               name={nameOf(s)}
               badges={s.current && <Badge>{words.current}</Badge>}
-              detail={`${words.signedIn} ${absoluteTime(s.created)} · ${words.lastUsed} ${absoluteTime(s.lastUsed)}`}
+              compact
+              detail={
+                // Short, with the moments in full under the pointer.
+                <span
+                  title={`${words.signedIn} ${absoluteTime(s.created)} · ${words.lastUsed} ${absoluteTime(s.lastUsed)}`}
+                >
+                  {words.signedIn} {shortDate(new Date(s.created))} · {words.lastUsed} {relativeTime(s.lastUsed)}
+                </span>
+              }
               endLabel={words.end}
               endFor={words.endFor(nameOf(s))}
               onEnd={() => {
@@ -127,6 +136,12 @@ export function SignedInDevices() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {asked === 'others' ? words.endOthersHelp(others) : asked?.current ? words.endThisHelp : words.endHelp}
+              {/* The exact times, which the row gives only roughly. */}
+              {asked && asked !== 'others' && (
+                <span className="mt-2 block">
+                  {words.signedIn} {absoluteTime(asked.created)} · {words.lastUsed} {absoluteTime(asked.lastUsed)}
+                </span>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

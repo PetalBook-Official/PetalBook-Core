@@ -303,7 +303,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
             refused={refusedAt('notes')}
             disabled={saving}
           />
-          <SettingsRows plain>
+          <SettingsRows>
             <SettingsRow
               title={tor.rules.separate}
               help={separate ? tor.rules.separateOn : tor.rules.separateOff}
@@ -337,7 +337,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
             )}
           </Reveal>
           <PreviewBox preview={levelsChanged ? preview : undefined} separate={separate} />
-          <SettingsRows plain>
+          <SettingsRows>
             <SettingsRow title={a.remotes.graceDays} help={a.remotes.graceHelp} changed={isChanged('grace')}>
               <Input
                 aria-label={a.remotes.graceDays}
@@ -418,7 +418,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
       <BlockPart id={partId('local')}>
         <SettingsSection title={a.local.title} description={a.local.help}>
           <BlockError id={partId('local')} />
-          <SettingsRows plain>
+          <SettingsRows>
             <SettingsRow title={a.local.maxBytes} help={a.local.maxHelp} changed={isChanged('maxMiB')}>
               <Input
                 disabled={saving}
