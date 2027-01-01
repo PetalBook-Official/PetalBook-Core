@@ -37,7 +37,7 @@ export const securityZhCN = {
     help: '通行密钥可单独用于登录，登录时需要验证指纹、面容或 PIN。',
     unavailable: '当前不能使用通行密钥：服务器需要一个 https 公开地址（--public-url）。',
     requireRoles: '要求使用通行密钥的角色',
-    roles: { none: '不按角色要求', admins: '管理员', everyone: '管理员和成员' },
+    roles: { none: '不按角色要求', admins: '管理员', members: '仅成员', everyone: '管理员和成员' },
     required: (n: number, without: number) =>
       `${n} 人被要求使用通行密钥，其中 ${without} 人尚未设置；下次登录时将停留在「设置通行密钥」步骤。`,
   },

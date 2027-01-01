@@ -39,7 +39,7 @@ export const securityZhTW = {
     help: '通行密鑰可單獨用於登入，登入時需要驗證指紋、臉部或 PIN。',
     unavailable: '目前不能使用通行密鑰：伺服器需要一個 https 公開網址（--public-url）。',
     requireRoles: '要求使用通行密鑰的角色',
-    roles: { none: '不依角色要求', admins: '管理員', everyone: '管理員和成員' },
+    roles: { none: '不依角色要求', admins: '管理員', members: '僅成員', everyone: '管理員和成員' },
     required: (n: number, without: number) =>
       `${n} 人被要求使用通行密鑰，其中 ${without} 人尚未設定；下次登入時將停留在「設定通行密鑰」步驟。`,
   },

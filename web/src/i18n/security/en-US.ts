@@ -46,7 +46,12 @@ export const securityEn: SecurityMessages = {
     help: 'A passkey signs in on its own and asks for a fingerprint, face or PIN.',
     unavailable: 'Passkeys cannot be used right now: the server needs a public https address (--public-url).',
     requireRoles: 'Roles that must use a passkey',
-    roles: { none: 'No role is required', admins: 'Administrators', everyone: 'Administrators and members' },
+    roles: {
+      none: 'No role is required',
+      admins: 'Administrators',
+      members: 'Members only',
+      everyone: 'Administrators and members',
+    },
     required: (n: number, without: number) =>
       `${n} ${n === 1 ? 'person is' : 'people are'} required to use a passkey; ${without} of them ${without === 1 ? 'has' : 'have'} none yet and will be held at “Set up a passkey” at their next sign-in.`,
   },

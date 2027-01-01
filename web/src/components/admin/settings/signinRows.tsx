@@ -16,9 +16,10 @@ import { useSettingsDraft } from './draft'
 import { afterOf } from './signinOrder'
 
 const MODES: readonly LoginMode[] = ['dual', 'sso_first', 'sso_redirect', 'local_only']
-const ROLE_CHOICES: Record<'none' | 'admins' | 'everyone', string[]> = {
+const ROLE_CHOICES: Record<'none' | 'admins' | 'members' | 'everyone', string[]> = {
   none: [],
   admins: ['admin'],
+  members: ['member'],
   everyone: ['admin', 'member'],
 }
 const LIMIT_HELP: Record<string, string> = {
@@ -65,7 +66,7 @@ function ModeList({
   )
 }
 
-// None, administrators, or everyone. A stored list that is none of the three stays a choice of its own.
+// None, administrators, members, or both. A stored list that is none of these stays a choice of its own.
 function RoleSelect({
   value,
   stored,

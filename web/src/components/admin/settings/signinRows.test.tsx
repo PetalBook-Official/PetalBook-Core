@@ -156,7 +156,7 @@ describe('the sign-in lines', () => {
     await openOne('signin.passkeyRoles')
     expect(q('[data-slot="passkeys-required"]')!.textContent).toBe(tsec.passkeys.required(1, 1))
     const select = row('signin.passkeyRoles').querySelector('select')!
-    expect([...select.options].map((o) => o.value)).toEqual(['none', 'admins', 'everyone'])
+    expect([...select.options].map((o) => o.value)).toEqual(['none', 'admins', 'members', 'everyone'])
   })
 
   it('keep a stored list of roles that is none of the three as a choice of its own', async () => {
@@ -234,4 +234,17 @@ describe('the sign-in lines', () => {
       }
     },
   )
+})
+
+describe('the roles a passkey is required of', () => {
+  it('offers members alone, and writes just that', async () => {
+    await open()
+    await openOne('signin.passkeyRoles')
+    const select = row('signin.passkeyRoles').querySelector('select')!
+    expect([...select.options].map((o) => o.textContent)).toContain(tsec.passkeys.roles.members)
+    await type(select, 'members')
+    await savePage()
+    const put = m!.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/settings/signin.passkeyRoles'))!
+    expect(JSON.parse(put.body!)).toEqual({ value: ['member'] })
+  })
 })
