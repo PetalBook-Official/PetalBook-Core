@@ -44,13 +44,6 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext
     { at: (w) => w.thirdParty.admin.connected, when: part('apps') },
     { at: (w) => w.thirdParty.tokens.title, when: part('tokens') },
   ],
-  'daily/settings': [
-    { at: (w) => w.admin.daily.allowTitle },
-    { at: (w) => w.admin.daily.allowOwn },
-    { at: (w) => w.admin.daily.allowApi },
-    { at: (w) => w.admin.daily.languagesTitle, help: (w) => w.admin.daily.languagesHelp },
-    { at: (w) => w.admin.daily.defaultTitle, help: (w) => w.admin.daily.defaultHelp },
-  ],
   'tenants/tenants': [{ at: (w) => w.tenants.list.title }],
   'status/status': [{ at: (w) => w.systemStatus.server.title }],
   'settings/hosts': [{ at: (w) => w.hosts.title, help: (w) => w.hosts.help }],

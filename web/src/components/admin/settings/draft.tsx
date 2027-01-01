@@ -33,6 +33,7 @@ import { tsh } from '@/i18n/sharing'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
 import { tsec } from '@/i18n/security'
+import { localized as dailyReason } from '../daily/words'
 import { SaveBar } from './SaveBar'
 
 const ts = tt.settings
@@ -62,7 +63,9 @@ const SIGNIN_REFUSALS = new Set([
   'passkey_requirement_unsatisfiable',
 ])
 
-export function settingError(e: unknown): string {
+export function settingError(e: unknown, key?: string): string {
+  // The daily text's refusals say what they are about with a reason of their own.
+  if (key?.startsWith('daily.') && e instanceof ApiError && e.reason) return dailyReason(e.reason) ?? e.message
   if (e instanceof UnsendableValueError) return ts.invalidSize
   if (!(e instanceof ApiError)) return ts.errors.other
   const own = (ts.errors as Record<string, string>)[e.code]
@@ -404,7 +407,7 @@ function PageDraft({
           // others are done.
           if (needsCapabilityConfirm(e)) asks.push([id, change])
           else {
-            store.setMessage(id, { tone: 'error', text: settingError(e) })
+            store.setMessage(id, { tone: 'error', text: settingError(e, change.key) })
             failed.push(id)
           }
         }

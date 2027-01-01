@@ -885,6 +885,9 @@ export const tenantsEn: TenantsMessages = {
         'Off by default. On: once a day the server removes the attachments that no page or draft refers to and that are old enough (the days below), in one commit for each space, which can be undone for 30 days. Those who manage a space turn it on in its settings unless it is locked here; the space owners are told when files went. Spaces over a quota, archived, disabled, evicted or with a remote that needs attention are skipped.',
       'attachments.autoCleanupDays':
         'How old an attachment must be before it is removed, counted from when it came into the space: 7 to 365 days. Never fewer than 7, whatever is set.',
+      'daily.own': 'When off, spaces cannot choose a folder, tag or type as the source of the text.',
+      'daily.api':
+        "When this is off, spaces cannot choose the site's external interfaces. The server fetches and caches the texts; people's devices never call an external interface.",
       'daily.default':
         "An organization may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
       'quota.spacesPerPerson':

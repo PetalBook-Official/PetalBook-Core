@@ -56,10 +56,10 @@ async function open(scene?: (d: FixtureData) => void, org?: string, key = 'regis
 
 describe('a minimum from the site', () => {
   it('offers the mode only where the key has an order, and sends the note with the rule', async () => {
-    // The daily text's rules for organizations stand in its form.
+    // The daily text's are lines like the others.
     m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/daily/settings'] })
-    await openLine('site:daily.own:rule')
-    const [daily] = rows('daily.own:rule')
+    await openLine('site:daily.own')
+    const [daily] = rows('daily.own')
     expect(ruleModes(daily).length).toBeGreaterThan(0)
     expect(ruleModes(daily)).not.toContain('tighten')
     // storage.partial.unsupported has an order (allow, refuse) and allows everything to begin with.

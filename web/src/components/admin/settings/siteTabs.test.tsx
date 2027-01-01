@@ -25,23 +25,25 @@ const routes = (
 )
 
 describe("the site's settings tabs", () => {
-  it.each([['daily', ['daily.useSiteApis']]])('%s has a line for each of these', async (section, keys) => {
-    m = await mount(routes, {
-      signIn: true,
-      fixtures: { mode: 'accounts' },
-      entries: () => [`/admin/${section}/settings`],
-    })
-    await settle(() => document.querySelector('[data-slot="setting-row"]') !== null, 'the lines', 750)
-    for (const key of keys) {
-      await revealSetting(key)
-      await settle(() => document.querySelector(`[data-setting-id="site:${key}"]`) !== null, key)
-    }
-    expect(document.querySelectorAll('[data-slot="save-bar"]')).toHaveLength(0)
-  })
+  it.each([['daily', ['daily.own', 'daily.api', 'daily.useSiteApis', 'daily.default', 'daily.languages']]])(
+    '%s has a line for each of these',
+    async (section, keys) => {
+      m = await mount(routes, {
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+        entries: () => [`/admin/${section}/settings`],
+      })
+      await settle(() => document.querySelector('[data-slot="setting-row"]') !== null, 'the lines', 750)
+      for (const key of keys) {
+        await revealSetting(key)
+        await settle(() => document.querySelector(`[data-setting-id="site:${key}"]`) !== null, key)
+      }
+      expect(document.querySelectorAll('[data-slot="save-bar"]')).toHaveLength(0)
+    },
+  )
 
   // The others stand in a form on the page they belong to, which names the keys it writes.
   it.each([
-    ['/admin/daily/settings', '', ['daily.own', 'daily.api', 'daily.default']],
     [
       '/admin/storage/usage?setting=storage.advanced.evictDays',
       '[data-slot="storage-advanced"]',

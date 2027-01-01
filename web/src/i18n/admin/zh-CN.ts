@@ -106,11 +106,6 @@ export const adminZhCN = {
     deleteAsk: '删除…',
     deleteConfirm: '确认删除',
     allLanguages: '所有语言',
-    allowTitle: '空间的权限',
-    allowOwn: '空间可以用自己的来源',
-    allowOwnHelp: '关闭后，各空间不能自行选择文件夹、标签或类型作为文案来源。',
-    allowApi: '空间可以选用外部接口',
-    allowApiHelp: '关闭后，各空间不能选用下方配置的外部接口。',
     languagesTitle: '语言',
     languagesHelp:
       '空间设置与本页按此处的语言分别设置，另有「所有语言」一项。语言使用 BCP 47 标签（zh-CN、zh-TW、en-US、pt-BR），但不限于此：来源和接口可使用任何有效的语言标签。',

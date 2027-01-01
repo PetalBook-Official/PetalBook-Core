@@ -6,7 +6,6 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { keys } from '@/api/hooks'
 import { tc } from '@/i18n/console'
 import { t } from '@/i18n'
-import { ta } from '@/i18n/admin'
 import { ts } from '@/i18n/storage'
 import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en-US'
@@ -365,11 +364,10 @@ describe('the Settings page', () => {
   }
 
   it("has a boolean on both layers, named and explained, and a tenant's switch writes the tenant layer", async () => {
-    // The site's is typed in the daily text's form.
     await openAt('daily/settings')
-    const own = () => document.querySelector<HTMLElement>('[data-edits~="daily.own"] [role="switch"]')
-    await settle(() => own() !== null, "the site's form")
-    expect(text()).toContain(ta.daily.allowOwn)
+    const own = () => document.querySelector<HTMLElement>('[data-setting-id="site:daily.own"] [role="switch"]')
+    await settle(() => own() !== null, "the site's line")
+    expect(text()).toContain(tt.settings.names['daily.own'])
     expect(own()!.getAttribute('aria-checked')).toBe('true')
     await m!.unmount()
     await openAt(`t/${ORG}/settings/daily`)

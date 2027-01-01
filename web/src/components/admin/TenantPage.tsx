@@ -136,11 +136,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     // Its own captcha provider (3.6).
     captcha: () => <TenantCaptcha tenant={tenant.id} />,
     // Its own daily text interfaces (3.6) and the switch that lends it the site's.
-    daily: () => (
-      <WithRows tenant={tenant} keys={['daily.own', 'daily.api', 'daily.default']}>
-        <TenantDaily tenant={tenant.id} />
-      </WithRows>
-    ),
+    daily: () => <TenantDaily tenant={tenant.id} />,
     danger: () => <TenantEditor tenant={tenant} onGone={gone} />,
   }
   return (

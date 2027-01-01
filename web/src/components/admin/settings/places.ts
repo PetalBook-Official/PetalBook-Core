@@ -170,7 +170,7 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
   },
   mail: { first: ['mail.useSite', 'mail.ownSender', 'todos.email'] },
   links: { first: ['legal.termsUrl', 'legal.privacyUrl', 'legal.contact', 'legal.version'] },
-  daily: { first: ['daily.useSiteApis'] },
+  daily: { first: ['daily.own', 'daily.api', 'daily.useSiteApis', 'daily.default', 'daily.languages'] },
   audit: {
     first: [
       'audit.signins',
@@ -229,10 +229,6 @@ export const SITE_FORM: Readonly<Record<string, string>> = {
 
 // Keys whose only editor is a page of their own (not a settings tab).
 export const SITE_OWN: Readonly<Record<string, SettingPlace>> = {
-  'daily.own': { section: 'daily', tab: 'settings' },
-  'daily.api': { section: 'daily', tab: 'settings' },
-  'daily.default': { section: 'daily', tab: 'settings' },
-  'daily.languages': { section: 'daily', tab: 'settings' },
   'welcome.space': { section: 'users', tab: 'welcome' },
   'storage.siteBudget': { section: 'storage', tab: 'usage' },
   'storage.advanced': { section: 'storage', tab: 'usage' },

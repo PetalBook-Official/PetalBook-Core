@@ -108,11 +108,6 @@ export const adminZhTW = {
     deleteAsk: '刪除…',
     deleteConfirm: '確認刪除',
     allLanguages: '所有語言',
-    allowTitle: '空間的權限',
-    allowOwn: '空間可以用自己的來源',
-    allowOwnHelp: '關閉後，各空間不能自行選擇資料夾、標籤或類型作為文字來源。',
-    allowApi: '空間可以選用外部介面',
-    allowApiHelp: '關閉後，各空間不能選用下方設定的外部介面。',
     languagesTitle: '語言',
     languagesHelp:
       '空間設定與本頁依此處的語言分別設定，另有「所有語言」一項。語言使用 BCP 47 標籤（zh-CN、zh-TW、en-US、pt-BR），但不限於此：來源和介面可使用任何有效的語言標籤。',

@@ -107,11 +107,6 @@ export const adminEn: AdminMessages = {
     deleteAsk: 'Delete…',
     deleteConfirm: 'Confirm delete',
     allLanguages: 'All languages',
-    allowTitle: 'What spaces may do',
-    allowOwn: 'Spaces may use a source of their own',
-    allowOwnHelp: 'When off, spaces cannot choose a folder, tag or type as the source of the text.',
-    allowApi: 'Spaces may choose an external interface',
-    allowApiHelp: 'When off, spaces cannot choose the external interfaces configured below.',
     languagesTitle: 'Languages',
     languagesHelp:
       'The space settings and this page have a tab for each language here, besides "All languages". Languages are BCP 47 tags (zh-CN, zh-TW, en-US, pt-BR). Nothing is limited to them: a source or interface may name any valid language tag.',

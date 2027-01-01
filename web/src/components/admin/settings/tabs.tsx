@@ -13,7 +13,7 @@ import { TenantLogo } from '../TenantLogo'
 import { UsagePanel } from '../UsagePanel'
 import { useAcrossSite, useScope } from '../TenantScope'
 import { SettingsDraft } from './draft'
-import { onOrgPage, OrgLines, SiteLines, SiteSettingsTab } from './Sections'
+import { onOrgPage, OrgLines, SiteSettingsTab } from './Sections'
 
 // The organization of the console: the scope's, else the administrator's own.
 function useOrganizationHere() {
@@ -42,16 +42,6 @@ export function OrgPage({ section, tab, children }: { section: AdminSection; tab
         where={onOrgPage(section, tab, { emergency })}
         beside={children !== undefined}
       />
-    </SettingsDraft>
-  )
-}
-
-// The site's tab that has a form of its own, then the lines that stand with it, saved as one.
-export function SiteForm({ section, children }: { section: AdminSection; children: ReactNode }) {
-  return (
-    <SettingsDraft className={`grid min-w-0 grid-cols-1 ${SECTION_STACK}`}>
-      {children}
-      <SiteLines section={section} />
     </SettingsDraft>
   )
 }

@@ -608,15 +608,15 @@ describe('the rule for the layers below', () => {
     // A free text has no restriction.
     await open(undefined, undefined, 'legal.termsUrl')
     expect(ruleRadios(row('legal.termsUrl')).map((r) => r.dataset.value)).toEqual(['allow', 'lock'])
-    // The daily text's rules stand in its form.
+    // The daily text's are lines like the others.
     await m!.unmount()
     m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/daily/settings'] })
-    await openLine('site:daily.own:rule')
+    await openLine('site:daily.own')
     // A boolean: allow, restrict, lock. A key with an order adds the minimum; a free text has no restriction.
-    const radios = () => ruleRadios(row('daily.own:rule'))
+    const radios = () => ruleRadios(row('daily.own'))
     expect(radios().map((r) => r.dataset.value)).toEqual(['allow', 'restrict', 'lock'])
     expect(radios().map((r) => r.textContent)).toEqual([ts.modes.allow, ts.modes.restrictOff, ts.modes.lock])
-    const group = row('daily.own:rule').querySelector<HTMLElement>('[role="radiogroup"]')!
+    const group = row('daily.own').querySelector<HTMLElement>('[role="radiogroup"]')!
     expect(group.getAttribute('aria-label')).toBe(`${names['daily.own']}: ${ts.canChange}`)
     expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
     // One stop for Tab, on the chosen one.
@@ -627,7 +627,7 @@ describe('the rule for the layers below', () => {
     radios()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
     await settle(() => radios()[2].getAttribute('aria-checked') === 'true', 'lock')
     expect(saveBar()!.textContent).toContain(ts.unsaved(1))
-    await pickRule(row('daily.own:rule'), 'allow')
+    await pickRule(row('daily.own'), 'allow')
     // Back to what is stored: nothing is changed.
     expect(saveBar()).toBeNull()
   })

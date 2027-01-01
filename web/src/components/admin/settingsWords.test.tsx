@@ -118,11 +118,10 @@ describe('the modes', () => {
       ts.modes.lock,
     ])
     // A boolean without an order of strictness has no "stricter only".
-    // (The daily text's stands in its form.)
     await m!.unmount()
     m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/daily/settings'] })
-    await openLine('site:daily.own:rule')
-    expect(ruleModes(rows('daily.own:rule')[0])).toEqual(['allow', 'restrict', 'lock'])
+    await openLine('site:daily.own')
+    expect(ruleModes(rows('daily.own')[0])).toEqual(['allow', 'restrict', 'lock'])
   })
 
   it('start a boolean whose default rule is "stricter only" on it, enabled, and can be left and come back', async () => {

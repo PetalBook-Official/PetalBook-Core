@@ -9,12 +9,14 @@ export const findEn: FindMessages = {
   sep: ' › ',
   // What settings were called before: still found by these names.
   formerly: {
+    'daily.own': 'Spaces may use their own source',
+    'daily.languages': 'Languages',
     'signin.social': 'Social sign-in its people may use',
     'registration.perHour': 'Registrations per hour',
     'legal.contact': 'Contact address',
     'admin.viewAs.approval': 'A second administrator approves views of people and exports of their data',
     'daily.api': 'Spaces may choose an external interface',
-    'daily.default': 'Daily text default for spaces with no source',
+    'daily.default': 'Daily text default for spaces with no source Server default',
     'audit.retentionDays': 'Days the audit rows of views and exports are kept at least (0: the general rules)',
     'audit.keepMode': 'How the days and the row count combine',
     'users.emailNonAscii': 'Allow email addresses with characters outside ASCII',

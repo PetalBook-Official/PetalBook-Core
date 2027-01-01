@@ -649,7 +649,7 @@ export const tenantsZhTW = {
       'storage.mode': '新空間可同步到的位置',
       'storage.partial.unsupported': '儲存庫平台不支援按需下載時，能否連線',
       'mail.useSite': '沒有自己的寄信設定時使用全網站的寄信設定',
-      'daily.useSiteApis': '使用全網站的每日一句介面',
+      'daily.useSiteApis': '使用全網站的每日文字介面',
       'connections.useSiteApps': '沒有自己的連線應用程式時，用全網站的',
       'outbound.perMinute': '所有組織合計每分鐘最多對外要求數',
       'outbound.tenantPerMinute': '每個組織每分鐘最多對外要求數',
@@ -848,6 +848,9 @@ export const tenantsZhTW = {
         '預設關閉。開啟後，伺服器每天清理一次未被頁面和草稿引用、且已保留足夠久（見下方的天數）的附件，每個空間一次提交，30 天內可以還原。空間的管理者可在空間設定中開啟，除非在此鎖定；清理檔案時會通知空間的擁有者。超出額度、已封存、已停用、已移出伺服器或遠端需要處理的空間會被跳過。',
       'attachments.autoCleanupDays':
         '附件自進入空間起保留滿多少天後才清理：7 到 365 天。無論如何設定，都不會少於 7 天。',
+      'daily.own': '關閉後，各空間不能自行選擇資料夾、標籤或類型作為文字來源。',
+      'daily.api':
+        '關閉後，各空間不能選用全網站設定的外部介面。文字由伺服器統一取得並快取，使用者的裝置不會直接存取外部介面。',
       'daily.default': '組織可以選擇本組織的空間或全網站的外部介面；文字內容仍只在全網站設定。',
       'quota.spacesPerPerson':
         '每人最多可擁有的空間數，0 表示不限，達到上限後不能再建立新的空間。指定了 --max-spaces 時以該參數為準。個人的上限在「使用者和邀請」中設定。',
@@ -940,7 +943,7 @@ export const tenantsZhTW = {
       'connections.useSiteApps':
         '預設開啟。開啟：組織沒有自己的連線應用程式時，使用者透過全網站的應用程式連線程式碼代管帳號。關閉：新增自己的應用程式之前不能連線。組織自己的 GitHub 應用程式尚未支援，目前不生效。',
       'outbound.perMinute':
-        '伺服器為組織自己的設定（寄信、驗證碼、每日一句、各平台檢查）每分鐘向外發出的要求總數。超過後要求不會發出。暫未生效。',
+        '伺服器為組織自己的設定（寄信、驗證碼、每日文字、各平台檢查）每分鐘向外發出的要求總數。超過後要求不會發出。暫未生效。',
       'outbound.tenantPerMinute':
         '每個組織每分鐘最多可使用上方總數中的份額，除非該組織的規則另外設定了對外呼叫數。暫未生效。',
     } as Record<string, string>,
@@ -1041,7 +1044,7 @@ export const tenantsZhTW = {
       signin: '登入',
       mail: '寄信',
       captcha: '驗證碼',
-      daily: '每日一句',
+      daily: '每日文字',
       danger: '危險操作',
     },
     overview: {

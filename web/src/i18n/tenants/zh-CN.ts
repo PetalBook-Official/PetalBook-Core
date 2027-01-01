@@ -646,7 +646,7 @@ export const tenantsZhCN = {
       'storage.mode': '新空间可同步到的位置',
       'storage.partial.unsupported': '仓库平台不支持按需下载时，能否连接',
       'mail.useSite': '没有自己的发信设置时使用全站的发信设置',
-      'daily.useSiteApis': '使用全站的每日一句接口',
+      'daily.useSiteApis': '使用全站的每日文案接口',
       'connections.useSiteApps': '没有自己的连接应用时，用全站的',
       'outbound.perMinute': '所有组织合计每分钟最多对外请求数',
       'outbound.tenantPerMinute': '每个组织每分钟最多对外请求数',
@@ -843,6 +843,9 @@ export const tenantsZhCN = {
         '默认关闭。开启后，服务器每天清理一次未被页面和草稿引用、且已保留足够久（见下方的天数）的附件，每个空间一次提交，30 天内可以恢复。空间的管理者可在空间设置中开启，除非在此锁定；清理文件时会通知空间的所有者。超出额度、已归档、已停用、已移出服务器或远端需要处理的空间会被跳过。',
       'attachments.autoCleanupDays':
         '附件自进入空间起保留满多少天后才清理：7 到 365 天。无论如何设置，都不会少于 7 天。',
+      'daily.own': '关闭后，各空间不能自行选择文件夹、标签或类型作为文案来源。',
+      'daily.api':
+        '关闭后，各空间不能选用全站配置的外部接口。文案由服务器统一获取并缓存，用户的设备不会直接访问外部接口。',
       'daily.default': '组织可以选择本组织的空间或全站的外部接口；文案内容仍只在全站设置。',
       'quota.spacesPerPerson':
         '每人最多可拥有的空间数，0 表示不限，达到上限后不能再创建新的空间。指定了 --max-spaces 时以该参数为准。个人的上限在「用户和邀请」中设置。',
@@ -934,7 +937,7 @@ export const tenantsZhCN = {
       'connections.useSiteApps':
         '默认开启。开启：组织没有自己的连接应用时，用户通过全站的应用连接代码托管账号。关闭：添加自己的应用之前不能连接。组织自己的 GitHub 应用尚未支持，目前不生效。',
       'outbound.perMinute':
-        '服务器为组织自己的配置（发信、验证码、每日一句、各平台检查）每分钟向外发出的请求总数。超过后请求不会发出。暂未生效。',
+        '服务器为组织自己的配置（发信、验证码、每日文案、各平台检查）每分钟向外发出的请求总数。超过后请求不会发出。暂未生效。',
       'outbound.tenantPerMinute':
         '每个组织每分钟最多可使用上方总数中的份额，除非该组织的规则另外设置了对外调用数。暂未生效。',
     } as Record<string, string>,
@@ -1035,7 +1038,7 @@ export const tenantsZhCN = {
       signin: '登录',
       mail: '发信',
       captcha: '验证码',
-      daily: '每日一句',
+      daily: '每日文案',
       danger: '危险操作',
     },
     overview: {

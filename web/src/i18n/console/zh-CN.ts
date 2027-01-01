@@ -256,7 +256,7 @@ export const consoleZhCN = {
     'storage/target': '本组织新空间默认保存在哪里。',
     'settings/hosts': '本组织的访问地址：全站分配的地址与自己的域名。',
     'settings/mail': '本组织自己的发信服务器，以及是否借用全站的。',
-    'settings/daily': '本组织自己的每日一句接口，以及是否借用全站的。',
+    'settings/daily': '本组织自己的每日文案接口，以及是否借用全站的。',
     'users/welcome': '新成员加入时获得其副本的欢迎页面。',
     'users/settings': '注册、每人的上限和账号的默认值。',
     'tenants/settings': '能否有多个组织，以及新组织的默认值与上限。',

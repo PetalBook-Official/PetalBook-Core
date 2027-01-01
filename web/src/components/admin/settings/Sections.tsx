@@ -18,6 +18,7 @@ import { useAcrossSite } from '../TenantScope'
 import { nothingToChoose, SiteRow, siteForced, TenantRow, tenantForced, type RowExtra } from '../SettingsPanel'
 import { TenantLogo } from '../TenantLogo'
 import { Arranged, useAskedSetting, type FoldForm } from './Arranged'
+import { DailyDefaultLine, dailyDefaultWords, dailyLanguagesRow } from './dailyRows'
 import { SettingsDraft, useRowEdit } from './draft'
 import { ruleId } from './LayerRule'
 import {
@@ -109,15 +110,22 @@ export function SiteLines({ section }: { section: AdminSection }) {
       forms={SITE_FORMS[section]}
       asked={asked}
       openRow={asked ? `site:${asked}` : undefined}
-      row={(s) => (
-        <SiteRow
-          quiet
-          key={`${s.key}:${JSON.stringify(s.site)}`}
-          s={s}
-          forced={forced}
-          extra={offIn(merged(signin(s), thirdPartyRow(s.key) ?? tenancy(s.key)), lockOff && LOCKOUT_PARTS.has(s.key))}
-        />
-      )}
+      row={(s) =>
+        s.key === 'daily.default' ? (
+          <DailyDefaultLine key={s.key} s={s} />
+        ) : (
+          <SiteRow
+            quiet
+            key={`${s.key}:${JSON.stringify(s.site)}`}
+            s={s}
+            forced={forced}
+            extra={offIn(
+              merged(signin(s), thirdPartyRow(s.key) ?? tenancy(s.key) ?? dailyLanguagesRow(s.key)),
+              lockOff && LOCKOUT_PARTS.has(s.key),
+            )}
+          />
+        )
+      }
     />
   )
   if (section !== 'security') return lines
@@ -145,6 +153,7 @@ export function OrgLines({
   isSite,
   where,
   beside = false,
+  keep,
 }: {
   tenant: string
   name: string
@@ -152,6 +161,8 @@ export function OrgLines({
   where: (key: string) => Group | undefined | false
   // The page holds more than these lines: without any it says nothing.
   beside?: boolean
+  // A key that has its line whether or not there is anything to choose.
+  keep?: string
 }) {
   const q = useTenantSettings(tenant)
   const leavesOut = useLeavesOutHeld()
@@ -160,7 +171,8 @@ export function OrgLines({
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = tenantRows(q.data.settings).filter(
     (s: TenantSetting) =>
-      where(s.key) !== false && !(leavesOut && (nothingToChoose(s) || thirdPartyNothing(s, q.data.settings))),
+      where(s.key) !== false &&
+      !(leavesOut && s.key !== keep && (nothingToChoose(s) || thirdPartyNothing(s, q.data.settings))),
   )
   if (items.length === 0) return leavesOut && !beside ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
   const forced = tenantForced(q.data.settings)
@@ -179,7 +191,11 @@ export function OrgLines({
           s={s}
           isSite={isSite}
           forced={forced}
-          extra={thirdPartyRow(s.key, { organization: s, leaveOut: leavesOut })}
+          extra={
+            s.key === 'daily.default'
+              ? { words: dailyDefaultWords }
+              : thirdPartyRow(s.key, { organization: s, leaveOut: leavesOut })
+          }
         />
       )}
     />
@@ -201,6 +217,13 @@ export function OrgLines({
   )
 }
 
+// The name of an organization, the person's own or another.
+export function useOrgName(tenant: string): string {
+  const own = ownTenantOf(useSession().data?.user)
+  const other = useTenant(own?.id === tenant ? null : tenant)
+  return (own?.id === tenant ? own.name : other.data?.name) ?? ''
+}
+
 // The ordinary line of one key among the parts of a page that is about it (who joins by a domain, borrowing the site's
 // mail and daily text, SCIM): the value, following the level above, the rule for the level below, and the site's note,
 // lock and, on the site's page of the organization, its force.
@@ -219,13 +242,11 @@ export function OrgLine({
 }) {
   const q = useTenantSettings(tenant)
   const isSite = useAcrossSite()
-  const own = ownTenantOf(useSession().data?.user)
-  const other = useTenant(own?.id === tenant ? null : tenant)
+  const name = useOrgName(tenant)
   const leavesOut = useLeavesOutHeld()
   const asked = useAskedSetting()
   const s = q.data && tenantRows(q.data.settings).find((x) => x.key === settingKey)
   if (!q.data || !s || (leaveOut && leavesOut && nothingToChoose(s))) return null
-  const name = (own?.id === tenant ? own.name : other.data?.name) ?? ''
   const forced = tenantForced(q.data.settings)
   return (
     <Arranged

@@ -794,7 +794,7 @@ export function SettingLine({
 }
 
 // One part of what is under a line, with its label over it.
-function Part({ label, children }: { label?: string; children: ReactNode }) {
+export function Part({ label, children }: { label?: string; children: ReactNode }) {
   return (
     <div className="grid min-w-0 content-start gap-1.5">
       {label && (
@@ -1320,7 +1320,7 @@ export function TenantRow({
       undoDisabled={saving}
       onUndo={() => clear()}
       rule={fixed ? undefined : ruleWord(s.kind, lower)}
-      value={s.kind === 'doc' ? '' : (extra?.words?.(now) ?? plainValue(s, now))}
+      value={extra?.words?.(now) ?? (s.kind === 'doc' ? '' : plainValue(s, now))}
       muted={follow || fixed}
       held={fixed}
       help={ts.helps[s.key]}

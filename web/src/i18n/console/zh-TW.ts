@@ -258,7 +258,7 @@ export const consoleZhTW = {
     'storage/target': '本組織新空間預設儲存在哪裡。',
     'settings/hosts': '本組織的網址：全網站分配的地址與自己的網域。',
     'settings/mail': '本組織自己的寄件伺服器，以及是否借用全網站的。',
-    'settings/daily': '本組織自己的每日一句介面，以及是否借用全網站的。',
+    'settings/daily': '本組織自己的每日文字介面，以及是否借用全網站的。',
     'users/welcome': '新成員加入時獲得其副本的歡迎頁面。',
     'users/settings': '註冊、每人的上限和帳號的預設值。',
     'tenants/settings': '能否有多個組織，以及新組織的預設值與上限。',

@@ -31,7 +31,7 @@ import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
 import { tm } from '@/i18n/mail'
-import { OrgGeneral, OrgPage, SiteForm, OrgSecrets, SettingsTab, UsageTab } from './settings/tabs'
+import { OrgGeneral, OrgPage, OrgSecrets, SettingsTab, UsageTab } from './settings/tabs'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
 import { SpacesPanel } from './SpacesPanel'
@@ -49,7 +49,6 @@ import { UsersList } from './users/UsersList'
 function named<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
   return chunk<object>(() => load().then((m) => ({ default: (m as typeof m | undefined)?.[name] as ComponentType })))
 }
-const DailySettings = named(() => import('./daily/DailySettings'), 'DailySettings')
 const DailySources = named(() => import('./daily/DailySources'), 'DailySources')
 const ManagePanel = named(() => import('./manage/ManagePanel'), 'ManagePanel')
 const DeletedPeople = named(() => import('./manage/RecyclePanel'), 'DeletedPeople')
@@ -434,11 +433,7 @@ export const NAV: readonly NavSection[] = [
         key: 'daily',
         label: tm.orgDaily.tab,
         wide: true,
-        render: () => (
-          <OrgPage section="settings" tab="daily">
-            {later(OrgDaily)}
-          </OrgPage>
-        ),
+        render: () => later(OrgDaily),
         preload: OrgDaily.ahead,
       },
       {
@@ -541,15 +536,9 @@ export const NAV: readonly NavSection[] = [
     group: 'settings',
     Icon: Quote,
     siteOnly: true,
-    // What spaces may do, the languages and the default; and the list of everything the text comes from. The old address
-    // of the one page (/admin/daily/daily) lands on the first.
+    // The list of everything the text comes from, then what spaces may do, the languages and the default. The old
+    // address of the one page (/admin/daily/daily) lands on the first.
     tabs: [
-      {
-        key: 'settings',
-        label: tc.tabs.daily.settings,
-        render: () => <SiteForm section="daily">{later(DailySettings)}</SiteForm>,
-        preload: DailySettings.ahead,
-      },
       {
         key: 'sources',
         label: tc.tabs.daily.sources,
@@ -557,6 +546,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(DailySources),
         preload: DailySources.ahead,
       },
+      { key: 'settings', label: tc.tabs.daily.settings, render: () => <SettingsTab section="daily" /> },
     ],
   },
   // The links of the site (docs/api.md, "Links"): one list for the whole server, which organizations have no part in.
