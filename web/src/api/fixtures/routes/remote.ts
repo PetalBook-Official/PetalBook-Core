@@ -199,7 +199,9 @@ function connectAssets(c: Ctx): AssetsRemote {
   const followed = !!old && old.provider !== 'bucket'
   if (another && /unreached/.test(old.url))
     throw new Refusal(503, 'unavailable', 'could not reach the old attachment repository')
-  const gone = another && /gone/.test(old.url)
+  // With "remade" in its address another repository was made there.
+  const replaced = another && /remade/.test(old.url)
+  const gone = replaced || (another && /gone/.test(old.url))
   if (followed && !gone && body.startAgain)
     throw new Refusal(
       409,
@@ -212,6 +214,7 @@ function connectAssets(c: Ctx): AssetsRemote {
     throw new Refusal(409, 'attachments_unreachable', 'the old attachment repository cannot be read', {
       files: lost.length,
       bytes: lost.reduce((n, f) => n + f.bytes, 0),
+      ...(replaced ? { replaced: true } : {}),
     })
   if (another && /full/.test(name))
     throw new Refusal(409, 'conflict', 'That repository has files. The attachments can only be moved to an empty one.')

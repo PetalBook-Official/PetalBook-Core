@@ -1283,8 +1283,9 @@ export interface AssetsRemote extends Remote {
 }
 // What `PUT .../remote/assets` takes: a Remote's body, or a repository to make or find on a provider. With another
 // repository the attachments move there; 409 attachments_unreachable when the old one is gone or refuses the
-// credential, and `startAgain` then takes the new one with every file the server has a copy of (409 conflict while the
-// old one can be read; 503 while it cannot be reached).
+// credential (`replaced: true` in the body when another repository is at its address), and `startAgain` then takes the
+// new one with every file the server has a copy of (409 conflict while the old one can be read; 503 while it cannot be
+// reached).
 export type ConnectAssetsInput =
   | ConnectRemoteInput
   | {

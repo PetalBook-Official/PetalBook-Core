@@ -206,11 +206,19 @@ export const ownRepoEn: OwnRepoMessages = {
     saved: 'Saved',
     againNoneTitle: 'Change repository?',
     againNone:
-      'The old repository cannot be read. The server has a copy of every file; any that cannot be read will be listed as missing.',
+      'The old repository cannot be read. The server has a copy of every file it knows of; any that cannot be read will be listed as missing.',
     againBody: (count, size) =>
       count === null
         ? 'The old repository cannot be read. The server has no copy of some files; how many is not known.'
         : `The old repository cannot be read. The server has no copy of ${count === 1 ? '1 file' : `${count} files`}${size ? ` (${size})` : ''}.`,
+    againReplaced: (count, size) =>
+      `Another repository is now at the old address. To get back files that only the old repository has, rename the repositories back first, if the old one still exists.${
+        count === null
+          ? ' The server has no copy of some files; how many is not known.'
+          : count > 0
+            ? ` The server has no copy of ${count === 1 ? '1 file' : `${count} files`}${size ? ` (${size})` : ''}.`
+            : ''
+      }`,
     againKeeps:
       'The other files move to the new repository. Missing ones are listed here; upload them again under the same name to put them back. No page changes.',
     again: 'Change anyway',

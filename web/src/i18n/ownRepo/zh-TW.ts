@@ -187,11 +187,19 @@ export const ownRepoZhTW: OwnRepoMessages = {
     againTitle: '不帶缺少的檔案，改用新儲存庫？',
     saved: '已儲存',
     againNoneTitle: '改用新儲存庫？',
-    againNone: '原儲存庫無法讀取。伺服器有全部檔案的副本；讀不出的會列為缺少檔案。',
+    againNone: '原儲存庫無法讀取。伺服器知道的檔案都有副本；讀不出的會列為缺少檔案。',
     againBody: (count, size) =>
       count === null
         ? '原儲存庫無法讀取。部分檔案在伺服器上沒有副本，數量未知。'
         : `原儲存庫無法讀取。有 ${count} 個檔案${size ? `（${size}）` : ''}在伺服器上沒有副本。`,
+    againReplaced: (count, size) =>
+      `原地址上現在是另一個儲存庫。只有舊儲存庫才有的檔案，要先把儲存庫名改回來才能取回（舊儲存庫還在時）。${
+        count === null
+          ? '部分檔案在伺服器上沒有副本，數量未知。'
+          : count > 0
+            ? `有 ${count} 個檔案${size ? `（${size}）` : ''}在伺服器上沒有副本。`
+            : ''
+      }`,
     againKeeps: '其他檔案移到新儲存庫。缺少的檔案會列在這裡，以相同名稱重新上傳即可補回；頁面不做變更。',
     again: '改用新儲存庫',
     missing: (n, more) => `缺少的檔案（${n}${more ? '+' : ''}）`,
