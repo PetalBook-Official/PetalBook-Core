@@ -591,6 +591,8 @@ export const zhCN = {
   pageMenu: {
     label: '页面操作',
     search: '搜索操作',
+    copy: '创建副本',
+    copyTitle: (title: string) => `${title} 副本`,
     openSearch: '搜索…',
     goToFolder: '前往所在文件夹',
     placeholder: '搜索操作…',
@@ -606,6 +608,7 @@ export const zhCN = {
     created: (when: string) => `创建于${when}`,
     // 标签之外还能搜到的词；英文的在另一本词典里，菜单两本都搜。
     keywords: {
+      copy: 'copy duplicate 复制 副本 拷贝',
       openFull: '展开 全屏 完整页面',
       newTab: '新标签页 新窗口',
       goToFolder: '文件夹 目录 上级 位置 路径',
@@ -693,6 +696,8 @@ export const zhCN = {
     linkOptional: '可不填',
   },
   // The `/` menu of the page editor: what it lists and says.
+  // The name over a callout (a quote that begins with `[!NOTE]`).
+  alerts: { note: '说明', tip: '提示', important: '重要', warning: '警告', caution: '注意' },
   slash: {
     label: '插入内容',
     hint: '输入以筛选，↑↓ 选择，回车确认，Esc 关闭',
@@ -712,6 +717,12 @@ export const zhCN = {
       ordered: '有序列表',
       task: '待办列表',
       quote: '引用',
+      alert: '提示框',
+      note: '说明',
+      tip: '提示',
+      important: '重要',
+      warning: '警告',
+      caution: '注意',
       code: '代码块',
       table: '表格',
       rule: '分割线',

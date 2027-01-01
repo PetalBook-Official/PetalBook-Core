@@ -199,6 +199,7 @@ describe('a dialog belongs to the space it was opened in', () => {
   const others: Record<Exclude<keyof FileOps, keyof typeof opens | 'index' | 'ready' | 'spaceName'>, true> = {
     open: true,
     openInNewTab: true,
+    copyPage: true,
     moveTo: true,
     renameFolder: true,
   }

@@ -125,11 +125,12 @@ describe('the page menu on a computer', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
     ])
-    expect(list.querySelectorAll('[role="option"]').length).toBe(9)
+    expect(list.querySelectorAll('[role="option"]').length).toBe(10)
     // Nothing is active until the arrows or a query say so.
     expect(f.getAttribute('aria-activedescendant')).toBeNull()
     // The delete is last, alone, in its own color.
@@ -216,6 +217,15 @@ describe('the page menu on a computer', () => {
     await settle(() => q('[role="alertdialog"]') !== null, 'the question about deleting')
   })
 
+  it('makes a copy of the page as it is now, and opens it', async () => {
+    await openEditorPage('正文')
+    editorOf().commands.insertContentAt(1, '新的')
+    const from = locationText()
+    await open()
+    await click(options().find((o) => o.textContent?.trim() === t.pageMenu.copy)!)
+    await settle(() => locationText() !== from && !!editorOf()?.getText().includes('新的正文'), 'the copy')
+  })
+
   it('moves with the arrows, which wrap, and with Home and End', async () => {
     await openEditorPage('正文')
     await open()
@@ -276,7 +286,7 @@ describe('the page menu on a computer', () => {
     await key('Escape')
     expect(dialog()).not.toBeNull()
     expect(field().value).toBe('')
-    expect(options().length).toBe(9)
+    expect(options().length).toBe(10)
     await key('Escape')
     await closed()
     await settle(() => document.activeElement === trigger(), 'the focus back on the button')
@@ -412,6 +422,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
@@ -437,6 +448,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
@@ -700,6 +712,7 @@ describe('the page menu in a peek', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,

@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -118,6 +119,7 @@ func Body(body string, o Options) Rendered {
 		}
 	}
 	markCodeGaps(doc)
+	markAlerts(doc, src)
 	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, doc); err != nil {
 		buf.Reset()
@@ -151,6 +153,44 @@ func markCodeGaps(doc ast.Node) {
 			}
 		}
 		before = nil
+		return ast.WalkContinue, nil
+	})
+}
+
+// The callouts of GitHub: a quote whose first line is one of these and nothing
+// else, in any case.
+var alertLine = regexp.MustCompile(`(?i)^\[!(note|tip|important|warning|caution)\]$`)
+
+// markAlerts gives such a quote the class of its kind, whose name the style
+// writes over it, and takes the line away.
+func markAlerts(doc ast.Node, src []byte) {
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		quote, ok := n.(*ast.Blockquote)
+		if !ok || !entering {
+			return ast.WalkContinue, nil
+		}
+		p, ok := quote.FirstChild().(*ast.Paragraph)
+		if !ok || p.Lines().Len() == 0 {
+			return ast.WalkContinue, nil
+		}
+		line := p.Lines().At(0)
+		m := alertLine.FindSubmatch(bytes.TrimRight(line.Value(src), "\r\n"))
+		if m == nil {
+			return ast.WalkContinue, nil
+		}
+		for c := p.FirstChild(); c != nil; {
+			t, ok := c.(*ast.Text)
+			if !ok || t.Segment.Start >= line.Stop {
+				break
+			}
+			next := c.NextSibling()
+			p.RemoveChild(p, c)
+			c = next
+		}
+		if p.FirstChild() == nil {
+			quote.RemoveChild(quote, p)
+		}
+		quote.SetAttributeString("class", append([]byte("alert "), bytes.ToLower(m[1])...))
 		return ast.WalkContinue, nil
 	})
 }

@@ -221,3 +221,19 @@ func TestCodeThatTouchesHasAGap(t *testing.T) {
 		}
 	}
 }
+
+func TestCalloutsOfGitHub(t *testing.T) {
+	for _, c := range []struct{ body, want string }{
+		{"> [!NOTE]\n> Read **this**.", `<blockquote class="alert note">` + "<p>Read <strong>this</strong>.</p>\n</blockquote>"},
+		{"> [!warning]\n>\n> a", `<blockquote class="alert warning">` + "<p>a</p>\n</blockquote>"},
+		{"> [!TIP]\n> - a", `<blockquote class="alert tip">` + "<ul>\n<li>a</li>\n</ul>\n</blockquote>"},
+		{"> [!NOTE] a", "<blockquote>\n<p>[!NOTE] a</p>\n</blockquote>"},
+		{"> [!INFO]\n> a", "<blockquote>\n<p>[!INFO]<br>\na</p>\n</blockquote>"},
+		{"> \\[!NOTE]\n> a", "<blockquote>\n<p>[!NOTE]<br>\na</p>\n</blockquote>"},
+		{"[!NOTE]\na", "<p>[!NOTE]<br>\na</p>"},
+	} {
+		if got := strings.TrimSpace(Body(c.body, opts()).HTML); got != c.want {
+			t.Errorf("%q:\n%s\nwant\n%s", c.body, got, c.want)
+		}
+	}
+}

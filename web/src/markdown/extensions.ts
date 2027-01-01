@@ -1,13 +1,14 @@
 // The editor features that exist. Each one has a Markdown form in toMdast.ts
 // and fromMdast.ts; adding one here without a form there loses content.
 
-import { Mark, Node, type AnyExtension, type Attribute, type NodeViewRenderer } from '@tiptap/core'
+import { Extension, Mark, Node, type AnyExtension, type Attribute, type NodeViewRenderer } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
 import { DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
+import { alertAttributes, alertKind } from './alerts'
 import { isDefinitions, isEmptyLink, isUnseen } from './kept'
 import { MappedImage, type ResolveSrc } from './imageView'
 import { CjkBold, CjkCode, CjkItalic, CjkStrike } from './inputRules'
@@ -286,6 +287,23 @@ export interface ExtensionOptions {
   mathBlock?: AnyExtension
 }
 
+// A quote that is a callout (alerts.ts).
+const Alerts = Extension.create({
+  name: 'alerts',
+  addGlobalAttributes: () => [
+    {
+      types: ['blockquote'],
+      attributes: {
+        alert: {
+          default: null,
+          parseHTML: (el) => alertKind(el.getAttribute('data-alert'))?.toUpperCase() ?? null,
+          renderHTML: (attrs) => alertAttributes(attrs.alert),
+        },
+      },
+    },
+  ],
+})
+
 export function createExtensions({
   linkOpensOnClick,
   resolveImageSrc,
@@ -308,6 +326,7 @@ export function createExtensions({
       codeBlock: false,
       ...(linkOpensOnClick === undefined ? {} : { link: { openOnClick: linkOpensOnClick } }),
     }),
+    Alerts,
     CjkBold,
     CjkItalic,
     CjkStrike,

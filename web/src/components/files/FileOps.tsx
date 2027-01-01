@@ -17,7 +17,7 @@ import {
   keys,
   useSpaceId,
 } from '@/api/hooks'
-import type { PageMeta, PageTemplate, PageType } from '@/api/types'
+import type { CreatePageInput, PageMeta, PageTemplate, PageType } from '@/api/types'
 import { defaultFor, tzOffset } from '@/lib/templates'
 import { ApiError } from '@/api/client'
 import {
@@ -78,6 +78,8 @@ export interface FileOps {
   // Makes a page in the folder and opens it; when the space has templates (and the folder is not the inbox, whose
   // pages are quick notes) the person first chooses one. `meta` is what the page starts with (a tag's page, say).
   newPage: (folder: string, meta?: PageMeta) => Promise<void>
+  // Makes the page of what another is made of (editor/copyPage) and opens it.
+  copyPage: (input: CreatePageInput) => Promise<void>
   newFolder: (parent: string) => void
   rename: (path: string) => void
   // Opens the choice of a type for a folder (needs `manage`).
@@ -236,15 +238,18 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
   }
 
   // `template` is left out for the server's choice (the folder's default, or the quick note's), "" is a blank page.
-  const makePage = async (folder: string, meta?: PageMeta, template?: string) => {
+  const makePage = (folder: string, meta?: PageMeta, template?: string) =>
+    make({
+      folder,
+      body: '',
+      tz: tzOffset(),
+      ...(meta ? { meta } : {}),
+      ...(template === undefined ? {} : { template }),
+    })
+
+  const make = async (input: CreatePageInput) => {
     try {
-      const page = await createPage.mutateAsync({
-        folder,
-        body: '',
-        tz: tzOffset(),
-        ...(meta ? { meta } : {}),
-        ...(template === undefined ? {} : { template }),
-      })
+      const page = await createPage.mutateAsync(input)
       if (here()) navigate(urls.page(page.id))
     } catch (e) {
       // A refusal with a code of its own is told in the words of templates (loaded only now).
@@ -287,6 +292,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       }
       await makePage(folder, meta)
     },
+    copyPage: make,
     newFolder: (parent) => setDialog({ kind: 'newFolder', parent }),
     rename: (path) => setDialog({ kind: 'rename', path }),
     setType: (path) => setDialog({ kind: 'setType', path }),

@@ -4,6 +4,7 @@ import type { DocJSON, MdNode } from './types'
 import { joinFirstFormula, joinFormulas, markDollars, mathSpanEnd, texOnOneLine } from './math'
 import { writeAddresses } from './addresses'
 import { ended, opensToTheEnd } from './openHtml'
+import { alertOf, putAlert } from './alerts'
 import { isDefinitions, writeDefinitions } from './kept'
 import { blockParser } from './processors'
 
@@ -324,7 +325,13 @@ export function blocksToMdast(
         break
       }
       case 'blockquote':
-        out.push({ type: 'blockquote', children: blocksToMdast(node.content, { nested: true }) })
+        {
+          const children = blocksToMdast(node.content, { nested: true })
+          // A callout without a word in it is its first line alone.
+          const none = children.length === 1 && children[0].type === 'html' && children[0].value === EMPTY_PARAGRAPH
+          const callout = alertOf(node) && putAlert(node.attrs!.alert, none ? [] : children)
+          out.push({ type: 'blockquote', children: callout || children })
+        }
         break
       case 'codeBlock': {
         // The attribute holds the whole info string ("js title=a.js"); Markdown

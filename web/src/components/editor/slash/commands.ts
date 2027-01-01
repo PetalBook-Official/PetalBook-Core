@@ -11,6 +11,7 @@ import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import { zhTWIfRead } from '@/i18n/zhTW'
 import { t } from '@/i18n'
+import { ALERT_KINDS, alertKind, type AlertKind } from '@/markdown/alerts'
 import { closeGroup } from '../closeGroup'
 import { canInsertFootnote, insertFootnote } from '../footnote'
 import { isList } from '../block/blockOps'
@@ -38,7 +39,8 @@ export interface Env {
 
 export interface SlashCommand {
   id: CommandId
-  group: 'turn' | 'insert'
+  // `kind`: what a callout can be besides a note, which is offered in a callout, and where it is searched for.
+  group: 'turn' | 'insert' | 'kind'
   keywords: string[]
   // A block cannot be made in a table cell (a cell is one line of text in Markdown); an inline item can.
   inline: boolean
@@ -64,6 +66,50 @@ export function insertDate(editor: Editor, range?: Range): boolean {
   let chain = editor.chain().focus().command(closeGroup)
   if (range) chain = chain.deleteRange(range)
   return chain.insertContent(localDate()).run()
+}
+
+// The quote around the selection, the nearest one.
+function quoteAround({ $from }: Selection): { node: PMNode; pos: number } | null {
+  for (let d = $from.depth; d > 0; d--)
+    if ($from.node(d).type.name === 'blockquote') return { node: $from.node(d), pos: $from.before(d) }
+  return null
+}
+
+// Pressed again where it is on, as a quote is: a callout becomes a quote.
+const toggleAlert = (c: ChainedCommands) =>
+  c.command(({ tr, commands, dispatch }) => {
+    const quote = quoteAround(tr.selection)
+    const on = alertKind(quote?.node.attrs.alert)
+    if (!quote) return commands.wrapIn('blockquote', { alert: 'NOTE' })
+    if (dispatch) tr.setNodeAttribute(quote.pos, 'alert', on ? null : 'NOTE')
+    return true
+  })
+
+// A quote becomes a callout, a callout another one, and any other text one with it inside.
+const setAlert = (kind: AlertKind) => (c: ChainedCommands) =>
+  c.command(({ tr, dispatch, commands }) => {
+    const alert = kind.toUpperCase()
+    const quote = quoteAround(tr.selection)
+    if (!quote) return commands.wrapIn('blockquote', { alert })
+    if (dispatch) tr.setNodeAttribute(quote.pos, 'alert', alert)
+    return true
+  })
+
+// A callout becomes a quote; a quote is one or none.
+export const toggleQuote = (c: ChainedCommands) =>
+  c.command(({ tr, dispatch, commands }) => {
+    const quote = quoteAround(tr.selection)
+    if (!alertKind(quote?.node.attrs.alert)) return commands.toggleBlockquote()
+    if (dispatch) tr.setNodeAttribute(quote!.pos, 'alert', null)
+    return true
+  })
+
+const KIND_WORDS: Record<AlertKind, string> = {
+  note: 'shuoming',
+  tip: 'tishi',
+  important: 'zhongyao',
+  warning: 'jinggao',
+  caution: 'zhuyi',
 }
 
 const heading = (level: 1 | 2 | 3 | 4) => (c: ChainedCommands) => c.setHeading({ level })
@@ -123,8 +169,22 @@ export const COMMANDS: SlashCommand[] = [
     group: 'turn',
     inline: false,
     keywords: ['yinyong', 'yy', 'quote', 'blockquote', '>'],
-    chain: (c) => c.toggleBlockquote(),
+    chain: toggleQuote,
   },
+  {
+    id: 'alert',
+    group: 'turn',
+    inline: false,
+    keywords: ['tishikuang', 'tsk', 'callout', 'alert', 'admonition', 'note', 'info', '[!'],
+    chain: toggleAlert,
+  },
+  ...ALERT_KINDS.map((kind): SlashCommand => ({
+    id: kind,
+    group: 'kind',
+    inline: false,
+    keywords: ['tishikuang', 'tsk', 'callout', 'alert', KIND_WORDS[kind], `[!${kind}`],
+    chain: setAlert(kind),
+  })),
   {
     id: 'code',
     group: 'turn',
@@ -234,11 +294,10 @@ function alreadyIs(editor: Editor, c: SlashCommand): boolean {
   const { $from } = editor.state.selection
   const line = $from.parent
   let list: PMNode | null = null
-  let quote = false
+  const quote = quoteAround(editor.state.selection)?.node
   for (let d = $from.depth - 1; d > 0; d--) {
     const node = $from.node(d)
     if (!list && isList(node)) list = node
-    if (node.type.name === 'blockquote') quote = true
   }
   switch (c.id) {
     case 'text':
@@ -255,7 +314,15 @@ function alreadyIs(editor: Editor, c: SlashCommand): boolean {
     case 'task':
       return list?.type.name === 'taskList'
     case 'quote':
-      return quote
+      return !!quote && !alertKind(quote.attrs.alert)
+    case 'alert':
+      return !!alertKind(quote?.attrs.alert)
+    case 'note':
+    case 'tip':
+    case 'important':
+    case 'warning':
+    case 'caution':
+      return alertKind(quote?.attrs.alert) === c.id
     case 'code':
       return line.type.name === 'codeBlock'
     default:
@@ -309,7 +376,15 @@ export function isCurrent(c: SlashCommand, node: PMNode, parent: PMNode | null):
     case 'task':
       return here.type.name === 'taskList'
     case 'quote':
-      return here.type.name === 'blockquote'
+      return here.type.name === 'blockquote' && !alertKind(here.attrs.alert)
+    case 'alert':
+      return !!alertKind(here.attrs.alert)
+    case 'note':
+    case 'tip':
+    case 'important':
+    case 'warning':
+    case 'caution':
+      return alertKind(here.attrs.alert) === c.id
     case 'code':
       return here.type.name === 'codeBlock'
     default:
@@ -345,9 +420,14 @@ const fields = new Map<CommandId, string[]>(
 
 // The items that match what was typed after the slash. Those with a word that starts with it come first, then
 // those that have it inside; each keeps the order of the menu.
-export function matchCommands(query: string, list: readonly SlashCommand[] = COMMANDS): SlashCommand[] {
+// The kinds of a callout make the list long: without a word they are there only in a callout.
+export function matchCommands(
+  query: string,
+  list: readonly SlashCommand[] = COMMANDS,
+  inAlert = false,
+): SlashCommand[] {
   const q = query.trim().toLowerCase()
-  if (!q) return [...list]
+  if (!q) return list.filter((c) => c.group !== 'kind' || inAlert)
   const ranked: { c: SlashCommand; rank: number }[] = []
   for (const c of list) {
     const f = fields.get(c.id)!
@@ -355,4 +435,12 @@ export function matchCommands(query: string, list: readonly SlashCommand[] = COM
     if (rank >= 0) ranked.push({ c, rank })
   }
   return ranked.sort((a, b) => a.rank - b.rank).map((r) => r.c)
+}
+
+export const isInAlert = (editor: Editor): boolean => !!alertKind(quoteAround(editor.state.selection)?.node.attrs.alert)
+
+// Whether the cursor is in a callout, for the item that makes one, or in one of the item's kind.
+export const isAlertHere = (editor: Editor, c: SlashCommand): boolean => {
+  const kind = alertKind(quoteAround(editor.state.selection)?.node.attrs.alert)
+  return kind !== null && (c.id === 'alert' || c.id === kind)
 }
