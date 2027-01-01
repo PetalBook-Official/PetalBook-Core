@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { settingPath } from '@/components/admin/settings/places'
+import { adminPath } from '@/lib/urls'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { copyText } from '@/components/drop/clipboard'
 import { Button } from '@/components/ui/button'
@@ -79,7 +81,7 @@ export function LeftOut({
           <Button
             variant="ghost"
             size="sm"
-            render={<Link to="/admin/settings?category=attachments" />}
+            render={<Link to={settingPath('attachments.types', adminPath)} />}
             nativeButton={false}
           >
             {words.change}

@@ -130,7 +130,7 @@ export function describeNotification(n: NotificationItem): Described {
       return {
         title: p2.domainLapsed.title(str(p.domain, n.ref)),
         body: p2.domainLapsed.body(str(p.missingSince) ? absoluteTime(str(p.missingSince)) : ''),
-        to: adminPath('settings', 'signin'),
+        to: adminPath('security', 'sso'),
       }
     // One of the organization's emergency accounts entered it by its password and a passkey (3.7): to its other administrators.
     case 'emergency_signin':
@@ -151,14 +151,14 @@ export function describeNotification(n: NotificationItem): Described {
       return {
         title: p2.emergencyAction.title(str(p.name, str(p.username))),
         body: p2.emergencyAction.body(p2.emergencyAction.what[str(p.action)] ?? str(p.action)),
-        to: adminPath('settings', 'signin'),
+        to: adminPath('security', 'sso'),
       }
     // Someone with an address on a verified domain asked to join the organization (3.6 d5): to its administrators.
     case 'join_requested':
       return {
         title: p2.joinRequested.title(str(p.name, str(p.username))),
         body: p2.joinRequested.body(str(p.domain)),
-        to: adminPath('settings', 'signin'),
+        to: adminPath('security', 'sso'),
       }
     // The person's request to join was approved, which made this account.
     case 'join_approved':

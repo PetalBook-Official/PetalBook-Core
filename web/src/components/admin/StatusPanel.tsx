@@ -3,7 +3,7 @@ import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { useAdminStatus, useServerWork } from '@/api/admin'
 import type { LegalNotice, LegalStatus } from '@/api/types'
 import { adminPath } from '@/lib/urls'
-import { groupOfKey } from './settings/categories'
+import { settingPath } from './settings/places'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -42,10 +42,7 @@ function LegalWarnings({ legal }: { legal: LegalStatus }) {
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger-text" aria-hidden="true" />
           <div className="min-w-0 break-words">
             <p>{st[n](why)}</p>
-            <Link
-              to={`${adminPath('settings', groupOfKey(LEGAL_SETTING[n]))}?category=legal`}
-              className="underline underline-offset-4 touch-hit-y"
-            >
+            <Link to={settingPath(LEGAL_SETTING[n], adminPath)} className="underline underline-offset-4 touch-hit-y">
               {st.change}
             </Link>
           </div>

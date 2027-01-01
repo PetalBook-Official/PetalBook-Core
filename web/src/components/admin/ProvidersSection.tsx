@@ -1,3 +1,4 @@
+import { settingPath } from './settings/places'
 import { CardRowsSkeleton, PanelSkeleton } from '@/components/skeletons'
 import { CopyButton } from '@/components/ui/copy-button'
 import {
@@ -1067,7 +1068,10 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
         <SwitchField label={tp.enabledLabel} checked={f.enabled} onCheckedChange={(on) => set({ enabled: on })} />
         <p className="text-xs text-muted-foreground" data-slot="registration-note">
           {tp.registrationNote}{' '}
-          <Link to={adminPath('settings', undefined, api.tenant)} className="text-brand underline underline-offset-4">
+          <Link
+            to={settingPath('registration.mode', (s, tab) => adminPath(s, tab, api.tenant), { org: !!api.tenant })}
+            className="text-brand underline underline-offset-4"
+          >
             {tp.registrationNoteLink}
           </Link>
         </p>
