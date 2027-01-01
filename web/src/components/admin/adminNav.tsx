@@ -136,6 +136,8 @@ export const HOME_KEYS: readonly PermissionKey[] = [
 ]
 
 export interface NavSection {
+  // Where the sidebar and the trail lead, where that is not the section's own address.
+  to?: string
   key: AdminSection
   label: string
   Icon: typeof Users

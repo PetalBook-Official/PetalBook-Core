@@ -38,7 +38,7 @@ export function build(c: AdminIndexContext): Entry[] {
       id: s.key,
       title: s.label,
       where: group,
-      to: c.path(s.key),
+      to: s.to ?? c.path(s.key),
       titles: [s.label],
       words: own,
       descriptions: [],

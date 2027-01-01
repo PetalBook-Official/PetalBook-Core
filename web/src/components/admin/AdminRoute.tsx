@@ -243,6 +243,12 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       }))
       // A section whose pages the person holds no key for (the feedback's) is not offered.
       .filter((s) => s.tabs.length > 0)
+      // Where a section's own address is a former one, its item leads to the first tab the person has.
+      .map((s) =>
+        newAddress(s.key, undefined, '', { site, asDefault: inDefault })
+          ? { ...s, to: path(s.key, s.tabs[0]!.key) }
+          : s,
+      )
       // Sign-in and security with only the page of third-party apps and tokens left is that page, by its name.
       .map((s) =>
         s.key === 'security' && s.tabs.length === 1 && s.tabs[0]!.key === 'access'
@@ -316,8 +322,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     const to = s?.tabs.find((x) => x.key === tabKey) ?? s?.tabs[0]
     if (!s || !to) return path()
     // A section's own address is its first tab's, unless that address is a former one.
-    const short = to === s.tabs[0] && !newAddress(s.key, undefined, '', { site, asDefault: inDefault })
-    return short ? path(s.key) : path(s.key, to.key)
+    return to === s.tabs[0] ? (s.to ?? path(s.key)) : path(s.key, to.key)
   }
   if (!reading && sections.length === 0) return <NoAdministration />
   // A former address leads to where its settings stand now, where that is listed for this person.

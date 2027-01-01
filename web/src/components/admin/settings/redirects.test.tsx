@@ -7,7 +7,7 @@ import type { PermissionKey } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { addTenant, asOrgAdmin, tenancyOn } from '@/testing/adminScene'
-import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { AdminGate } from '../AdminGate'
 
 beforeAll(installDomShims)
@@ -85,5 +85,44 @@ describe.each(ROLES)('an old address, for a role of %s', (_, keys) => {
     expect(visited.length, visited.join(' > ')).toBeLessThanOrEqual(2)
     expect(document.body.textContent).not.toContain(t.notFound)
     expect(document.querySelector('h1')).not.toBeNull()
+  })
+})
+
+// The sidebar's and the tabs' links lead straight to a page the role has; a role that may not read settings has no
+// settings tab and no link to one.
+const shortcuts = () =>
+  [...document.querySelectorAll<HTMLAnchorElement>('[data-listed] a, [role="tablist"] a, a[role="tab"]')].map((a) =>
+    a.getAttribute('href')!,
+  )
+const settle2 = async () => {
+  const drawn = () => document.querySelector('h1') !== null && !document.body.textContent!.includes(t.common.loading)
+  await act(async () => void (await new Promise((r) => setTimeout(r, 40))))
+  await settle(drawn, 'the page')
+}
+
+describe.each(ROLES)('the links of the console, for a role of %s', (_, keys) => {
+  it('lead straight to where they say, and to no settings for who may not read them', async () => {
+    await open('/admin', keys)
+    const seen = new Set<string>()
+    const todo = shortcuts()
+    expect(todo.length).toBeGreaterThan(0)
+    while (todo.length > 0) {
+      const href = todo.shift()!
+      if (seen.has(href)) continue
+      seen.add(href)
+      const link = [...document.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.getAttribute('href') === href)
+      if (!link) continue
+      visited.length = 0
+      await click(link)
+      await settle2()
+      // Where it was and where the link says: no third address.
+      expect(visited.at(-1), `${href}: ${visited.join(' > ')}`).toBe(href)
+      expect(visited.length, `${href}: ${visited.join(' > ')}`).toBeLessThanOrEqual(2)
+      todo.push(...shortcuts())
+      if (!keys.includes('tenant.settings.read')) {
+        const links = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '')
+        expect(links.filter((h) => /\/[a-z]+\/settings(\?|$)|\?setting=/.test(h))).toEqual([])
+      }
+    }
   })
 })
