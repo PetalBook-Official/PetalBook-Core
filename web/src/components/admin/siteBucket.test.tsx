@@ -12,7 +12,7 @@ import { tt } from '@/i18n/tenants'
 import { ts } from '@/i18n/storage'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { savePage, openRows } from '@/testing/settingsPage'
+import { openLine, savePage } from '@/testing/settingsPage'
 import { formatBytes } from '@/lib/bytes'
 import { AdminGate } from './AdminGate'
 import SettingsRoute from '../settings/SettingsRoute'
@@ -271,10 +271,10 @@ describe('where attachments go (storage.assets)', () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => scene(d) },
-      entries: ['/admin/settings/storage'],
+      entries: ['/admin/storage/settings'],
     })
     await settle(() => settingsRow() !== null, 'the setting')
-    await openRows()
+    await openLine('site:storage.assets')
   }
 
   it('offers the bucket only while the site has one', async () => {

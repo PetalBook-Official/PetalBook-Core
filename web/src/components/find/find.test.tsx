@@ -113,7 +113,7 @@ describe('the search of the administration', () => {
     await settle(() => hit('setting:quota.people') !== undefined, 'the setting')
     await click(hit('setting:quota.people'))
     await settle(() => marked() !== null, 'the mark')
-    expect(at()).toBe('/admin/settings/limits')
+    expect(at()).toBe('/admin/tenants/settings')
     expect(marked()!.dataset.key).toBe('quota.people')
   })
 })
