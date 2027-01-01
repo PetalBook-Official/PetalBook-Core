@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openGroup, openHelp, savePage } from '@/testing/settingsPage'
+import { openGroup, savePage, openRows } from '@/testing/settingsPage'
 import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -57,6 +57,7 @@ async function open(scene?: (d: FixtureData) => void, group = 'people', key = 'a
     entries: () => [`/admin/settings/${group}?tenant=${ORG}`],
   })
   await settle(() => rows(key).length === 2, 'both layers')
+  await openRows()
 }
 
 describe('the settings of administrators’ views of people', () => {
@@ -67,7 +68,7 @@ describe('the settings of administrators’ views of people', () => {
       expect(rows(key)).toHaveLength(2)
       for (const row of rows(key)) {
         expect(row.textContent).toContain(names[key])
-        await openHelp(row, tt.settings.helps[key])
+        expect(row.textContent).toContain(tt.settings.helps[key])
       }
     }
     await openGroup('people', () => rows('admin.viewAs.notify').length === 2)
