@@ -27,7 +27,7 @@ const PERSONS = [
     'pb.links',
   ],
   ...['pb.move-to.', 'pb.notify.app', 'pb.notify.browser', 'pb.notify.details', 'pb.opened.rule', 'pb.share-to.'],
-  ...['pb.spaceRows'],
+  ...['pb.ownMoves.', 'pb.spaceRows'],
   ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.space', 'pb.space.org', 'pb.storageNotice.'],
   ...['pb.table.', 'pb.todos.email', 'pb.view.', 'pb.viewid.', 'pb.${kind}-seen.', 'petalbook.lastAccount'],
 ]

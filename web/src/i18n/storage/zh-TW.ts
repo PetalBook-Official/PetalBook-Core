@@ -6,16 +6,15 @@ export const storageZhTW: StorageMessages = {
   admin: {
     section: '儲存',
     title: '儲存',
-    intro:
-      '伺服器磁碟的使用規則：空間是否必須跟隨遠端儲存庫、沒有遠端的空間的大小上限、閒置空間的副本何時清除。不在遠端的內容永遠不會被刪除。',
+    intro: '不在遠端的內容永遠不會被刪除。',
     loadFailed: '無法讀取儲存設定',
     save: '儲存規則',
     saveFailed: '無法儲存',
     git: (version, partial) =>
       `Git ${version}。${partial ? '支援部分複製。' : '版本低於 2.44，不支援部分複製；閒置空間的副本仍可清除。'}`,
     remotes: {
-      title: '遠端儲存庫',
-      help: '跟隨遠端儲存庫的空間，其頁面在遠端另有一份，因此伺服器可以清除本機的副本。',
+      title: '筆記和附件存放在哪裡',
+      help: '網站強制時以網站為準，其次是組織的設定，否則由使用者選擇。',
       require: '平台',
       requireOptions: { any: '允許的主機上的任何儲存庫', provider: (name: string) => `僅限 ${name}` },
       requireHelp:

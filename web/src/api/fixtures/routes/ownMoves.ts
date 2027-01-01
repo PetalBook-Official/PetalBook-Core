@@ -173,7 +173,7 @@ function start(c: Ctx) {
     const parts = missingOf(c.data, s).filter((p) => what.includes(p))
     // With both, a space without attachments gets their repository too, for later ones.
     const none = sizesOf(c.data, s).assetFiles === 0 && !c.data.area.remotes[one.id]?.assets
-    if (what.includes('assets') && parts.includes('notes') && none) parts.push('assets')
+    if (what.includes('assets') && parts.includes('notes') && none && !parts.includes('assets')) parts.push('assets')
     const large = own.spaces[one.id]?.tooLarge
     if (activeMove(c.data, one.id, at) || connectActive(c.data, one.id) || isMoving(c.data, one.id))
       skipped.push({ space, code: 'busy' })
@@ -197,7 +197,7 @@ function start(c: Ctx) {
         assetsName,
         owner: body.target.owner,
         since: nextTurn(c.data, at),
-        play: /large/.test(name) ? 'large' : /taken/.test(name) ? 'taken' : 'ok',
+        play: /large/.test(name) ? 'large' : /taken/.test(name) ? 'taken' : /history/.test(name) ? 'history' : 'ok',
       })
       started++
     }
@@ -238,10 +238,13 @@ function extend(c: Ctx): StorageExtension {
     const now = noticesOf(c.data, s.info.id, c.now())
     const rec = own.spaces[s.info.id]
     if (!rec || (!now.remote && !now.assetsRemote)) continue
-    spaces++
-    if (now.remote?.overdue || now.assetsRemote?.overdue) writable++
+    // Only those whose last day it moves are counted.
+    const was = [rec.deadline, rec.assetsDeadline].join()
     if (rec.deadline) rec.deadline = later(rec.deadline)
     if (rec.assetsDeadline) rec.assetsDeadline = later(rec.assetsDeadline)
+    if (was === [rec.deadline, rec.assetsDeadline].join()) continue
+    spaces++
+    if (now.remote?.overdue || now.assetsRemote?.overdue) writable++
   }
   const due = (kind === 'user' ? own.people : own.organizations)[id!]
   if (due) {

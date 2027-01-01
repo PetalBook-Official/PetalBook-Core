@@ -1,5 +1,7 @@
+import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { apiErrorText } from '@/i18n/apiErrors'
+import { tor } from '@/i18n/ownRepo'
 import { ts } from '@/i18n/storage'
 
 // The refusals of server storage (docs/api.md, "Server storage") in the page's
@@ -41,6 +43,21 @@ export function storageErrorMessage(e: unknown): string | undefined {
   }
 }
 
+// A write refused because the attachments alone have no repository yet: connecting one is what helps.
+export const attachmentsRefused = (e: unknown): boolean => {
+  if (!(e instanceof ApiError) || (e.code as string) !== 'remote_required') return false
+  const body = (e.body ?? {}) as { about?: string; reason?: string }
+  return body.about === 'assets' && body.reason !== 'one_way' && body.reason !== 'not_accepted'
+}
+
 // The text of an error, the storage kind in the page's language and any other as the server wrote it.
 export const errorText = (e: unknown, fallback = ''): string =>
   storageErrorMessage(e) ?? (e instanceof Error ? e.message : fallback)
+
+// What an editor says of a file refused so: one sentence and the way to connect, once however many files were.
+export function sayAttachmentsRefused(connect: () => void) {
+  toast.error(apiErrorText('remote_required', { about: 'assets' }), {
+    id: 'attachments-refused',
+    action: { label: tor.assets.connect, onClick: connect },
+  })
+}

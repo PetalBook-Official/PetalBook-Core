@@ -21,7 +21,7 @@ import type {
   TypeField,
 } from '../../types.ts'
 import { editingOf } from '../data/pageSharing.ts'
-import { emptyPublishing, type DraftRec, type SpaceData, type StoredPage } from '../data/model.ts'
+import { type FixtureData, emptyPublishing, type DraftRec, type SpaceData, type StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
 import { publicOf } from './publish.ts'
@@ -605,6 +605,14 @@ function setPin(c: Ctx, pinned: boolean) {
   return reply(204, undefined)
 }
 
+// The last days a scene gave a space for a repository of one's own, as the list of spaces says them.
+function withNotices(d: FixtureData, info: SpaceInfo, at: number): SpaceInfo {
+  const { remote, assetsRemote } = noticesOf(d, info.id, at)
+  if (!remote && !assetsRemote) return info
+  const storage = info.storage ?? { cache: 'full' as const, assets: 'space' as const, remote: null }
+  return { ...info, storage: { ...storage, ...(remote ? { remote } : {}), ...(assetsRemote ? { assetsRemote } : {}) } }
+}
+
 export const fileRoutes: Route[] = [
   // The spaces the person is in (an administrator reaches the others through the administration).
   [
@@ -619,7 +627,7 @@ export const fileRoutes: Route[] = [
           .filter(
             (s) => (!cut || tenantOfSpace(s) === here) && (c.data.auth.local ? s.info.role !== '' : inList(c.data, s)),
           )
-          .map((s) => memberInfo(c.data, s.info, c.now())),
+          .map((s) => withNotices(c.data, memberInfo(c.data, s.info, c.now()), c.now())),
       }
     },
   ],

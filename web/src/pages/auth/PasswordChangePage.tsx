@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { keys, useAccount } from '@/api/hooks'
-import type { SessionInfo } from '@/api/types'
+import { applyHoldLifted, useAccount } from '@/api/hooks'
 import { AuthBars } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { FormNotice } from '@/components/auth/Field'
@@ -50,10 +49,7 @@ export default function PasswordChangePage() {
       ) : account.isError ? (
         <ErrorState message={account.error.message} error={account.error} onRetry={() => void account.refetch()} />
       ) : (
-        <PasswordForm
-          account={{ ...account.data, hasPassword: true }}
-          onDone={() => qc.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, hold: null })}
-        />
+        <PasswordForm account={{ ...account.data, hasPassword: true }} onDone={() => applyHoldLifted(qc)} />
       )}
       <FormNotice attempt={attempt} stale={stale}>
         {failure}

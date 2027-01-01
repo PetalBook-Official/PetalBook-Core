@@ -14,6 +14,7 @@ import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedThirdParty } from '../src/api/fixtures/data/thirdPartyScene.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { seedSiteLinks } from '../src/api/fixtures/siteLinks.ts'
+import { sceneOfOwnSpaces } from '../src/api/fixtures/data/ownMoves.ts'
 import { CONNECT_SCENES, sceneOfConnect } from '../src/api/fixtures/data/connect.ts'
 import { MOVE_SCENES, sceneOfMove } from '../src/api/fixtures/data/moves.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
@@ -60,7 +61,7 @@ import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
-import type { ApprovalExport, OwnLevel, ReverifyMethod } from '../src/api/types.ts'
+import type { ApprovalExport, OwnLevel, ReverifyMethod, StorageDue } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
 // It rejects after 30 seconds without a byte, or 2 minutes in all, as the server gives up on one.
@@ -507,6 +508,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //   MOCK_SCOPED=1    with MOCK_ORGS: the session is for Acme alone, as after a sign-in through its single sign-on (the
 //                    scoped-session bar on top, and the rest of the account answering session_scoped); the page opens
 //                    signed in, and "Sign in with your password" in the bar ends it for the full sign-in
+//   MOCK_OWN_SPACES=1|many|assets  the person has spaces of their own with a last day for a repository (six, or 100 with
+//                    long names), and others and an organization are not done (存储与同步 → 尚未完成); `assets`: only the
+//                    attachments are asked for; `assets-late`: the same, one of nine past its day. A repository name with "large", "taken" or "history" in it fails its move
 //   MOCK_PRESSURE=normal|elevated|high|critical  the storage pressure the budget part shows (elevated by default);
 //                    in critical an upload and a new space answer 503 temporarily_unavailable (as the site administrator, with
 //                    the cause; MOCK_TENANT_ADMIN=1 as a tenant administrator, told the site's was notified). Change it while
@@ -589,6 +593,47 @@ function seedAttachments(d: FixtureData, space = d.spaces[0]) {
   space.attachmentKeeps = { 'assets/01FX00000B/diagram-a1b2c3d4.svg': 'referenced' }
 }
 
+// MOCK_OWN_SPACES (see above).
+function seedOwnSpaces(d: FixtureData, kind: string) {
+  if (!['1', 'many', 'assets', 'assets-late'].includes(kind))
+    throw new Error('MOCK_OWN_SPACES must be 1, many, assets or assets-late')
+  const before = d.spaces.length
+  sceneOfOwnSpaces(d, kind === 'many' ? 100 : kind === 'assets-late' ? 9 : 6, Date.now())
+  if (kind.startsWith('assets'))
+    for (const s of d.spaces.slice(before)) {
+      const rec = d.area.own.spaces[s.info.id]!
+      // Its notes are in a repository already; files it has are on the server.
+      delete rec.deadline
+      d.area.remotes[s.info.id] = {
+        assets: null,
+        remote: {
+          url: `https://github.com/kazuhahub/${s.info.id.toLowerCase()}.git`,
+          branch: 'main',
+          provider: 'github',
+          credential: { type: 'token', username: '' },
+          state: 'ok',
+          error: '',
+          errorCode: '',
+          rewritten: null,
+        },
+      }
+      s.apart = { files: rec.assetFiles!, bytes: rec.assetBytes! }
+    }
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const due = (spaces: number, assets: number, days: number): StorageDue => ({
+    missing: [...(spaces ? (['notes'] as const) : []), ...(assets ? (['assets'] as const) : [])],
+    dueSpaces: spaces,
+    dueAssets: assets,
+    deadline: spaces ? day(days) : null,
+    assetsDeadline: assets ? day(days) : null,
+    until: null,
+    reason: '',
+  })
+  const others = d.auth.users.filter((u) => u.id !== d.auth.users[0]!.id)
+  others.slice(0, 4).forEach((u, i) => (d.area.own.people[u.id] = due(i % 3, (i + 1) % 2, i === 0 ? -3 : 12 * i)))
+  for (const t of d.admin.tenants.slice(0, 2)) d.area.own.organizations[t.id] = due(3, 2, 20)
+}
+
 // MOCK_MOVES=many (see above): a hundred spaces of the organization in the middle of moving all of them.
 function seedManyMoves(d: FixtureData, tenant: string) {
   const kinds = ['会议记录', '产品手册', '研究笔记', '客户支持', '设计规范']
@@ -648,6 +693,8 @@ export function optionsFromEnv(): FixtureOptions {
 function seedAccountsAsAsked(d: FixtureData) {
   seedAccounts(d)
   if (process.env.MOCK_ATTACHMENTS === 'disk') seedApart(d)
+  // After the organizations, which may not be done either.
+  if (process.env.MOCK_OWN_SPACES) seedOwnSpaces(d, process.env.MOCK_OWN_SPACES)
 }
 
 // MOCK_ATTACHMENTS=disk (see above).

@@ -1074,6 +1074,14 @@ Never an error; no session needed. `Cache-Control: no-store`.
   absent for everyone else, so a cookie that never was a session learns nothing.
 - `user.permissions` (3.6): the permission keys the user holds in their own
   tenant, site keys included (see "Permission keys"); `[]` with an API token.
+- `user.storageDue`: `{"required": "any"}` or `{"required": "github"}` (a
+  provider's id), present only while one of the spaces that
+  `GET /api/account/storage/spaces?due=1` lists has a last day, of its notes or
+  its attachments, whichever organization the request acts in; `required` is that
+  of their notices. Absent in single-user mode, in a session for one
+  organization, in a view of another person, with an API token or another app's
+  grant, and in a restricted, held or unfinished sign-in session. No sign-in
+  answer has it.
 - `methods` is `{"password": true}`, and absent in single-user mode. The
   sign-in page reads `GET /api/auth/providers` for the providers.
 
@@ -6085,9 +6093,10 @@ token is deleted.
   space then syncs as the caller on GitHub. Someone else with `manage` who
   `PUT`s it again ties it to themself. It keeps working only while that user
   can sign in, still has `manage` in the space (directly or through a group:
-  the union of their roles counts), and is connected. The caller must be in the
-  space's tenant (which only a site administrator, who may open a space of any
-  tenant, can fail): otherwise `403 forbidden`, before GitHub is asked.
+  the union of their roles counts), and is connected. For an organization's
+  space the caller must be in that organization: otherwise `403 forbidden`,
+  before GitHub is asked. A space of the personal home asks only `manage`, of
+  a member of an organization too.
 
 A GitHub connection does not get around `--remote-host`: when `github.com`
 is not an allowed host the answer is `403 forbidden`, as for any other remote
@@ -6099,7 +6108,8 @@ Errors, besides those of `PUT …/remote`: `409 provider_not_configured`;
 installation reaches the repository); `403 owner_not_allowed` (the
 installation is not the space owner's own, `via: "user"` for an organization's
 space, or the caller's connection cannot push there);
-`403 forbidden` (`via: "user"` and the caller is not in the space's tenant).
+`403 forbidden` (`via: "user"` and the caller is not in the organization whose
+space it is).
 
 ### When a GitHub credential stops working
 
@@ -6484,7 +6494,9 @@ repository.
 - **The personal space** is made on the server's disk with the account.
 - **Until the last day** nothing changes but the notice: `storage.remote` in the
   space (`{"required": "any", "deadline": "…", "overdue": false}`), shown to every
-  member, with the way to connect offered to those with `manage`.
+  member, with the way to connect offered to those with `manage`. For the person's
+  own spaces `GET /api/session` says so too (`user.storageDue`), so that they are
+  told while they work in an organization.
 - **After the last day** the space is read-only (when only its attachments are
   overdue it is not: see "Attachments on their own"): it is listed, opened, read, and
   searched as before; drafts keep being saved (they are in the state database, not
@@ -7008,7 +7020,9 @@ spaces, `total` over those that match.
 ```
 
 `"all": true` in the place of `spaces` takes every space that lacks some of `what` and matches `q` and `due` of the
-body, not only those a client has loaded. `target` has the fields of `storage.sync`
+body, not only those a client has loaded. `target.owner` is one of the person's own
+accounts: ask `GET /api/account/links/{provider}/owners` for them with the personal home's
+`X-PetalBook-Tenant`, since an organization's answers with its own. `target` has the fields of `storage.sync`
 without a name; `name` and `assetsName` of a space are optional. `202`:
 
 ```json

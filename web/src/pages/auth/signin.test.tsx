@@ -279,15 +279,19 @@ describe('signing in with a password', () => {
     await settle(() => locationText() === '/', 'signed in')
   })
 
-  it('makes no second session request: the answer carries the permissions the app asks', async () => {
+  it('waits for no second session request: the answer carries the permissions the app asks', async () => {
     await open('/login')
     await settle(() => passwordForm() !== null, 'the form')
     const before = m!.requests.length
+    // The read of the session behind the page gets nothing: the page has all it needs from the answer.
+    m!.fx.fail('GET', '/api/session', 500, { code: 'internal' })
     await submit()
     await settle(() => locationText() === '/', 'the page after signing in')
-    const after = m!.requests.slice(before).map((r) => r.url)
-    expect(after).toContain('/api/login')
-    expect(after).not.toContain('/api/session')
+    const reads = () => m!.requests.slice(before).filter((r) => r.url === '/api/session')
+    await settle(() => reads().length > 0, 'the read behind the page')
+    await act(async () => new Promise((r) => setTimeout(r, 100))) // a second would be seen
+    expect(reads()).toHaveLength(1)
+    expect(locationText()).toBe('/')
     const session = m!.qc.getQueryData<SessionInfo>(keys.session)
     expect(session?.hold).toBeNull()
     expect(can(session?.user, 'site.tenants.manage')).toBe(true)
