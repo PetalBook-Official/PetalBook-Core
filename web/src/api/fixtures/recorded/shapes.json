@@ -5539,6 +5539,9 @@
      ],
      "role": "string",
      "siteAdmin?": "boolean",
+     "storageDue?": {
+      "required": "string"
+     },
      "tenant?": {
       "id": "string",
       "name": "string",

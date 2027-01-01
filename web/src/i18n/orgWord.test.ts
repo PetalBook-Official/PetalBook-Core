@@ -273,6 +273,11 @@ describe('the source of the web app has no British spelling', () => {
       why: "the count of the canceled moves is the server's field `cancelled`",
     },
     {
+      file: /^src\/components\/ownmoves\//,
+      text: /(?<=\bsummary\.)cancelled\b|\bcancelled(?=: 0\b)/g,
+      why: "the count of the canceled moves is the server's field `cancelled`",
+    },
+    {
       file: /^src\/(api|components\/people|lib|components\/settings)\//,
       line: /initials|\.colour\b/,
       text: /\bcolour\b/g,

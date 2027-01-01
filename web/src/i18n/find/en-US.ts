@@ -47,6 +47,7 @@ export const findEn: FindMessages = {
     'storage/waits': 'Usage and waits usage capacity queue',
     'storage/moves': 'To move move migrate',
     'storage/rules': 'remote repository attachment repository cache rules',
+    'storage/pending': 'not done prolong last day move deadline',
     'storage/budget': 'budget limit disk quota',
     'storage/site': 'Site storage organization GitHub organization site storage',
     'storage/bucket': 'Attachment bucket S3 object storage attachments',
