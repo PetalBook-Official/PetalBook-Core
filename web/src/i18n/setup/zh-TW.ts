@@ -135,7 +135,7 @@ export const setupZhTW = {
     },
     save: {
       title: '檢查並儲存',
-      body: '儲存時 PetalBook 會向平台確認這個應用程式可用。之後可隨時在卡片上點選「重新檢查」。',
+      body: '儲存時 PetalBook 會向平台確認這個應用程式可用。之後可隨時展開它的一行，點選「重新檢查」。',
       action: '檢查並儲存',
     },
   },

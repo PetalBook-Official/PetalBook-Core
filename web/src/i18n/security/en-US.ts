@@ -6,6 +6,13 @@ export const securityEn: SecurityMessages = {
   save: 'Save',
   discard: 'Discard changes',
   fixFirst: 'Fix the errors above first.',
+  notFilled: 'Not filled in',
+  amount: {
+    requests: (n: string) => `${n} request${n === '1' ? '' : 's'}`,
+    failures: (n: string) => `${n} failure${n === '1' ? '' : 's'}`,
+    minutes: (n: string) => `${n} minute${n === '1' ? '' : 's'}`,
+    days: (n: string) => `${n} day${n === '1' ? '' : 's'}`,
+  },
   login: {
     title: 'Sign-in',
     help: 'How the sign-in page lays out the sign-in methods, and whether passwords are still accepted.',
@@ -51,6 +58,7 @@ export const securityEn: SecurityMessages = {
     title: 'Captcha',
     help: 'The built-in image captcha stays on the server. A third-party service needs a site key and a secret, and the server needs a public address.',
     provider: 'Provider',
+    imageShort: 'Built-in image',
     providers: {
       image: 'Built-in image (stays on the server)',
       turnstile: 'Cloudflare Turnstile',
@@ -66,7 +74,11 @@ export const securityEn: SecurityMessages = {
     replace: 'Change',
     secretNew: 'New secret',
     clear: 'Clear the secret',
+    secretEntered: 'Filled in',
+    secretClearing: 'To be cleared',
     contexts: 'Where a captcha is asked',
+    contextsOn: (n: number) => `On in ${n} place${n === 1 ? '' : 's'}`,
+    contextsOff: 'Off',
     context: {
       login: 'Sign in',
       invite: 'Accepting an invite',
@@ -84,9 +96,10 @@ export const securityEn: SecurityMessages = {
     title: 'Lockout',
     help: 'When a key reaches the failure cap it is locked for a while. The counts are in memory and start again when the server restarts.',
     enabled: 'Lock out',
-    minutes: 'Minutes locked',
-    minutesHelp: '1 to 10080',
+    minutes: 'Lock duration',
+    minutesHelp: '1 to 10080 minutes',
     scope: 'What is locked',
+    scopeShort: { ip_account: 'Address and username', ip: 'Address', account: 'Username' },
     scopes: {
       ip_account: 'Address and username together (recommended)',
       ip: 'Address (every username)',
@@ -110,9 +123,9 @@ export const securityEn: SecurityMessages = {
     maxAddressFailures: 'Failures per address',
     maxAddressFailuresHelp:
       'Counted for everyone at the address together. Past this, nobody there can sign in with a password or a mailed code until the window ends.',
-    windowMinutes: 'Window of the failures (minutes)',
-    sessionIdleDays: 'Days idle before a session ends',
-    sessionMaxDays: 'Longest a session lasts (days)',
+    windowMinutes: 'Failure window',
+    sessionIdleDays: 'Idle time before a session ends',
+    sessionMaxDays: 'Longest a session lasts',
     sessionMaxHelp: 'At least the one above. A change applies to sessions that already exist.',
   },
   notices: {

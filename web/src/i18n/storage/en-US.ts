@@ -5,6 +5,8 @@ export const storageEn = {
     title: 'Storage',
     intro: 'Content that is not on a remote is never deleted.',
     loadFailed: 'Could not load the storage settings',
+    where: 'Where content is stored',
+    unset: 'Not filled in',
     save: 'Save the storage rules',
     saveFailed: 'Could not save',
     git: (version: string, partial: boolean) =>
@@ -36,6 +38,15 @@ export const storageEn = {
       graceHelp:
         'How long a space that is asked has to connect a repository. After it the space is read only; nothing is deleted.',
       since: (when: string) => `The requirement took its present form on ${when}.`,
+      grace: 'Grace period',
+      days: (n: string) => (n === '1' ? '1 day' : `${n} days`),
+      unit: 'days',
+      requireAny: 'Any',
+      existing: 'Existing spaces',
+      inGraceShort: (n: number) => `${n} in grace period`,
+      overdueShort: (n: number) => `${n} overdue`,
+      exemptShort: (n: number) => `${n} exempt`,
+      and: ', ',
       affected: (inGrace: number, overdue: number, exempt: number) =>
         `${inGrace} in their grace period, ${overdue} past their deadline, ${exempt} exempt.`,
       overdueWarning: (n: number) => `${n} space(s) would be read only now.`,
@@ -44,12 +55,16 @@ export const storageEn = {
       title: 'Allowed hosts',
       help: 'The hosts a space’s remote repository may be on, one per line; * allows any.',
       label: 'Hosts',
+      any: 'Any host',
+      more: (host: string, n: number) => `${host} and ${n - 1} more`,
       fromFlag: 'The server was started with --remote-host, which wins. Remove the flag to set the hosts here.',
       invalid: 'Give at least one host name, without a scheme or a path.',
     },
     local: {
       title: 'Spaces without a remote',
       help: 'A space that is only on this server is the only copy of its pages, so it is never removed; it can only be limited.',
+      max: 'Largest size',
+      none: 'No limit',
       maxBytes: 'Largest size (MiB)',
       maxHelp:
         'An upload or import that would take such a space over this is refused. Saving text is never refused. Leave empty for no limit; at least 1 MiB.',
@@ -64,7 +79,7 @@ export const storageEn = {
     },
     assets: {
       title: 'Attachment repositories',
-      help: "Attachments go to a second repository, named <name>-assets, so the space's own stays small. Where they go, as a default or a rule, is set under Settings (storage.assets).",
+      help: "Attachments go to a second repository, named <name>-assets, so the space's own stays small. Where they go, as a default or a rule, is set under Settings, in “Where attachments go”.",
       ownExemptTitle: 'Spaces on their own storage are exempt',
       ownExemptHelp:
         "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. The site may allow, restrict or lock this per organization.",

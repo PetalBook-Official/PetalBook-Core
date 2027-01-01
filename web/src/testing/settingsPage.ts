@@ -10,6 +10,13 @@ export async function openRows(root: ParentNode = document) {
   for (const b of root.querySelectorAll<HTMLElement>('[data-slot="open-row"][aria-expanded="false"]')) await click(b)
 }
 
+// Opens the line kept under this id (`data-setting-id`), on a page where one line is open at a time.
+export async function openLine(id: string) {
+  await settle(() => document.querySelector(`[data-setting-id="${id}"]`) !== null, `the line ${id}`)
+  const b = document.querySelector(`[data-setting-id="${id}"] [data-slot="open-row"][aria-expanded="false"]`)
+  if (b) await click(b)
+}
+
 // Presses the page's Save and leaves it at that (a feature in use asks for its confirmation before the save ends).
 export async function pressSave() {
   await settle(() => saveBar() !== null, 'the save bar')
@@ -58,4 +65,19 @@ export async function openGroup(group: string, ready: () => boolean) {
   await click(tab)
   await settle(ready, `the ${group} tab`)
   await openRows()
+}
+
+// The platforms of "Storage & sync" → "Connections": one of the entries of the menu behind a button of that name, and
+// one of the entries of an opened line's "⋯".
+export async function chooseFrom(trigger: string, entry: string) {
+  const byName = () =>
+    [...document.querySelectorAll<HTMLElement>('button')].find(
+      (b) => b.getAttribute('aria-label') === trigger || b.textContent?.trim() === trigger,
+    )
+  const item = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent?.trim() === entry)
+  await settle(() => byName() !== undefined, `the menu ${trigger}`)
+  await click(byName()!)
+  await settle(() => item() !== undefined, `the entry ${entry}`)
+  await click(item()!)
 }

@@ -37,12 +37,9 @@ export const forgeEn = {
       `Making these spaces failed after their place on ${name} was created. It was kept, empty; nothing was deleted there. Sync a space to one and try again, or say you deleted it.`,
   },
   admin: {
-    title: 'Hosts',
     intro:
       'A host with an OAuth application: people connect their own account to it once, and spaces sync with it as them. Each host has one application, which you create on the host and copy here.',
     loadFailed: 'Could not load the hosts',
-    none: 'No host is set up.',
-    add: 'Add a host',
     addTitle: 'Add a host',
     addHelp:
       'On the host, create an OAuth application with the callback address shown after saving (or shown below once it has an id), then enter its client id and secret. The server checks the host before it keeps anything.',
@@ -88,7 +85,6 @@ export const forgeEn = {
     saving: 'Saving…',
     saved: 'The host is saved',
     cancel: 'Cancel',
-    edit: 'Edit',
     remove: 'Remove',
     removeTitle: (name: string) => `Remove ${name}?`,
     removeDescription: 'Its settings are deleted from the server. Nothing on the host is removed.',
