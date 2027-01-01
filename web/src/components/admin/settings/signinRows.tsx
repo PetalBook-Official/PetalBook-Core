@@ -1,5 +1,7 @@
 // What the sign-in settings' lines say and ask beyond their value.
 
+import { cn } from '@/lib/utils'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { useId } from 'react'
 import { Link } from 'react-router'
 import { useSecuritySettings } from '@/api/admin'
@@ -48,10 +50,10 @@ function ModeList({
   return (
     <div role="radiogroup" aria-label={tsec.login.mode} className="grid gap-1">
       {MODES.map((m) => (
-        <label key={m} className="flex min-h-11 cursor-pointer items-start gap-2.5 py-1 text-sm">
+        <label key={m} className={cn(CHECK_LABEL, 'min-h-11 cursor-pointer gap-x-2.5 py-1 text-sm')}>
           <Radio
             name={name}
-            className="mt-0.5"
+            className={CHECK_LINE}
             checked={value === m}
             disabled={disabled}
             onChange={() => onChange(m)}

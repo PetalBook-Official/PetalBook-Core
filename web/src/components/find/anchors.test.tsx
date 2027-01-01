@@ -70,8 +70,10 @@ async function open(to: string) {
     )
     return void (await go(to))
   }
-  await settle(() => !!link(section), section)
-  await click(link(section))
+  // (Where a section's bare address is a former one, the side list links to its first tab.)
+  const listed = () => link(section) ?? document.querySelector<HTMLAnchorElement>(`a[href*="${section}/"]`)
+  await settle(() => !!listed(), section)
+  await click(listed()!)
   if (window.location.pathname.endsWith(path!)) return
   // A section with one page for this person has no tabs: the section is that page.
   const alone = () =>

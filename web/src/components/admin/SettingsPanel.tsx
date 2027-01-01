@@ -879,7 +879,7 @@ export interface RowExtra {
   // Asked before the change is sent, and the entry of the page that has to be sent first.
   ask?: (value: unknown) => Question | null
   after?: () => string | undefined
-  // Another setting leaves this one nothing to do: its controls are greyed.
+  // Another setting leaves this one nothing to do: its controls are grayed.
   shut?: boolean
 }
 

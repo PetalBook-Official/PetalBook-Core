@@ -13,6 +13,7 @@ const EXCEPT: Record<string, string> = {
   'components/admin/announcements/LevelChoice.tsx': 'each level wears its own color',
   'components/admin/StorageLevels.tsx': 'four levels, each with what it does',
   'components/admin/daily/DefaultEditor.tsx': 'a list of radio buttons, each with more under it',
+  'components/admin/settings/signinRows.tsx': 'the ways the sign-in page can be laid out, each with a sentence',
   'components/files/MoveItemsDialog.tsx': 'a tree of folders',
   'components/icons/ColorSwatches.tsx': 'swatches of colors',
   'components/onboarding/CopyAsk.tsx': 'radio buttons beside sentences',

@@ -95,7 +95,7 @@ export function SiteLines({ section }: { section: AdminSection }) {
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = siteRows(q.data.settings).filter((s) => {
     if (s.key in SITE_FORM || Object.hasOwn(SITE_OWN, s.key)) return false
-    // (The one a search or a link asks for is there whether the lockout is on or not: greyed.)
+    // (The one a search or a link asks for is there whether the lockout is on or not: grayed.)
     if (lockOff && s.key !== asked && LOCKOUT_PARTS.has(s.key)) return false
     const place = sitePlace(s.key)
     return place ? place.section === section && place.tab === 'settings' && !!place.group : section === 'status'

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // While lockout is off its length and what it stops are not on the page; asked for by a link or the search they are,
-// greyed.
+// grayed.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
