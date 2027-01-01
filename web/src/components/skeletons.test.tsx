@@ -48,7 +48,6 @@ import {
 import { CARD_PAIRS, columns } from './admin/home/tileColumns'
 import { PAGE_WIDTHS } from '@/lib/pageWidth'
 import { SettingsRow, SettingsRows, SettingsSection } from './settings/SettingsParts'
-import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './admin/settings/rowLayout'
 
 // The loading shapes stand where the real page will be: the same container, width and padding, taken from the one
 // constant the real component also uses, so they cannot drift apart.
@@ -504,7 +503,7 @@ describe('the section of settings', () => {
 })
 
 describe('the table of settings', () => {
-  it('is the layer’s heading with a "?", then each group’s name and count over a table with its head and rows', () => {
+  it('is the layer’s heading with a "?", then each group’s name over its rows', () => {
     const h = draw(createElement(SettingsTableSkeleton, { groups: [4, 2] }))
     const top = slot(h, 'settings-table')!
     expect(top.getAttribute('aria-busy')).toBe('true')
@@ -513,16 +512,9 @@ describe('the table of settings', () => {
     expect(groups).toHaveLength(2)
     expect(groups[0].querySelectorAll('[data-skeleton-row]')).toHaveLength(4)
     expect(groups[1].querySelectorAll('[data-skeleton-row]')).toHaveLength(2)
-    // The head of the columns (three of them) is the real one's class, and so are the rows' columns and heights.
-    const head = groups[0].querySelector('.border-b.bg-muted\\/40')!
-    has(head, SETTING_HEAD)
-    has(head, SETTING_COLS)
-    expect(head.children).toHaveLength(3)
-    const row = groups[0].querySelector('[data-skeleton-row]')!
-    has(row, SETTING_COLS)
-    has(row, SETTING_CTL)
-    has(row, SETTING_ROW_SPACE)
-    expect(row.children).toHaveLength(3)
+    // No table: no head and no frame, a name and a value in each row.
+    expect(groups[0].querySelector('.border, .border-b')).toBeNull()
+    expect(groups[0].querySelector('[data-skeleton-row]')!.children).toHaveLength(2)
   })
 })
 

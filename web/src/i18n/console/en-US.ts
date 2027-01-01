@@ -242,8 +242,7 @@ export const consoleEn: ConsoleMessages = {
     'links/links': 'Links in the menus of the app, on the sign-in page and elsewhere, for the whole site.',
     'daily/settings': 'What spaces may do, the languages, and the server default.',
     'daily/sources': 'The built-in interfaces, custom lines and the external interfaces the text comes from.',
-    'settings/settings':
-      'How each setting applies at the site, organization and space levels, and whether lower levels may change it.',
+    'settings/settings': "The site's defaults, and whether lower levels may change them.",
     'tenants/tenants': 'The organizations, and whether more than one is allowed.',
     'audit/audit': 'What administrators have done, newest first.',
     'audit/places': 'Where the IP addresses in the log are from.',
@@ -274,7 +273,7 @@ export const consoleEn: ConsoleMessages = {
     'users/all': (name) => `See, filter and manage everyone in ${name ?? 'this organization'}.`,
     'spaces/all': (name) => `Every space in ${name ?? 'this organization'}, its state and who it belongs to.`,
     'storage/usage': (name) => `How much each person in ${name ?? 'this organization'} uses.`,
-    'settings/settings': () => 'How each setting applies in this organization and its spaces, and who may change it.',
+    'settings/settings': () => "The organization's values, and whether spaces and people may change them.",
     'reports/reports': (name) => `What people reported inside ${name ?? 'this organization'}, the earliest due first.`,
     'reports/words': (name) =>
       `Words that are refused or reported in public text and names of ${name ?? 'this organization'}.`,

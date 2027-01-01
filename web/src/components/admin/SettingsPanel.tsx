@@ -1,8 +1,19 @@
 import { AttachmentTypesValue } from './AttachmentTypes'
 import { typeWords } from '@/lib/typeWords'
-import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useSearchParams } from 'react-router'
-import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ChevronDown, Lock, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
 import { useAcrossSite, useScope } from './TenantScope'
 import { useAssetsChoices } from './assetsChoices'
@@ -19,14 +30,14 @@ import type { SettingKind, SettingLower, SiteSetting, Strictness, TenantSetting 
 import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SettingsTableSkeleton } from '@/components/skeletons'
-import { SettingsSection } from '@/components/settings/SettingsParts'
+import { SettingsNote, SettingsSection } from '@/components/settings/SettingsParts'
+import { ChangedMark } from './settings/Changed'
+import { hasChoice, isLocked, openChoices, useLeavesOutHeld } from '@/lib/siteLimit'
 import { siteRows, tenantRows } from './settings/rows'
-import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './settings/rowLayout'
 import { Badge, badgeWraps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { HelpPopover } from '@/components/ui/list-toolbar'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented, type SegmentedOption } from '@/components/ui/segmented'
 import { SizeInput } from '@/components/ui/size-input'
@@ -34,7 +45,6 @@ import { SIZE_UNIT_BYTES, formatBytes, isSizeKey } from '@/lib/bytes'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { widening, type Forced } from '@/components/sharing/widening'
-import { tsh } from '@/i18n/sharing'
 import { tt } from '@/i18n/tenants'
 import { TenantLogo } from './TenantLogo'
 import { HOME_TENANT } from '@/lib/currentTenant'
@@ -57,6 +67,7 @@ import { ownTenantOf } from '@/lib/access'
 import { AdminTabs } from './AdminTabs'
 import {
   byCategory,
+  partsOf,
   GROUP_IDS,
   groupOfCategory,
   groupOfKey,
@@ -64,17 +75,6 @@ import {
   type SettingGroupId,
 } from './settings/categories'
 import { SECTION_STACK } from '@/lib/density'
-import {
-  ORG_FOLLOW,
-  ORG_VALUE_CELL,
-  ORG_VALUE_PARTS,
-  SITE_CELL,
-  SITE_SETTING_ROW,
-  SITE_SWITCH,
-  SITE_SWITCH_LABEL,
-  SITE_SWITCH_ROW,
-  SITE_SWITCH_WIDE,
-} from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Reveal } from '@/components/ui/motion'
 
@@ -269,7 +269,7 @@ function ValueControl({
     case 'boolean':
       return (
         // As tall as the rule's segmented control beside it, so that the two sit on the line of the name.
-        <div className="flex items-center @min-[46rem]:min-h-(--ctl)">
+        <div className="flex items-center">
           <Switch
             checked={value === true}
             // The control moves to the other value: grayed out when that one is looser than the minimum.
@@ -377,17 +377,6 @@ function ValueControl({
     default:
       return null
   }
-}
-
-// The value of one layer, a single-line control centered in the first line of its row (the height of the rule's buttons
-// beside it), so that its center is the name's.
-function ValueEditor(props: ComponentProps<typeof ValueControl>) {
-  const control = <ValueControl {...props} />
-  return props.kind === 'choice' || props.kind === 'limit' || props.kind === 'text' ? (
-    <div className="flex min-w-0 items-center @min-[46rem]:min-h-(--ctl)">{control}</div>
-  ) : (
-    control
-  )
 }
 
 // What a layer lets the layers below it do: one of a few modes as a segmented control, then the details of the mode
@@ -553,59 +542,190 @@ export function RuleEditor({
   )
 }
 
-// One setting is a row of one line: the name with its words under it, the value, and the rule for the layers below, in
-// columns of fixed widths that line up from row to row (the section says what each column is once, in its header). A row
-// narrower than its room stacks the three, each with its label. A changed row has a bar at its left edge and says so in
-// words. Everything starts at the top of the row.
-const COLS = SETTING_COLS
-// --ctl is the height of one line of controls: the rule's segmented control (36px; 44px under 1024px; 48px on touch). Its
-// classes follow those of the Segmented control.
 // In large text on a phone three choices side by side have no room for a word: they stand under one another, and the chosen
 // one has the highlight itself (the moving one goes sideways only).
 const STACKED =
   '@max-[14rem]:grid-flow-row @max-[14rem]:rounded-2xl @max-[14rem]:*:rounded-xl @max-[14rem]:*:data-[slot=segmented-indicator]:hidden @max-[14rem]:*:aria-checked:bg-background @max-[14rem]:*:aria-checked:shadow-sm'
 
-const ROW = `relative grid scroll-mt-32 items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SITE_SETTING_ROW} outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
+// Which rows are open. The page keeps it, as a row is drawn anew when its setting is saved; a row that stands alone keeps
+// its own.
+const OpenRows = createContext<{ open: ReadonlySet<string>; set: (id: string, open: boolean) => void } | null>(null)
+export function OpenRowsProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const set = useCallback(
+    (id: string, on: boolean) =>
+      setOpen((o) => {
+        if (o.has(id) === on) return o
+        const next = new Set(o)
+        if (on) next.add(id)
+        else next.delete(id)
+        return next
+      }),
+    [],
+  )
+  return <OpenRows.Provider value={useMemo(() => ({ open, set }), [open, set])}>{children}</OpenRows.Provider>
+}
 
-// The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
-// control has its label (the Cell's) instead, as it has where a row stands alone (no header).
-function ColumnHeader({ rule = true, tenant = false }: { rule?: boolean; tenant?: boolean }) {
+// One setting is one line: its name, and at the end what it is now (a switch where it is one). What it does, the control
+// of any other value and the rule for the layers below are under the line, which opens. The line says the rule only where
+// it is not the usual one. A changed row has a bar at its left edge and says so in words; one that was refused opens.
+function SettingLine({
+  rowId,
+  settingKey,
+  titleId,
+  name,
+  marks,
+  changed,
+  undoDisabled,
+  onUndo,
+  rule,
+  value,
+  muted = false,
+  held = false,
+  control,
+  help,
+  message,
+  foot,
+  children,
+}: {
+  rowId: string
+  settingKey: string
+  titleId?: string
+  name: string
+  marks?: ReactNode
+  changed: boolean
+  // While the page saves, a row is not undone: its request may already be on its way.
+  undoDisabled: boolean
+  onUndo: () => void
+  // The rule for the layers below in a word, where it is not that they may change it.
+  rule?: string
+  // What the setting is now, in words, unless `control` shows it.
+  value?: string
+  muted?: boolean
+  // The value is held from above.
+  held?: boolean
+  // A switch, on the line itself.
+  control?: ReactNode
+  help?: string
+  message: RowMessage | null | undefined
+  foot?: ReactNode
+  // What is under the line; nothing where the line is all there is.
+  children?: ReactNode
+}) {
+  const page = useContext(OpenRows)
+  const [alone, setAlone] = useState(false)
+  const open = page ? page.open.has(rowId) : alone
+  const setOpen = page ? (on: boolean) => page.set(rowId, on) : setAlone
+  const refused = message?.tone === 'error'
+  useEffect(() => {
+    if (refused) setOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refused])
+  const panel = useId()
+  const folds = !!children || !!help
+  const arrow = (
+    <ChevronDown
+      aria-hidden="true"
+      className={`size-4 shrink-0 text-muted-foreground transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
+    />
+  )
   return (
-    <div data-slot="column-header" aria-hidden="true" className={`${SETTING_HEAD} ${COLS} @min-[46rem]:grid`}>
-      <span>{ts.colSetting}</span>
-      <span>{tenant ? ts.tenantValue : ts.defaultValue}</span>
-      {rule && <span>{tenant ? ts.tenantCanChange : ts.canChange}</span>}
-    </div>
+    <li
+      className="relative scroll-mt-32 rounded-lg outline-none before:absolute before:inset-y-1 before:left-0 before:w-1 before:rounded-full before:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:before:bg-primary lg:scroll-mt-24"
+      data-slot="setting-row"
+      data-key={settingKey}
+      data-setting-id={rowId}
+      data-changed={changed ? '' : undefined}
+      data-open={open ? '' : undefined}
+      tabIndex={-1}
+    >
+      <div
+        data-slot="setting-line"
+        className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-1.5 transition-colors ${folds ? 'cursor-pointer hover:bg-muted/50' : ''}`}
+        onClick={(e) => {
+          if (folds && !(e.target as HTMLElement).closest('button, a, label, input, [data-slot="switch"]'))
+            setOpen(!open)
+        }}
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span id={titleId} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+            {name}
+          </span>
+          {marks}
+          {changed && (
+            <span className="pb-fade inline-flex h-5 items-center gap-1">
+              <ChangedMark />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="-my-2"
+                aria-label={ts.undo(name)}
+                data-slot="undo-row"
+                disabled={undoDisabled}
+                onClick={onUndo}
+              >
+                <RotateCcw aria-hidden="true" />
+              </Button>
+            </span>
+          )}
+          {rule && (
+            <span data-slot="rule-word" className="text-xs text-muted-foreground">
+              {rule}
+            </span>
+          )}
+        </div>
+        {control}
+        {control && !folds && <span className="size-4 shrink-0" aria-hidden="true" />}
+        {folds && (
+          <button
+            type="button"
+            data-slot="open-row"
+            aria-expanded={open}
+            aria-controls={open ? panel : undefined}
+            aria-label={control ? ts.details(name) : `${name}: ${value ?? ''}`}
+            onClick={() => setOpen(!open)}
+            className="flex max-w-[55%] shrink-0 cursor-pointer touch-hit-y items-center gap-1.5 rounded-lg text-right text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            {!control && (
+              <span
+                data-slot="setting-value"
+                className={`flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere] ${muted ? 'text-muted-foreground' : ''}`}
+              >
+                {held && <Lock className="size-3.5 shrink-0" aria-hidden="true" />}
+                <span className="line-clamp-2 min-w-0">{value}</span>
+              </span>
+            )}
+            {arrow}
+          </button>
+        )}
+      </div>
+      <Reveal open={open && folds}>
+        {open && folds && (
+          <div id={panel} data-slot="setting-panel" className="grid max-w-2xl gap-4 px-3 pt-1 pb-5">
+            {help && <p className="text-xs text-muted-foreground">{help}</p>}
+            {children}
+          </div>
+        )}
+      </Reveal>
+      <Reveal open={!!message}>
+        {message && (
+          <div className="px-3 pb-3">
+            <FormNotice tone={message.tone}>{message.text}</FormNotice>
+          </div>
+        )}
+      </Reveal>
+      {foot}
+    </li>
   )
 }
 
-// One control of a row, in its column. `span` makes it take the value's and the rule's columns together. `phone` is what a
-// phone makes of it: a switch on the line of the row's name (its label goes, as beside any other switch), the rule under
-// such a line, or an organization's value with its label and its switches on one line.
-const PHONE_CELL = { switch: SITE_SWITCH, wide: `${SITE_CELL} ${SITE_SWITCH_WIDE}`, org: ORG_VALUE_CELL }
-function Cell({
-  label,
-  span,
-  below,
-  phone,
-  children,
-}: {
-  label: string
-  phone?: keyof typeof PHONE_CELL
-  span?: boolean
-  // Under the value, in the columns of the value and the rule together (a value that needs the width).
-  below?: boolean
-  children?: ReactNode
-}) {
+// One part of what is under a line, with its label over it.
+function Part({ label, children }: { label?: string; children: ReactNode }) {
   return (
-    <div
-      className={`grid min-w-0 content-start gap-1.5 ${phone ? PHONE_CELL[phone] : SITE_CELL} ${span ? '@min-[46rem]:col-span-2' : ''} ${below ? '@min-[46rem]:col-span-2 @min-[46rem]:col-start-2' : ''}`}
-    >
+    <div className="grid min-w-0 content-start gap-1.5">
       {label && (
-        <span
-          aria-hidden="true"
-          className={`text-xs text-muted-foreground @min-[46rem]:in-data-[columns]:hidden ${phone === 'switch' ? SITE_SWITCH_LABEL : ''}`}
-        >
+        <span aria-hidden="true" className="text-xs text-muted-foreground">
           {label}
         </span>
       )}
@@ -614,105 +734,27 @@ function Cell({
   )
 }
 
-// The width of a help that stays as the line under the name (a Chinese character is as wide as two letters); a longer
-// one is behind the "?".
-const ONE_LINE = 90
-export const isLongHelp = (text: string) =>
-  [...text].reduce((w, c) => w + (c.charCodeAt(0) >= 0x2e80 ? 2 : 1), 0) > ONE_LINE
-
-// A row's name, its changed marker with the way to undo it, and its help: one short line, or a "?" for a long one.
-function RowTitle({
-  id,
-  name,
-  help,
-  changed,
-  undoDisabled = false,
-  onUndo,
-  children,
-}: {
-  id?: string
-  name: string
-  help?: string
-  changed: boolean
-  // While the page saves, a row is not undone: its request may already be on its way.
-  undoDisabled?: boolean
-  onUndo: () => void
-  children?: ReactNode
-}) {
-  const long = help !== undefined && isLongHelp(help)
-  return (
-    <>
-      {/* The first line of the row is as tall as the controls beside it (--ctl, set by the row) and everything in it is centered
-          on that line: the name (its padding makes one line of it exactly that tall, however many lines it wraps to), its
-          "?" and its marks. So the name shares a center with a switch, a field or the rule's buttons. A help under it
-          starts below that line; a rule with its note grows below the controls' first line, not around the name. */}
-      <div className="flex flex-wrap items-start gap-x-2 [--line:1.75rem] @min-[46rem]:[--line:var(--ctl)]">
-        <span
-          id={id}
-          className="min-w-0 py-[calc((var(--line)-1.25rem)/2)] leading-5 text-sm font-medium [overflow-wrap:anywhere]"
-        >
-          {name}
-        </span>
-        {/* A mark may reach 10 px into the row's padding (16 px) before it wraps: at the normal size it is one line. */}
-        {children && (
-          <span className="inline-flex min-h-(--line) max-w-[calc(100%+10px)] shrink-0 items-center gap-1">
-            {children}
-          </span>
-        )}
-        {long && (
-          // The "?" is 40px to touch; it does not make the line taller than the controls.
-          <span className="-ml-1 inline-flex h-(--line) items-center">
-            <HelpPopover label={ts.helpOf(name)}>
-              <p>{help}</p>
-            </HelpPopover>
-          </span>
-        )}
-        {changed && (
-          <span className="pb-fade inline-flex h-(--line) items-center gap-1">
-            <span data-slot="changed-mark" className="inline-flex items-center gap-1 text-xs font-medium">
-              <PencilLine className="size-3.5" aria-hidden="true" />
-              {ts.changed}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={ts.undo(name)}
-              data-slot="undo-row"
-              disabled={undoDisabled}
-              onClick={onUndo}
-            >
-              <RotateCcw aria-hidden="true" />
-            </Button>
-          </span>
-        )}
-      </div>
-      {help && !long && <p className="text-xs text-muted-foreground @min-[46rem]:-mt-1.5">{help}</p>}
-    </>
-  )
+// The rule for the layers below in the words of its choice; none for the usual one.
+export function ruleWord(kind: string, lower: SettingLower): string | undefined {
+  if (lower.mode === 'allow') return undefined
+  if (lower.mode !== 'restrict') return ts.modes[lower.mode]
+  return kind === 'boolean' ? ts.modes.restrictOff : kind === 'limit' ? ts.modes.restrictMax : ts.modes.restrict
 }
 
-// Where a row stands alone (a page of its own with one setting), it keeps a Save button of its own.
-function OwnSave({
-  busy,
-  dirty,
-  wide = false,
-  onSave,
-}: {
-  busy: boolean
-  dirty: boolean
-  wide?: boolean
-  onSave: () => void
-}) {
+// Where a row stands alone (a page of its own with one setting), it keeps a Save button of its own, there while something
+// is changed.
+function OwnSave({ busy, dirty, onSave }: { busy: boolean; dirty: boolean; onSave: () => void }) {
   return (
-    <div
-      className={`flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2 ${wide ? SITE_SWITCH_WIDE : ''}`}
-    >
-      <Button type="button" size="sm" busy={busy && ts.saving} disabled={!dirty} onClick={onSave}>
-        <Save aria-hidden="true" />
-        {ts.save}
-      </Button>
-    </div>
+    <Reveal open={dirty || busy}>
+      {(dirty || busy) && (
+        <div className="flex justify-end px-3 pb-3">
+          <Button type="button" size="sm" busy={busy && ts.saving} disabled={!dirty} onClick={onSave}>
+            <Save aria-hidden="true" />
+            {ts.save}
+          </Button>
+        </div>
+      )}
+    </Reveal>
   )
 }
 
@@ -743,15 +785,12 @@ function makeSender(put: ReturnType<typeof usePutSetting>, setMessage: (m: RowMe
 const hasRule = (s: SiteSetting) => !s.serverWide || s.site.lower.mode !== 'allow'
 
 // One setting at the site layer: its value and the rule for everything below. Another page may show one with its own
-// words (title, help, the label of the value); with lockWhenOff, switching a feature off makes the rule a lock (off for
-// every organization) until the administrator picks another rule. Under a SettingsDraft the page saves the row; alone it
-// has a Save button.
+// words (title, help, the label of the value). Under a SettingsDraft the page saves the row; alone it has a Save button.
 export function SiteRow({
   s,
   title,
   help,
   label,
-  lockWhenOff = false,
   forced,
 }: {
   s: SiteSetting
@@ -760,23 +799,17 @@ export function SiteRow({
   title?: string
   help?: string
   label?: string
-  lockWhenOff?: boolean
 }) {
   const put = usePutSetting()
   const rowId = `site:${s.key}`
-  // What is typed, as far as it differs from the server's: the value, the rule, autoLock (the lock is the one switching
-  // off proposed), ruleChosen (the administrator picked the rule themselves) and whether to tell a new terms version.
+  // What is typed, as far as it differs from the server's: the value, the rule, and whether to tell a new terms version.
   const { edit, update, message, setMessage, clear } = useRowEdit<{
     value?: unknown
     lower?: SettingLower
-    autoLock?: boolean
-    ruleChosen?: boolean
     notify?: boolean
   }>(rowId)
   const value = 'value' in edit ? edit.value : s.site.value
   const lower = edit.lower ?? s.site.lower
-  const autoLock = edit.autoLock === true
-  const ruleChosen = edit.ruleChosen === true
   const notify = edit.notify === true
   // A value or a rule that is the server's again is not kept: the row then follows the server.
   const write = (patch: Partial<typeof edit>) =>
@@ -796,15 +829,9 @@ export function SiteRow({
   const id = useId()
   const name = title ?? nameOf(s.key)
   const choices = useAssetsChoices(s.key, s.choices, s.site.value)
-  const changeValue = (v: unknown) => {
-    if (!lockWhenOff || s.kind !== 'boolean' || ruleChosen) write({ value: v })
-    else if (v === false && lower.mode === 'allow') write({ value: v, lower: { mode: 'lock' }, autoLock: true })
-    else if (v === true && autoLock) write({ value: v, lower: undefined, autoLock: false })
-    else write({ value: v })
-  }
-  const changeLower = (l: SettingLower) => write({ lower: l, autoLock: false, ruleChosen: true })
+  const changeValue = (v: unknown) => write({ value: v })
+  const changeLower = (l: SettingLower) => write({ lower: l })
   const doc = s.kind === 'doc'
-  // A phone has the switch on the line of the name.
   const onLine = s.kind === 'boolean'
   const dirtyValue = !doc && !s.site.fromFlag && !same(value, s.site.value)
   const dirtyLower = !sameRule(lower, s.site.lower)
@@ -838,95 +865,114 @@ export function SiteRow({
     else if (r.status === 'confirm')
       capability.ask({ key: change.key, send: (c) => put.mutateAsync({ ...change, confirm: c }) })
   }
+  const editor = (
+    <ValueControl
+      kind={valueKind(s)}
+      value={value}
+      disabled={!!s.site.fromFlag || busy}
+      label={label ?? name}
+      choices={choices}
+      words={ts.choices[s.key]}
+      entries={LIST_ENTRIES[s.key]}
+      maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
+      range={RANGES[s.key]}
+      size={isSizeKey(s.key)}
+      onChange={changeValue}
+    />
+  )
+  const ruled = hasRule(s)
+  const parts = !doc && !onLine
   return (
-    <li
-      className={`${ROW} ${onLine ? SITE_SWITCH_ROW : ''}`}
-      data-slot="setting-row"
-      data-key={s.key}
-      data-setting-id={rowId}
-      data-changed={managed && dirty ? '' : undefined}
-      tabIndex={-1}
+    <SettingLine
+      rowId={rowId}
+      settingKey={s.key}
+      titleId={id}
+      name={name}
+      marks={
+        s.site.fromFlag && (
+          <Badge variant="secondary" className={badgeWraps}>
+            {ts.fromFlag}
+          </Badge>
+        )
+      }
+      changed={managed && dirty}
+      undoDisabled={saving}
+      onUndo={() => clear()}
+      rule={ruled && !s.ownPeopleOnly ? ruleWord(s.kind, lower) : undefined}
+      value={doc ? '' : valueText(s, value)}
+      control={onLine ? editor : undefined}
+      help={help ?? ts.helps[s.key]}
+      message={message}
+      foot={
+        !managed && (
+          <>
+            <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />
+            {capability.dialog}
+          </>
+        )
+      }
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        <RowTitle
-          id={id}
-          name={name}
-          help={help ?? ts.helps[s.key]}
-          changed={managed && dirty}
-          undoDisabled={saving}
-          onUndo={() => clear()}
-        >
-          {s.site.fromFlag && (
-            <Badge variant="secondary" className={badgeWraps}>
-              {ts.fromFlag}
-            </Badge>
+      {(parts || ruled) && (
+        <>
+          {parts && (
+            <Part label={ts.defaultValue}>
+              {editor}
+              {s.key === TERMS_VERSION && (
+                <TermsExtras
+                  ask={{ site: true }}
+                  changing={tellable}
+                  notify={notify}
+                  disabled={busy}
+                  onNotify={(v) => write({ notify: v })}
+                />
+              )}
+            </Part>
           )}
-        </RowTitle>
-        <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
-        {!managed && capability.dialog}
-      </div>
-      <>
-        <Cell label={doc ? '' : ts.defaultValue} phone={onLine ? 'switch' : undefined}>
-          {!doc && (
-            <ValueEditor
-              kind={valueKind(s)}
-              value={value}
-              disabled={!!s.site.fromFlag || busy}
-              label={label ?? name}
-              choices={choices}
-              words={ts.choices[s.key]}
-              entries={LIST_ENTRIES[s.key]}
-              maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
-              range={RANGES[s.key]}
-              size={isSizeKey(s.key)}
-              onChange={changeValue}
-            />
+          {ruled && (
+            <Part label={ts.canChange}>
+              {s.ownPeopleOnly ? (
+                <p className="text-xs text-muted-foreground" data-slot="own-people-only">
+                  {ts.ownPeopleOnly}
+                </p>
+              ) : (
+                <RuleEditor
+                  kind={s.kind}
+                  lower={lower}
+                  disabled={busy}
+                  label={`${name}: ${ts.canChange}`}
+                  choices={choices}
+                  words={ts.choices[s.key]}
+                  strictness={s.layers.includes('tenant') ? s.strictness : undefined}
+                  size={isSizeKey(s.key)}
+                  onChange={changeLower}
+                />
+              )}
+            </Part>
           )}
-          {s.key === TERMS_VERSION && (
-            <TermsExtras
-              ask={{ site: true }}
-              changing={tellable}
-              notify={notify}
-              disabled={busy}
-              onNotify={(v) => write({ notify: v })}
-            />
-          )}
-        </Cell>
-        {hasRule(s) && (
-          <Cell label={ts.canChange} phone={onLine ? 'wide' : undefined}>
-            {s.ownPeopleOnly ? (
-              <p className="text-xs text-muted-foreground" data-slot="own-people-only">
-                {ts.ownPeopleOnly}
-              </p>
-            ) : (
-              <RuleEditor
-                kind={s.kind}
-                lower={lower}
-                disabled={busy}
-                label={`${name}: ${ts.canChange}`}
-                choices={choices}
-                words={ts.choices[s.key]}
-                strictness={s.layers.includes('tenant') ? s.strictness : undefined}
-                size={isSizeKey(s.key)}
-                onChange={changeLower}
-              />
-            )}
-          </Cell>
-        )}
-        {!managed && <OwnSave busy={busy} dirty={dirty} wide={onLine} onSave={() => void saveAlone()} />}
-      </>
-    </li>
+        </>
+      )}
+    </SettingLine>
   )
 }
 
 // A value in words, for "at least as strict as …".
 function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
+  // Nothing and zero do not mean "no limit" for every number.
+  const own = ts.emptyValues[s.key]
+  if ((v === null || v === undefined) && own?.none) return own.none
+  if (v === 0 && own?.zero) return own.zero
   if (v === null || v === undefined) return ts.none
   if (typeof v === 'boolean') return v ? ts.on : ts.off
   if (s.key === TYPES_KEY && Array.isArray(v)) return v.includes('*') ? ts.types.all : typeWords(v as string[])
   if (Array.isArray(v)) return v.map((x) => ts.choices[s.key]?.[x] ?? x).join(', ')
   if (typeof v === 'number' && isSizeKey(s.key)) return formatBytes(v)
   return ts.choices[s.key]?.[String(v)] ?? String(v)
+}
+
+// The value a line shows: the same words, and what is empty said as such.
+function valueText(s: { key: string; kind: SettingKind }, v: unknown): string {
+  if (s.kind === 'text' ? !v : s.kind === 'list' && Array.isArray(v) && v.length === 0) return ts.notSet
+  return floorText(s, v)
 }
 
 const LOCK: SettingLower = { mode: 'lock' }
@@ -1086,159 +1132,160 @@ function TenantRow({
   const onlyRefused = only !== undefined && reason?.mode === 'restrict' && !(reason.options ?? []).includes(only)
   // Where the site fixes the value, the controls are not there to be tried: a line says what it is and who holds it.
   const fixed = locked || frozen
+  // An administrator of the organization alone is not told what the site holds.
+  const hush = useLeavesOutHeld()
   const lockLine = fixed ? (
     <AboveRule lower={{ mode: 'lock' }} kind={s.kind} what={s.kind === 'doc' ? undefined : floorText(s, s.effective)} />
   ) : null
+  const now = fixed || follow ? s.effective : value
   return (
-    <li
-      className={ROW}
-      data-slot="setting-row"
-      data-key={s.key}
-      data-setting-id={rowId}
-      data-changed={managed && dirty ? '' : undefined}
-      tabIndex={-1}
-    >
-      <div className="flex min-w-0 flex-col gap-1">
-        <RowTitle
-          name={name}
-          help={ts.helps[s.key]}
-          changed={managed && dirty}
-          undoDisabled={saving}
-          onUndo={() => clear()}
-        >
+    <SettingLine
+      rowId={rowId}
+      settingKey={s.key}
+      name={name}
+      marks={
+        <>
           {forcedForTenant && (
             <Badge variant="secondary" className={badgeWraps}>
               {ts.siteLockedByYou}
             </Badge>
           )}
-          <Reveal open={!!kept}>
-            {kept && (
-              <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
-                {ts.notInEffect}
-              </Badge>
-            )}
-          </Reveal>
-        </RowTitle>
-        {reason && !(fixed && reason.mode === 'lock') && (
-          <AboveRule lower={reason} kind={s.kind} size={isSizeKey(s.key)} />
-        )}
-        {kept && <p className="text-xs text-muted-foreground">{tightened ? ts.overriddenBySite : ts.keptHint}</p>}
-        {!managed && capability.dialog}
-        {canForce && (
-          <div data-slot="site-lock" className="grid gap-0.5 pt-1">
-            <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-sm pointer-coarse:min-h-11">
-              <Switch
-                checked={siteLock}
-                disabled={busy || (follow && !siteLock)}
-                aria-label={`${name}: ${ts.siteLock}`}
-                onCheckedChange={(v) => write({ siteLock: v })}
-              />
-              <span>{ts.siteLock}</span>
-            </label>
-          </div>
-        )}
-        <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
-      </div>
-      <>
-        <Cell label={doc ? '' : ts.tenantValue} span={frozen || s.kind === 'doc'} phone={doc ? undefined : 'org'}>
-          {doc && lockLine}
-          {!doc && (
-            <div className={`grid gap-2 ${ORG_VALUE_PARTS}`}>
-              {fixed ? (
-                lockLine
-              ) : (
-                <>
-                  {/* As tall as the first line of the row, so that its center is the name's. */}
-                  <label
-                    className={`flex min-h-6 w-fit max-w-full items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11 @min-[46rem]:min-h-(--ctl) @min-[46rem]:pointer-coarse:min-h-(--ctl) ${s.kind === 'boolean' ? ORG_FOLLOW : ''}`}
-                  >
-                    <Switch
-                      checked={follow}
-                      disabled={busy || (base.follow && follow && onlyRefused)}
-                      aria-label={`${name}: ${ts.follow}`}
-                      onCheckedChange={(v) => write({ follow: v })}
-                    />
-                    <span>{ts.follow}</span>
-                  </label>
-                  {/* Following, the value is the layer above's: shown, grayed out and not to be edited. */}
-                  <div
-                    data-slot="value-editor"
-                    data-inherited={follow ? '' : undefined}
-                    data-inline={s.kind === 'boolean' ? '' : undefined}
-                  >
-                    {only !== undefined ? (
-                      <OnlyValue
-                        name={own?.name ?? ts.choices[s.key]?.[String(follow ? followed : value)]}
-                        help={own?.help}
-                        muted={follow}
-                      />
-                    ) : (
-                      <ValueEditor
-                        kind={valueKind(s)}
-                        value={follow ? s.effective : value}
-                        disabled={busy || follow}
-                        label={name}
-                        choices={choices}
-                        words={ts.choices[s.key]}
-                        entries={LIST_ENTRIES[s.key]}
-                        looser={looser}
-                        floor={floor}
-                        strictness={s.strictness}
-                        maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
-                        range={RANGES[s.key]}
-                        size={isSizeKey(s.key)}
-                        onChange={(v) => write({ value: v })}
-                      />
-                    )}
-                  </div>
-                </>
-              )}
-              {s.key === TERMS_VERSION && (
-                <TermsExtras
-                  ask={{ tenant: isSite ? tenant : undefined }}
-                  changing={tellable}
-                  notify={notify}
-                  disabled={busy}
-                  onNotify={(v) => write({ notify: v })}
+          {kept && (
+            <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
+              {ts.notInEffect}
+            </Badge>
+          )}
+          {/* A row that follows the site says nothing: the section does, once. */}
+          {!follow && !fixed && !forcedForTenant && !kept && (
+            <span data-slot="own-value" className="text-xs text-muted-foreground">
+              {ts.ownValue}
+            </span>
+          )}
+        </>
+      }
+      changed={managed && dirty}
+      undoDisabled={saving}
+      onUndo={() => clear()}
+      rule={fixed ? undefined : ruleWord(s.kind, lower)}
+      value={s.kind === 'doc' ? '' : valueText(s, now)}
+      muted={follow || fixed}
+      held={fixed}
+      help={ts.helps[s.key]}
+      message={message}
+      foot={
+        !managed && (
+          <>
+            {!frozen && <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />}
+            {capability.dialog}
+          </>
+        )
+      }
+    >
+      {!hush && reason && !(fixed && reason.mode === 'lock') && (
+        <AboveRule lower={reason} kind={s.kind} size={isSizeKey(s.key)} />
+      )}
+      {kept && <p className="text-xs text-muted-foreground">{tightened ? ts.overriddenBySite : ts.keptHint}</p>}
+      {(!doc || fixed) && (
+        <Part label={fixed ? undefined : ts.tenantValue}>
+          {fixed ? (
+            lockLine
+          ) : (
+            <div className="grid gap-2">
+              <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-sm pointer-coarse:min-h-11">
+                <Switch
+                  checked={follow}
+                  disabled={busy || (base.follow && follow && onlyRefused)}
+                  aria-label={`${name}: ${ts.follow}`}
+                  onCheckedChange={(v) => write({ follow: v })}
                 />
-              )}
-              {tightened &&
-                only === undefined &&
-                floor !== undefined &&
-                s.kind !== 'doc' &&
-                !(Array.isArray(floor) && floor.length === 0) && (
-                  <p className="text-xs text-muted-foreground" data-slot="rule-floor">
-                    {s.kind === 'limit' && s.strictness === 'lower' && !locked
-                      ? ts.atMost(floorText(s, floor))
-                      : ts.stricterThan(floorText(s, floor))}
-                  </p>
+                <span>{ts.follow}</span>
+              </label>
+              {/* Following, the value is the layer above's: shown, grayed out and not to be edited. */}
+              <div data-slot="value-editor" data-inherited={follow ? '' : undefined}>
+                {only !== undefined ? (
+                  <OnlyValue
+                    name={own?.name ?? ts.choices[s.key]?.[String(follow ? followed : value)]}
+                    help={own?.help}
+                    muted={follow}
+                  />
+                ) : (
+                  <ValueControl
+                    kind={valueKind(s)}
+                    value={follow ? s.effective : value}
+                    disabled={busy || follow}
+                    label={name}
+                    choices={hush && looser ? choices?.filter((c) => c === value || !looser(c)) : choices}
+                    words={ts.choices[s.key]}
+                    entries={LIST_ENTRIES[s.key]}
+                    looser={looser}
+                    floor={floor}
+                    strictness={s.strictness}
+                    maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
+                    range={RANGES[s.key]}
+                    size={isSizeKey(s.key)}
+                    onChange={(v) => write({ value: v })}
+                  />
                 )}
-              {reason?.note && (
-                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]" data-slot="rule-note">
-                  {ts.noteOf(reason.note)}
-                </p>
-              )}
+              </div>
             </div>
           )}
-        </Cell>
-        {!frozen && (
-          <Cell label={ts.tenantCanChange} below={s.kind === 'doc'}>
-            <RuleEditor
-              kind={s.kind}
-              lower={lower}
+          {s.key === TERMS_VERSION && (
+            <TermsExtras
+              ask={{ tenant: isSite ? tenant : undefined }}
+              changing={tellable}
+              notify={notify}
               disabled={busy}
-              label={`${name}: ${ts.tenantCanChange}`}
-              choices={choices}
-              words={ts.choices[s.key]}
-              strictness={s.strictness}
-              size={isSizeKey(s.key)}
-              onChange={(l) => write({ lower: l })}
+              onNotify={(v) => write({ notify: v })}
             />
-          </Cell>
-        )}
-        {!managed && !frozen && <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />}
-      </>
-    </li>
+          )}
+          {tightened &&
+            only === undefined &&
+            floor !== undefined &&
+            s.kind !== 'doc' &&
+            !(hush && s.kind !== 'limit') &&
+            !(Array.isArray(floor) && floor.length === 0) && (
+              <p className="text-xs text-muted-foreground" data-slot="rule-floor">
+                {s.kind === 'limit' && s.strictness === 'lower' && !locked
+                  ? ts.atMost(floorText(s, floor))
+                  : ts.stricterThan(floorText(s, floor))}
+              </p>
+            )}
+          {!hush && reason?.note && (
+            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]" data-slot="rule-note">
+              {ts.noteOf(reason.note)}
+            </p>
+          )}
+        </Part>
+      )}
+      {!frozen && (
+        <Part label={ts.tenantCanChange}>
+          <RuleEditor
+            kind={s.kind}
+            lower={lower}
+            disabled={busy}
+            label={`${name}: ${ts.tenantCanChange}`}
+            choices={choices}
+            words={ts.choices[s.key]}
+            strictness={s.strictness}
+            size={isSizeKey(s.key)}
+            onChange={(l) => write({ lower: l })}
+          />
+        </Part>
+      )}
+      {canForce && (
+        <div data-slot="site-lock">
+          <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-sm pointer-coarse:min-h-11">
+            <Switch
+              checked={siteLock}
+              disabled={busy || (follow && !siteLock)}
+              aria-label={`${name}: ${ts.siteLock}`}
+              onCheckedChange={(v) => write({ siteLock: v })}
+            />
+            <span>{ts.siteLock}</span>
+          </label>
+        </div>
+      )}
+    </SettingLine>
   )
 }
 
@@ -1262,8 +1309,6 @@ function Grouped<T extends { key: string }>({
   param,
   rowId,
   render,
-  rule = () => true,
-  tenant = false,
 }: {
   items: T[]
   idPrefix: string
@@ -1271,10 +1316,6 @@ function Grouped<T extends { key: string }>({
   param: string
   rowId: (item: T) => string
   render: (item: T) => ReactNode
-  // Whether a row has a rule for the layers below: a section where none has one has no column of that name.
-  rule?: (item: T) => boolean
-  // The layer of an organization, whose columns are worded for it.
-  tenant?: boolean
 }) {
   const draft = useSettingsDraft()
   const [search] = useSearchParams()
@@ -1288,39 +1329,56 @@ function Grouped<T extends { key: string }>({
     root.current?.querySelector<HTMLElement>(`[data-group="${target}"]`)?.scrollIntoView({ block: 'start' })
   }, [target])
   return (
-    <div ref={root} data-slot="setting-layer" className="@container grid min-w-0 gap-6">
-      {groups.map(([id, rows]) => {
-        const changed = rows.filter((it) => draft?.changed.has(rowId(it))).length
-        return (
-          <section
-            key={id}
-            id={`${idPrefix}-${id}`}
-            aria-labelledby={`${idPrefix}-${id}-h`}
-            data-slot="setting-group"
-            data-group={id}
-            className="grid min-w-0 scroll-mt-24 grid-cols-1 gap-2"
-          >
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <h4 id={`${idPrefix}-${id}-h`} className="text-sm font-semibold">
-                {ts.groups[id] ?? id}
-              </h4>
-              <span className="text-xs text-muted-foreground">{ts.groupCount(rows.length)}</span>
-              {changed > 0 && (
-                <span className="pb-fade text-xs font-medium" data-slot="group-changed-note">
-                  {ts.groupChanged(changed)}
-                </span>
-              )}
-            </div>
-            {id === 'sharing' && <p className="text-xs text-muted-foreground">{tsh.cardNote}</p>}
-            <div data-columns="" className="overflow-hidden rounded-lg border">
-              <ColumnHeader rule={rows.some(rule)} tenant={tenant} />
-              <ul className="divide-y divide-border/60">{rows.map(render)}</ul>
-            </div>
-          </section>
-        )
-      })}
-    </div>
+    <OpenRowsProvider>
+      <div ref={root} data-slot="setting-layer" className={`@container grid min-w-0 ${SECTION_STACK}`}>
+        {groups.map(([id, rows]) => {
+          const changed = rows.filter((it) => draft?.changed.has(rowId(it))).length
+          return (
+            <section
+              key={id}
+              id={`${idPrefix}-${id}`}
+              aria-labelledby={`${idPrefix}-${id}-h`}
+              data-slot="setting-group"
+              data-group={id}
+              className="grid min-w-0 scroll-mt-24 grid-cols-1 gap-1"
+            >
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <h4 id={`${idPrefix}-${id}-h`} className="text-sm font-semibold">
+                  {ts.groups[id] ?? id}
+                </h4>
+                {changed > 0 && (
+                  <span className="pb-fade text-xs font-medium" data-slot="group-changed-note">
+                    {ts.groupChanged(changed)}
+                  </span>
+                )}
+              </div>
+              {/* The rows' own room at the sides hangs out, so that the names begin where the heading does. */}
+              {partsOf(id, rows).map(([part, own]) => (
+                <Fragment key={part}>
+                  {part && (
+                    <h5 className="mt-3 text-xs text-muted-foreground first-of-type:mt-1" data-slot="setting-part">
+                      {ts.featureParts[part]}
+                    </h5>
+                  )}
+                  <ul className="-mx-3">{own.map(render)}</ul>
+                </Fragment>
+              ))}
+            </section>
+          )
+        })}
+      </div>
+    </OpenRowsProvider>
   )
+}
+
+// Whether the site leaves the organization nothing to choose for a setting: it is locked, or its rule allows only what it
+// is already.
+export function nothingToChoose(s: TenantSetting): boolean {
+  if (isLocked(s)) return true
+  const all = s.kind === 'boolean' ? [true, false] : s.kind === 'choice' ? (s.choices ?? []) : undefined
+  if (!all || ONLY_OWN[s.key] !== undefined) return false
+  const open = openChoices<unknown>(all, s, (v, floor) => !isLooser(s.strictness, s.kind, s.choices, v, floor))
+  return !hasChoice([...new Set([...open, s.effective])])
 }
 
 const inGroup = (key: string, group: SettingGroupId | undefined) => group === undefined || groupOfKey(key) === group
@@ -1338,7 +1396,6 @@ function SiteLayer({ group }: { group?: SettingGroupId }) {
         idPrefix="site"
         param="category"
         rowId={(s) => `site:${s.key}`}
-        rule={hasRule}
         render={(s) => (
           <SiteRow key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={siteForced(q.data.settings)} />
         )}
@@ -1359,27 +1416,30 @@ export function TenantLayer({
   group?: SettingGroupId
 }) {
   const q = useTenantSettings(tenant)
+  const leavesOut = useLeavesOutHeld()
   if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const items = tenantRows(q.data.settings).filter((s) => inGroup(s.key, group))
-  if (items.length === 0) return null
+  const items = tenantRows(q.data.settings).filter((s) => inGroup(s.key, group) && !(leavesOut && nothingToChoose(s)))
+  if (items.length === 0) return leavesOut ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
   return (
     <SettingsSection
       title={ts.tenantLayer(name)}
       id="settings-tenant-heading"
       description={isSite ? `${ts.tenantLead} ${ts.siteLockHelp}` : ts.tenantLead}
       help={
-        <div className="grid gap-2">
-          {!isSite && <p>{ts.help}</p>}
-          <p>{ts.tenantHelp}</p>
-        </div>
+        // Who sees only what they may change is not told of the rest.
+        leavesOut ? undefined : (
+          <div className="grid gap-2">
+            {!isSite && <p>{ts.help}</p>}
+            <p>{ts.tenantHelp}</p>
+          </div>
+        )
       }
     >
       {/* A site-only setting the site may set for one tenant is in the list too; its own editor comes later. */}
       <Grouped
         items={items}
         idPrefix="tenant"
-        tenant
         param={isSite ? 'tenantCategory' : 'category'}
         rowId={(s) => `tenant:${tenant}:${s.key}`}
         render={(s) => (

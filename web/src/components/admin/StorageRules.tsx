@@ -14,7 +14,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Reveal } from '@/components/ui/motion'
 import { absoluteTime } from '@/lib/time'
-import { SiteRow } from './SettingsPanel'
+import { OpenRowsProvider, SiteRow } from './SettingsPanel'
 import { LevelChoice, PreviewBox } from './StorageLevels'
 import { BlockError, BlockPart, ChangedMark } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
@@ -86,15 +86,17 @@ function OwnExemptRow() {
   if (!s) return null
   const a = ts.admin.assets
   return (
-    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border">
-      <SiteRow
-        key={JSON.stringify(s.site)}
-        s={s}
-        title={a.ownExemptTitle}
-        help={a.ownExemptHelp}
-        label={a.ownExemptLabel}
-      />
-    </ul>
+    <OpenRowsProvider>
+      <ul className="-mx-3">
+        <SiteRow
+          key={JSON.stringify(s.site)}
+          s={s}
+          title={a.ownExemptTitle}
+          help={a.ownExemptHelp}
+          label={a.ownExemptLabel}
+        />
+      </ul>
+    </OpenRowsProvider>
   )
 }
 
@@ -301,7 +303,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
             refused={refusedAt('notes')}
             disabled={saving}
           />
-          <SettingsRows>
+          <SettingsRows plain>
             <SettingsRow
               title={tor.rules.separate}
               help={separate ? tor.rules.separateOn : tor.rules.separateOff}
@@ -416,7 +418,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
       <BlockPart id={partId('local')}>
         <SettingsSection title={a.local.title} description={a.local.help}>
           <BlockError id={partId('local')} />
-          <SettingsRows>
+          <SettingsRows plain>
             <SettingsRow title={a.local.maxBytes} help={a.local.maxHelp} changed={isChanged('maxMiB')}>
               <Input
                 disabled={saving}

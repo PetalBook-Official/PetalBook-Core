@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openGroup, openHelp, savePage } from '@/testing/settingsPage'
+import { openGroup, savePage, openRows } from '@/testing/settingsPage'
 import { addPerson, addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -58,6 +58,7 @@ async function open(scene?: (d: FixtureData) => void) {
     entries: () => [`/admin/settings/records?tenant=${ORG}`],
   })
   await settle(() => rows('legal.version').length === 2, 'both layers')
+  await openRows()
 }
 // The administrator alone has agreed to 2026-12, so far.
 const agreedOnce = (d: FixtureData) => {
@@ -173,7 +174,7 @@ describe("the terms version at a tenant's layer", () => {
     await openGroup('people', () => rows('registration.approval').length === 2)
     for (const row of rows('registration.approval')) {
       expect(row.textContent).toContain(names['registration.approval'])
-      await openHelp(row, tt.settings.helps['registration.approval'])
+      expect(row.textContent).toContain(tt.settings.helps['registration.approval'])
     }
     expect(rows('registration.approval')[0].querySelector('[role="switch"]')).not.toBeNull()
   })

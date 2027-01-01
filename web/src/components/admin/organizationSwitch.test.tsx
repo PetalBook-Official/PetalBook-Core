@@ -11,7 +11,7 @@ import { tt } from '@/i18n/tenants'
 import { tdom } from '@/i18n/domains'
 import { addPerson, addPlan, addProvider, addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { pressSave, saveBar } from '@/testing/settingsPage'
+import { pressSave, saveBar, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 import { groupOfKey } from './settings/categories'
 import { TENANT_TABS } from './TenantPage'
@@ -280,6 +280,7 @@ describe("the settings' question before a feature is switched off", () => {
     const row = () => document.querySelector<HTMLElement>(`[data-setting-id="tenant:${A}:${KEY}"]`)
     const input = () => row()!.querySelector<HTMLInputElement>('input[type="number"]')!
     await settle(() => row() !== null, 'the row')
+    await openRows()
     const puts: (string | null)[] = []
     const held = { confirmed: Promise.resolve(), refused: false }
     const real = globalThis.fetch
@@ -371,6 +372,7 @@ describe("the settings' question before a feature is switched off", () => {
     expect(puts).toEqual([null, 'token'])
     // Nothing waits for an answer any more: another change can be saved.
     const input = document.querySelector<HTMLElement>(`[data-setting-id="tenant:${B}:${KEY}"]`)!
+    await openRows(input)
     await click(input.querySelector('[role="switch"][aria-checked="true"]'))
     await type(input.querySelector<HTMLInputElement>('input[type="number"]')!, '8')
     const before = puts.length

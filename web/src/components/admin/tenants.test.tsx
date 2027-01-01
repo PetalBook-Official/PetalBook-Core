@@ -21,7 +21,7 @@ import {
   type FxMounted,
   openTenantPage,
 } from '@/testing/harness'
-import { openGroup, openHelp, pickRule, pressSave, saveBar, savePage } from '@/testing/settingsPage'
+import { openGroup, openHelp, pickRule, pressSave, saveBar, savePage, openRows } from '@/testing/settingsPage'
 import { addPerson, addTenant, asTenantAdmin, ownRule, setting, setSite, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -346,6 +346,7 @@ describe('the Settings page', () => {
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="daily.own"]').length === 2,
       'the rows',
     )
+    await openRows()
     const rows = [...document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="daily.own"]')]
     expect(rows[0].textContent).toContain(tt.settings.names['daily.own'])
     expect(rows[0].querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true')
@@ -368,6 +369,7 @@ describe('the Settings page', () => {
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="legal.termsUrl"]').length === 2,
       'both layers',
     )
+    await openRows()
     const rows = [...document.querySelectorAll('[data-slot="setting-row"][data-key="legal.termsUrl"]')]
     expect(rows).toHaveLength(2)
     expect(rows[1].textContent).toContain(tt.settings.lockedBy.site)
@@ -397,6 +399,7 @@ describe('the Settings page', () => {
   it("saves a rule at the site, says when it makes tenants' values ineffective, and refuses a bad value in words", async () => {
     await open('settings/people')
     await settle(() => rowOf('registration.perHour') != null, 'the settings')
+    await openRows()
     // The site layer's perHour row is the first of the two with that key.
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="registration.perHour"]')[0]
     await pickRule(row, 'lock')
@@ -419,9 +422,10 @@ describe('the Settings page', () => {
   it('shows where attachments go (separate by default) and the exemption switch, and writes both at the site', async () => {
     await open('settings/storage')
     await settle(() => rowOf('storage.assets') != null, 'the settings')
+    await openRows()
     const name = tt.settings.names['storage.assets']
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="storage.assets"]')[0]
-    await openHelp(row, tt.settings.helps['storage.assets'])
+    expect(row.textContent).toContain(tt.settings.helps['storage.assets'])
     const select = row.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!
     expect(select.value).toBe('repository')
     expect([...select.options].map((o) => o.textContent)).toEqual([
@@ -456,6 +460,7 @@ describe('the Settings page', () => {
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="storage.assets"]').length === 2,
       'both layers',
     )
+    await openRows()
     const name = tt.settings.names['storage.assets']
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="storage.assets"]')[1]
     // Nothing to force while the tenant follows the site.
@@ -482,6 +487,7 @@ describe('the Settings page', () => {
           ?.textContent?.includes(tt.settings.siteLockedByYou) === true,
       'the badge',
     )
+    await openRows()
   })
 
   it("forces the tenant's saved value as it is: forcing alone names the value and changes nothing the tenant gets", async () => {
@@ -490,6 +496,7 @@ describe('the Settings page', () => {
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="storage.assets"]').length === 2,
       'both layers',
     )
+    await openRows()
     const name = tt.settings.names['storage.assets']
     const puts = () =>
       m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/01TNOURSXX/settings/storage.assets')
@@ -519,6 +526,7 @@ describe('the Settings page', () => {
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="storage.assets"]').length === 2,
       'both layers',
     )
+    await openRows()
     const name = tt.settings.names['storage.assets']
     const puts = () =>
       m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/01TNOURSXX/settings/storage.assets')
@@ -540,6 +548,7 @@ describe('the Settings page', () => {
       setSite(d, 'registration.perHour', 10, { mode: 'restrict', max: 10 })
     })
     await settle(() => document.querySelector('[data-slot="not-in-effect"]') !== null, 'the kept value')
+    await openRows()
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="registration.perHour"]')[1]
     const name = tt.settings.names['registration.perHour']
     expect(row.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!.value).toBe('10')
@@ -553,6 +562,7 @@ describe('the Settings page', () => {
       fx.fail('PUT', '/api/admin/settings/registration.perHour', 400, { code: 'setting_above_max' }),
     )
     await settle(() => rowOf('registration.perHour') != null, 'the settings')
+    await openRows()
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="registration.perHour"]')[0]
     const name = tt.settings.names['registration.perHour']
     await type(row.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!, '80')

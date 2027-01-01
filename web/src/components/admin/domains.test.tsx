@@ -19,7 +19,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
-import { pressSave } from '@/testing/settingsPage'
+import { pressSave, openRows } from '@/testing/settingsPage'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -172,6 +172,7 @@ describe("a tenant's email domains", () => {
     )
     const row = () => document.querySelector<HTMLElement>('[data-slot="setting-row"][data-key="features.domains"]')
     await settle(() => row() !== null, 'the row')
+    await openRows()
     const sw = row()!.querySelector<HTMLButtonElement>('[role="switch"]')!
     await click(sw)
     await pressSave()
@@ -294,6 +295,7 @@ describe("a tenant's email domains", () => {
     )
     const row = (d: string) => document.querySelector<HTMLElement>(`[data-slot="site-domain"][data-domain="${d}"]`)!
     await settle(() => row('ok.example') !== null, 'the site list')
+    await openRows()
     const tone = (d: string) => row(d).querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')
     expect([tone('ok.example'), tone('wait.example'), tone('gone.example')]).toEqual(['success', 'warning', 'danger'])
     // Moving a domain is a choice made in the menu; a domain that is not verified has none.
@@ -371,6 +373,7 @@ describe("a tenant's email domains", () => {
     )
     const row = (d: string) => document.querySelector<HTMLElement>(`[data-slot="site-domain"][data-domain="${d}"]`)
     await settle(() => row('plain.example') !== null, 'the site list')
+    await openRows()
     expect(row('xn--pple-43d.example')!.querySelector('[data-slot="mixed-script"]')!.textContent).toContain(
       tdom.mixedBadge,
     )

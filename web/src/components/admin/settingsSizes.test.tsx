@@ -6,7 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, setSite, tenancyOn } from '@/testing/adminScene'
-import { pickRule, saveBar, savePage } from '@/testing/settingsPage'
+import { pickRule, saveBar, savePage, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // A size is a number and a unit (KB, MB, GB, TB, base 1024), never raw bytes; what is saved is still the bytes.
@@ -45,6 +45,7 @@ async function open(scene?: (d: FixtureData) => void, path = '/admin/settings/st
     entries: () => [path],
   })
   await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 1, 'the layer')
+  await openRows()
 }
 
 const SIZE_KEYS = [
@@ -139,6 +140,7 @@ describe('a size in the settings page', () => {
       addTenant(d, 'acme', 'Acme')
     }, '/admin/settings/storage?tenant=01TNACMEXX')
     await settle(() => row('files.maxBytes', 1) !== undefined, 'the tenant row')
+    await openRows()
     expect(num('files.maxBytes', 1).value).toBe('10')
     expect(unit('files.maxBytes', 1).value).toBe('MB')
     expect(row('files.maxBytes', 1).textContent).toContain(ts.atMost('10 MB'))
@@ -189,6 +191,7 @@ describe('the wording of a choice', () => {
       tenancyOn(d)
     }, '/admin/settings/people')
     await settle(() => row('domains.joinRole') !== undefined, 'the row')
+    await openRows()
     const options = [...row('domains.joinRole').querySelectorAll('select option')].map((o) => o.textContent)
     expect(options).toEqual(expect.arrayContaining([ts.choices['domains.joinRole'].member]))
     expect(options).not.toContain('member')

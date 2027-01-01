@@ -5,6 +5,11 @@ import { click, settle } from './harness'
 // sends every changed row.
 export const saveBar = () => document.querySelector<HTMLElement>('[data-slot="save-bar"]')
 
+// Opens every setting's line (its control and its rule are under it), as a person opens the one they want.
+export async function openRows(root: ParentNode = document) {
+  for (const b of root.querySelectorAll<HTMLElement>('[data-slot="open-row"][aria-expanded="false"]')) await click(b)
+}
+
 // Presses the page's Save and leaves it at that (a feature in use asks for its confirmation before the save ends).
 export async function pressSave() {
   await settle(() => saveBar() !== null, 'the save bar')
@@ -52,4 +57,5 @@ export async function openGroup(group: string, ready: () => boolean) {
   )
   await click(tab)
   await settle(ready, `the ${group} tab`)
+  await openRows()
 }
