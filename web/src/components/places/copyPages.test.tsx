@@ -14,6 +14,7 @@ import { onboardingKey } from '@/lib/onboarding'
 import { installFakeShell } from '@/testing/fakeShell'
 import { click, settle } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
+import { shortDate } from '@/lib/time'
 
 const waitFor = (check: () => void) =>
   settle(() => {
@@ -278,7 +279,8 @@ describe('the window', () => {
     })
     await open()
     expect(boxes().map((b) => b.checked)).toEqual([false, false, true])
-    expect(dialog()!.textContent).toContain('上次复制于 12月20日')
+    // In another year than this one the day has its year.
+    expect(dialog()!.textContent).toContain(`上次复制于 ${shortDate(new Date('2026-12-20T08:00:00Z'))}`)
     await click(boxes()[1]!)
     await click(boxes()[2]!)
     expect(foot().at(-1)!.textContent).toContain('再次复制')
