@@ -1,12 +1,12 @@
-// The five settings of third-party apps and tokens, each saved at once: how much may be done, which apps, and for how long.
-// What the layer above has shut cannot be chosen here.
+// Which third-party apps may connect, saved at once (how much they may do and for how long are lines of the settings,
+// settings/thirdPartyRows.tsx). What the layer above has shut cannot be chosen here.
 
 import { useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { usePutSetting } from '@/api/admin'
 import { useThirdPartyChanged } from '@/api/thirdParty'
 import { ApiError } from '@/api/client'
-import type { AccessLevel, ThirdPartyAppEntry, ThirdPartyAppsDoc, ThirdPartyPolicySetting } from '@/api/types'
+import type { ThirdPartyAppEntry, ThirdPartyAppsDoc, ThirdPartyPolicySetting } from '@/api/types'
 import { useFocusAfterRemoval } from '@/components/thirdParty/Lists'
 import { appName } from '@/components/thirdParty/words'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
@@ -18,17 +18,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ListSearch, ShowAll } from '@/components/ui/long-list'
-import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
 import { ttp } from '@/i18n/thirdParty'
 import { t } from '@/i18n'
-import { isLocked, useLeavesOutHeld } from '@/lib/siteLimit'
-import { HOME_TENANT } from '@/lib/currentTenant'
+import { useLeavesOutHeld } from '@/lib/siteLimit'
 import { failureText } from '@/lib/failure'
 import { fold } from '@/lib/spaceList'
 import { useOwnToast } from '@/lib/ownToast'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
-import { DAYS, LEVELS, openDays, openLevels } from './held'
 
 const words = ttp.admin
 const LIST_MAX = 200
@@ -99,74 +96,6 @@ function Under({ props, limited }: { props: PolicyProps; limited: boolean }) {
         </button>
       )}
     </SettingsUnder>
-  )
-}
-
-export function LevelRow({ title, ...props }: PolicyProps & { title: string }) {
-  const { setting, tenant, may } = props
-  const { save, busy } = useSave(props)
-  const leaveOut = useLeavesOutHeld()
-  const value = setting.effective as AccessLevel
-  // A lock says itself by shutting the whole control.
-  const open = isLocked(setting) ? LEVELS : openLevels(setting, undefined)
-  return (
-    <div data-slot={setting.key === 'thirdParty.access' ? 'third-party-level' : 'token-level'}>
-      <SettingsRow title={title}>
-        <Segmented
-          label={title}
-          value={value}
-          disabled={!may || !setting.editable || busy}
-          onChange={(v) => v !== value && void save(v)}
-          options={(leaveOut ? openLevels(setting, tenant) : LEVELS).map((l) => ({
-            value: l,
-            label: ttp.levels[l],
-            disabled: !open.includes(l),
-          }))}
-          className="sm:min-w-72"
-        />
-      </SettingsRow>
-      <Under props={props} limited={open.length < LEVELS.length} />
-    </div>
-  )
-}
-
-export function DaysRow({ title, ...props }: PolicyProps & { title: string }) {
-  const { setting, tenant, may } = props
-  const { save, busy } = useSave(props)
-  const leaveOut = useLeavesOutHeld()
-  const value = (setting.effective ?? null) as number | null
-  const rule = setting.reason
-  const max = rule?.mode === 'tighten' && typeof rule.floor === 'number' ? rule.floor : (rule?.max ?? null)
-  const all = [...new Set([...DAYS, ...(value === null ? [] : [value]), ...(max === null ? [] : [max])])].sort(
-    (a, b) => a - b,
-  )
-  // Under a lock the whole control is shut; the default organization has no layer of its own.
-  const open = isLocked(setting) || tenant === HOME_TENANT ? [null, ...all] : openDays(setting, tenant)
-  const choices = leaveOut ? openDays(setting, tenant).filter((n): n is number => n !== null) : all
-  return (
-    <div>
-      <SettingsRow title={title}>
-        <NativeSelect
-          aria-label={title}
-          value={value === null ? '' : String(value)}
-          disabled={!may || !setting.editable || busy}
-          onChange={(e) => void save(e.target.value === '' ? null : Number(e.target.value))}
-        >
-          {(!leaveOut || openDays(setting, tenant).includes(null)) && (
-            <option value="" disabled={!open.includes(null)}>
-              {words.noLimit}
-            </option>
-          )}
-          {choices.map((n) => (
-            <option key={n} value={n} disabled={!open.includes(n)}>
-              {words.days(n)}
-            </option>
-          ))}
-        </NativeSelect>
-      </SettingsRow>
-      {/* An organization's own empty value follows the site's: the way back is only for a value it set. */}
-      <Under props={props} limited={max !== null} />
-    </div>
   )
 }
 

@@ -16,6 +16,7 @@ export const thirdPartyZhTW = {
   cancel: '取消',
   actionsFor: (what: string) => `${what} 的操作`,
   admin: {
+    limits: '層級與期限在「設定」中',
     appsTitle: '第三方應用程式',
     level: '第三方應用程式的權限',
     limitedBySite: '全網站已限制',

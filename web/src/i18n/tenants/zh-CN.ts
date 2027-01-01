@@ -445,6 +445,7 @@ export const tenantsZhCN = {
     values: {
       all: '全部',
       days: (n: number) => `${n} 天`,
+      otherDays: '其他天数',
       minutes: (n: number) => `${n} 分钟`,
     },
     layerRule: '组织能否更改',

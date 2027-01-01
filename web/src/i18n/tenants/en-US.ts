@@ -468,6 +468,7 @@ export const tenantsEn: TenantsMessages = {
     values: {
       all: 'All',
       days: (n: number) => (n === 1 ? '1 day' : `${n} days`),
+      otherDays: 'Other number of days',
       minutes: (n: number) => (n === 1 ? '1 minute' : `${n} minutes`),
     },
     layerRule: 'Whether organizations can change it',

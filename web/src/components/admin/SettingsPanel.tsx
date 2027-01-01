@@ -1114,7 +1114,10 @@ export function TenantRow({
   s,
   isSite,
   forced,
+  extra,
 }: {
+  // A control and words of its own for the value (the third-party lines').
+  extra?: Pick<RowExtra, 'editor' | 'words'>
   tenant: string
   org: string
   s: TenantSetting
@@ -1275,7 +1278,7 @@ export function TenantRow({
       undoDisabled={saving}
       onUndo={() => clear()}
       rule={fixed ? undefined : ruleWord(s.kind, lower)}
-      value={s.kind === 'doc' ? '' : plainValue(s, now)}
+      value={s.kind === 'doc' ? '' : (extra?.words?.(now) ?? plainValue(s, now))}
       muted={follow || fixed}
       held={fixed}
       help={ts.helps[s.key]}
@@ -1310,7 +1313,9 @@ export function TenantRow({
               </label>
               {/* Following, the value is the layer above's: shown, grayed out and not to be edited. */}
               <div data-slot="value-editor" data-inherited={follow ? '' : undefined}>
-                {only !== undefined ? (
+                {extra?.editor ? (
+                  extra.editor(follow ? s.effective : value, (v) => write({ value: v }), busy || follow)
+                ) : only !== undefined ? (
                   <OnlyValue
                     name={own?.name ?? ts.choices[s.key]?.[String(follow ? followed : value)]}
                     help={own?.help}

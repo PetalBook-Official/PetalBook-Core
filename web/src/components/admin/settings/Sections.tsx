@@ -19,6 +19,7 @@ import { ruleId } from './LayerRule'
 import { orgPlace, SITE_FORM, SITE_OWN, sitePlace, type FoldId, type Group, type SettingPlace } from './places'
 import { siteRows, tenantRows } from './rows'
 import { SigninNotices, useSigninRows } from './signinRows'
+import { thirdPartyNothing, thirdPartyRow } from './thirdPartyRows'
 
 const ts = tt.settings
 
@@ -84,7 +85,15 @@ export function SiteLines({ section }: { section: AdminSection }) {
       forms={SITE_FORMS[section]}
       asked={asked}
       openRow={asked ? `site:${asked}` : undefined}
-      row={(s) => <SiteRow quiet key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={forced} extra={signin(s)} />}
+      row={(s) => (
+        <SiteRow
+          quiet
+          key={`${s.key}:${JSON.stringify(s.site)}`}
+          s={s}
+          forced={forced}
+          extra={signin(s) ?? thirdPartyRow(s.key)}
+        />
+      )}
     />
   )
   if (section !== 'security') return lines
@@ -123,7 +132,8 @@ export function OrgLines({
   if (q.isPending) return skeleton
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = tenantRows(q.data.settings).filter(
-    (s: TenantSetting) => where(s.key) !== false && !(leavesOut && nothingToChoose(s)),
+    (s: TenantSetting) =>
+      where(s.key) !== false && !(leavesOut && (nothingToChoose(s) || thirdPartyNothing(s, q.data.settings))),
   )
   if (items.length === 0) return leavesOut ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
   const forced = tenantForced(q.data.settings)
@@ -142,6 +152,7 @@ export function OrgLines({
           s={s}
           isSite={isSite}
           forced={forced}
+          extra={thirdPartyRow(s.key, { organization: s, leaveOut: leavesOut })}
         />
       )}
     />
@@ -205,7 +216,9 @@ export function TenantSettings({ tenant, name, intro }: { tenant: string; name: 
   const leavesOut = useLeavesOutHeld()
   const held = new Set(
     (q.data ? tenantRows(q.data.settings) : [])
-      .filter((s) => !ELSEWHERE.has(s.key) && !(leavesOut && nothingToChoose(s)))
+      .filter(
+        (s) => !ELSEWHERE.has(s.key) && !(leavesOut && (nothingToChoose(s) || thirdPartyNothing(s, q.data!.settings))),
+      )
       .map((s) => partOf(s.key)),
   )
   const parts = PARTS.filter((p) => p === 'general' || p === 'secrets' || held.has(p))

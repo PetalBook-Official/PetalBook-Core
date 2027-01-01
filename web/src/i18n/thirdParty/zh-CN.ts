@@ -14,6 +14,7 @@ export const thirdPartyZhCN = {
   cancel: '取消',
   actionsFor: (what: string) => `${what} 的操作`,
   admin: {
+    limits: '级别与期限在「设置」中',
     appsTitle: '第三方应用',
     level: '第三方应用的权限',
     limitedBySite: '全站已限制',

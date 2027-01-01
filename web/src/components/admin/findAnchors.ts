@@ -37,8 +37,7 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext
     { at: (w) => w.mail.orgCaptcha.test, when: (c) => c.site !== true },
   ],
   'security/access': [
-    { at: (w) => w.thirdParty.admin.appsTitle, when: part('level', 'list', 'days') },
-    { at: (w) => w.thirdParty.admin.level, when: part('level') },
+    { at: (w) => w.thirdParty.admin.appsTitle, when: part('list') },
     { at: (w) => w.thirdParty.admin.allowed, when: part('list') },
     { at: (w) => w.thirdParty.admin.connected, when: part('apps') },
     { at: (w) => w.thirdParty.tokens.title, when: part('tokens') },
