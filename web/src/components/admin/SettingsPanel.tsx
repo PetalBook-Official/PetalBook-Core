@@ -11,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { ChevronDown, Lock, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ChevronDown, Lock, Plus, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useAssetsChoices } from './assetsChoices'
 import { usePutSetting, useTermsCounts, type TermsLayerAsk } from '@/api/admin'
 import type { SettingKind, SettingLower, SiteSetting, Strictness, TenantSetting } from '@/api/types'
@@ -25,12 +25,13 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented, type SegmentedOption } from '@/components/ui/segmented'
 import { SizeInput } from '@/components/ui/size-input'
+import { amount, UsualValue } from './settings/UsualValue'
+import { isTime, UNITS, USUAL } from './settings/units'
 import { SIZE_UNIT_BYTES, formatBytes, isSizeKey } from '@/lib/bytes'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { widening, type Forced } from '@/components/sharing/widening'
 import { tt } from '@/i18n/tenants'
-import { tsec } from '@/i18n/security'
 import type { Question } from '@/components/sharing/widening'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
@@ -189,8 +190,17 @@ function ValueControl({
   maxLength,
   range,
   size = false,
+  settingKey,
+  say,
+  usual,
+  blocked,
   onChange,
 }: {
+  // Of a number: the setting's key (its unit), a value in words, the usual values to offer and why one may not be picked.
+  settingKey: string
+  say: (v: unknown) => string
+  usual?: readonly (number | null)[]
+  blocked?: (v: number | null) => string | undefined
   kind: string
   value: unknown
   disabled: boolean
@@ -248,32 +258,21 @@ function ValueControl({
         </div>
       )
     case 'limit':
-      if (size)
-        return (
-          <SizeInput
-            label={label}
-            unitLabel={ts.sizeUnit(label)}
-            disabled={disabled}
-            invalid={looser?.(value) === true}
-            value={typeof value === 'number' || value === undefined ? value : null}
-            onChange={onChange}
-          />
-        )
       return (
-        <Input
-          type="number"
-          inputMode="numeric"
-          className="h-10 w-full lg:h-8"
-          aria-label={label}
+        <UsualValue
+          value={typeof value === 'number' || value === undefined ? value : null}
+          usual={usual ?? USUAL[settingKey]}
+          say={say}
+          unit={UNITS[settingKey]}
+          size={size}
+          label={label}
           disabled={disabled}
-          {...(range ? { min: range[0], max: range[1] } : {})}
-          {...(typeof floor === 'number' && strictness === 'lower' ? { max: floor } : {})}
-          {...(typeof floor === 'number' && strictness === 'higher'
-            ? { min: Math.max(floor, range?.[0] ?? floor) }
-            : {})}
-          aria-invalid={looser?.(value) ? true : undefined}
-          value={typeof value === 'number' ? String(value) : ''}
-          onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
+          invalid={!!looser?.(value)}
+          range={range}
+          max={typeof floor === 'number' && strictness === 'lower' ? floor : undefined}
+          min={typeof floor === 'number' && strictness === 'higher' ? Math.max(floor, range?.[0] ?? floor) : undefined}
+          blocked={blocked}
+          onChange={onChange}
         />
       )
     case 'doc':
@@ -350,6 +349,7 @@ function ValueControl({
 // What a layer lets the layers below it do: one of a few modes as a segmented control, then the details of the mode
 // (a maximum, the values allowed) and its note.
 export function RuleEditor({
+  settingKey,
   kind,
   lower,
   disabled,
@@ -362,6 +362,8 @@ export function RuleEditor({
   notePlaceholder = ts.notePlaceholder,
   onChange,
 }: {
+  // The setting, for the unit of a maximum and for "shorter" where it counts time.
+  settingKey: string
   kind: string
   lower: SettingLower
   disabled: boolean
@@ -410,6 +412,11 @@ export function RuleEditor({
     else onChange({ mode, ...(mode === 'allow' ? {} : keep) })
   }
   const keep = lower.note !== undefined ? { note: lower.note } : {}
+  // The field for a note is there once it is asked for, or where one is written; it stays while it is being emptied.
+  const [noting, setNoting] = useState(!!lower.note)
+  if (!noting && lower.note) setNoting(true)
+  const asked = useRef(false)
+  const unit = UNITS[settingKey]
   // Without a note the field starts empty; emptying it sends "" so that a stored note is cleared.
   const withNote = (n: string) => onChange({ ...lower, note: n })
   // Each mode in the words of what it does for this kind of setting. "Stricter only" is offered wherever the key has an
@@ -424,7 +431,13 @@ export function RuleEditor({
   const modes: SegmentedOption[] = [
     { value: 'allow', label: ts.modes.allow, description: ts.modeHelp.allow },
     ...(strictness !== undefined
-      ? [{ value: 'tighten', label: ts.modes.tighten, description: ts.modeHelp.tighten }]
+      ? [
+          {
+            value: 'tighten',
+            label: isTime(settingKey) && strictness === 'lower' ? ts.modes.shorter : ts.modes.tighten,
+            description: ts.modeHelp.tighten,
+          },
+        ]
       : []),
     ...(canRestrict ? [{ value: 'restrict', label: restrictWords[0], description: restrictWords[1] }] : []),
     { value: 'lock', label: ts.modes.lock, description: ts.modeHelp.lock },
@@ -462,6 +475,11 @@ export function RuleEditor({
                 onChange={(e) => onChange({ mode: 'restrict', max: Number(e.target.value), ...keep })}
               />
             )}
+            {!size && unit && (
+              <span aria-hidden="true" data-slot="unit" className="shrink-0 text-sm text-muted-foreground">
+                {ts.unitWords[unit]}
+              </span>
+            )}
           </div>
         )}
       </Reveal>
@@ -490,12 +508,33 @@ export function RuleEditor({
           <span className="text-xs text-muted-foreground">{ts.onlyOff}</span>
         )}
       </Reveal>
-      <Reveal open={lower.mode === 'tighten'}>
-        {lower.mode === 'tighten' && <span className="text-xs text-muted-foreground">{ts.tightenHelp}</span>}
+      <Reveal open={lower.mode !== 'allow' && !noting}>
+        {lower.mode !== 'allow' && !noting && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-2.5 text-muted-foreground"
+            data-slot="add-note"
+            disabled={disabled}
+            onClick={() => {
+              asked.current = true
+              setNoting(true)
+            }}
+          >
+            <Plus aria-hidden="true" />
+            {ts.addNote}
+          </Button>
+        )}
       </Reveal>
-      <Reveal open={lower.mode !== 'allow'}>
-        {lower.mode !== 'allow' && (
+      <Reveal open={lower.mode !== 'allow' && noting}>
+        {lower.mode !== 'allow' && noting && (
           <Input
+            ref={(el: HTMLInputElement | null) => {
+              if (!el || !asked.current) return
+              asked.current = false
+              el.focus()
+            }}
             className="h-10 w-full lg:h-8"
             aria-label={`${label}: ${noteLabel}`}
             placeholder={notePlaceholder}
@@ -768,11 +807,21 @@ function Part({ label, children }: { label?: string; children: ReactNode }) {
   )
 }
 
+// Who the next level below a setting is, as the question of whether they may change it.
+export function levelLabel(s: { key: string; layers: readonly string[] }, atTenant: boolean): string {
+  const space = s.layers.includes('space')
+  const person = s.layers.includes('person')
+  if (!atTenant) return s.layers.includes('tenant') || (!space && !person) ? ts.canChange : ts.levels(space, person)
+  if (space !== person) return ts.levels(space, person)
+  // A key of sharing or publishing with no level of its own below still binds the spaces.
+  return !space && /^(sharing|publishing|attachments)\./.test(s.key) ? ts.levels(true, false) : ts.tenantCanChange
+}
+
 // The rule for the layers below in the words of its choice; none for the usual one.
 export function ruleWord(kind: string, lower: SettingLower): string | undefined {
   if (lower.mode === 'allow') return undefined
-  if (lower.mode !== 'restrict') return ts.modes[lower.mode]
-  return kind === 'boolean' ? ts.modes.restrictOff : kind === 'limit' ? ts.modes.restrictMax : ts.modes.restrict
+  if (lower.mode !== 'restrict') return ts.marks[lower.mode]
+  return kind === 'boolean' ? ts.marks.restrictOff : kind === 'limit' ? ts.marks.restrictMax : ts.marks.restrict
 }
 
 // Where a row stands alone (a page of its own with one setting), it keeps a Save button of its own, there while something
@@ -922,6 +971,8 @@ export function SiteRow({
     extra.editor(value, changeValue, !!s.site.fromFlag || busy)
   ) : (
     <ValueControl
+      settingKey={s.key}
+      say={(v) => floorText(s, v)}
       kind={valueKind(s)}
       value={value}
       disabled={!!s.site.fromFlag || busy}
@@ -974,7 +1025,7 @@ export function SiteRow({
       {(parts || ruled || extra?.note) && (
         <>
           {parts && (
-            <Part label={ts.defaultValue}>
+            <Part>
               {editor}
               {s.key === TERMS_VERSION && (
                 <TermsExtras
@@ -989,17 +1040,18 @@ export function SiteRow({
           )}
           {extra?.note?.(value, message)}
           {ruled && (
-            <Part label={ts.canChange}>
+            <Part label={levelLabel(s, false)}>
               {s.ownPeopleOnly ? (
                 <p className="text-xs text-muted-foreground" data-slot="own-people-only">
                   {ts.ownPeopleOnly}
                 </p>
               ) : (
                 <RuleEditor
+                  settingKey={s.key}
                   kind={s.kind}
                   lower={lower}
                   disabled={busy}
-                  label={`${name}: ${ts.canChange}`}
+                  label={`${name}: ${levelLabel(s, false)}`}
                   choices={choices}
                   words={ts.choices[s.key]}
                   strictness={s.layers.includes('tenant') ? s.strictness : undefined}
@@ -1026,6 +1078,7 @@ function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   if (s.key === TYPES_KEY && Array.isArray(v)) return v.includes('*') ? ts.types.all : typeWords(v as string[])
   if (Array.isArray(v)) return v.map((x) => ts.choices[s.key]?.[x] ?? x).join(', ')
   if (typeof v === 'number' && isSizeKey(s.key)) return formatBytes(v)
+  if (typeof v === 'number') return amount(UNITS[s.key], v)
   return ts.choices[s.key]?.[String(v)] ?? String(v)
 }
 
@@ -1035,51 +1088,11 @@ function valueText(s: { key: string; kind: SettingKind }, v: unknown): string {
   return floorText(s, v)
 }
 
-// The keys whose numbers count days or minutes.
-const COUNTED: Record<string, (n: number) => string> = Object.fromEntries([
-  ...[
-    'recycle.days',
-    'sessions.maxDays',
-    'sessions.idleDays',
-    'apps.maxDays',
-    'apps.idleDays',
-    'thirdParty.maxDays',
-    'tokens.maxDays',
-    'exports.days',
-    'moderation.keepDays',
-    'attachments.autoCleanupDays',
-    'storage.remotes.graceDays',
-    'storage.assets.graceDays',
-    'storage.advanced.evictDays',
-    'storage.advanced.evictDaysElevated',
-    'storage.advanced.archiveDays',
-    'storage.advanced.archiveDaysHigh',
-    'audit.keepDays',
-    'audit.retentionDays',
-    'audit.optionalKeepDays',
-    'audit.keepDays.security',
-    'audit.keepDays.admin',
-    'audit.keepDays.data',
-    'audit.keepDays.system',
-    'audit.keepDays.signins',
-    'audit.keepDays.reads',
-    'audit.keepDays.downloads',
-    'audit.keepDays.api',
-  ].map((k) => [k, ts.values.days] as const),
-  ...['signin.lockout.minutes', 'signin.windowMinutes'].map((k) => [k, ts.values.minutes] as const),
-  ['signin.perMinute', (n: number) => tsec.amount.requests(String(n))] as const,
-  ...['signin.maxFailures', 'signin.maxAddressFailures'].map(
-    (k) => [k, (n: number) => tsec.amount.failures(String(n))] as const,
-  ),
-])
-
-// The value a line of a settings tab shows: the same words, with its unit, and "all" for a list that holds every entry.
+// The value a line of a settings tab shows: the same words, and "all" for a list that holds every entry.
 function plainValue(s: { key: string; kind: SettingKind }, v: unknown): string {
   if (Array.isArray(v) && v.length === 1 && v[0] === '*') return ts.values.all
   const said = valueText(s, v)
-  if (said === '*') return ts.values.all
-  const counted = Object.hasOwn(COUNTED, s.key) ? COUNTED[s.key] : null
-  return counted !== null && typeof v === 'number' && said === String(v) ? counted!(v) : said
+  return said === '*' ? ts.values.all : said
 }
 
 const LOCK: SettingLower = { mode: 'lock' }
@@ -1248,6 +1261,18 @@ export function TenantRow({
     <AboveRule lower={{ mode: 'lock' }} kind={s.kind} what={s.kind === 'doc' ? undefined : floorText(s, s.effective)} />
   ) : null
   const now = fixed || follow ? s.effective : value
+  // A number above a maximum, or looser than a minimum, cannot be picked: why, for each usual value.
+  const most = reason?.mode === 'restrict' ? reason.max : undefined
+  const blocked = (n: number | null) => {
+    if (looser?.(n)) return ts.looserBlocked
+    const unlimited = n === null || (n === 0 && ts.emptyValues[s.key]?.zero !== undefined)
+    return most !== undefined && (unlimited || n! > most) ? ts.overMax(floorText(s, most)) : undefined
+  }
+  // No limit is written as nothing, which follows the level above: offered only where that has none. One who is not told
+  // what the site holds has no value to look at that cannot be picked.
+  const usual = USUAL[s.key]?.filter(
+    (n) => (n !== null || (follow ? s.effective : followed) === null) && !(hush && blocked(n) !== undefined),
+  )
   return (
     <SettingLine
       soft
@@ -1297,7 +1322,7 @@ export function TenantRow({
       )}
       {kept && <p className="text-xs text-muted-foreground">{tightened ? ts.overriddenBySite : ts.keptHint}</p>}
       {(!doc || fixed) && (
-        <Part label={fixed ? undefined : ts.tenantValue}>
+        <Part>
           {fixed ? (
             lockLine
           ) : (
@@ -1323,6 +1348,10 @@ export function TenantRow({
                   />
                 ) : (
                   <ValueControl
+                    settingKey={s.key}
+                    say={(v) => floorText(s, v)}
+                    usual={usual}
+                    blocked={blocked}
                     kind={valueKind(s)}
                     value={follow ? s.effective : value}
                     disabled={busy || follow}
@@ -1371,12 +1400,13 @@ export function TenantRow({
         </Part>
       )}
       {!frozen && (
-        <Part label={ts.tenantCanChange}>
+        <Part label={levelLabel(s, true)}>
           <RuleEditor
+            settingKey={s.key}
             kind={s.kind}
             lower={lower}
             disabled={busy}
-            label={`${name}: ${ts.tenantCanChange}`}
+            label={`${name}: ${levelLabel(s, true)}`}
             choices={choices}
             words={ts.choices[s.key]}
             strictness={s.strictness}

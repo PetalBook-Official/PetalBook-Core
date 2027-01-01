@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openSetting, savePage, settingAddress } from '@/testing/settingsPage'
+import { openSetting, savePage, settingAddress, customValue } from '@/testing/settingsPage'
 import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -105,6 +105,7 @@ describe('the settings of administrators’ views of people', () => {
   it('save the retention as a number of days', async () => {
     await open(undefined, undefined, 'audit.retentionDays')
     const [site] = rows('audit.retentionDays')
+    await customValue(site)
     const field = site.querySelector<HTMLInputElement>(`input[aria-label="${names['audit.retentionDays']}"]`)!
     expect(field.value).toBe('0')
     expect(field.min).toBe('0')
@@ -135,6 +136,7 @@ describe('the settings of administrators’ views of people', () => {
     ])
     await open(scene, ORG, 'audit.retentionDays')
     const [days] = rows('audit.retentionDays')
+    await customValue(days)
     const field = days.querySelector<HTMLInputElement>(`input[aria-label="${names['audit.retentionDays']}"]`)!
     expect(field.min).toBe('90')
   })

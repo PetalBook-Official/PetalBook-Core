@@ -2,14 +2,14 @@
 // of apps and of what is connected are on the page of that name), and which of them there is nothing to choose in.
 
 import type { TenantSetting, ThirdPartyPolicyKey } from '@/api/types'
-import { Input } from '@/components/ui/input'
-import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
 import { ttp } from '@/i18n/thirdParty'
 import { tt } from '@/i18n/tenants'
 import { hasChoice, isLocked } from '@/lib/siteLimit'
 import type { RowExtra } from '../SettingsPanel'
-import { DAYS, LEVELS, openDays, openLevels } from '../thirdParty/held'
+import { LEVELS, openDays, openLevels } from '../thirdParty/held'
+import { USUAL } from './units'
+import { amount, UsualValue } from './UsualValue'
 
 const LABELS: Partial<Record<string, string>> = {
   'thirdParty.access': ttp.admin.level,
@@ -59,44 +59,29 @@ export function thirdPartyRow(
       const now = typeof value === 'number' ? value : null
       const rule = s?.reason
       const max = rule?.mode === 'tighten' && typeof rule.floor === 'number' ? rule.floor : (rule?.max ?? null)
-      const all = [...new Set([...DAYS, ...(now === null ? [] : [now]), ...(max === null ? [] : [max])])].sort(
-        (a, b) => a - b,
+      // The most there may be is a value to press too.
+      const usual = [...new Set([...USUAL[key]!, ...(max === null ? [] : [max])])].sort(
+        (a, b) => (a ?? Infinity) - (b ?? Infinity),
       )
-      const open: (number | null)[] = !s || isLocked(s) ? [null, ...all] : openDays(s, s.key)
-      const left = !!s && leaveOut
-      const choices = left ? open.filter((n): n is number => n !== null) : all
+      const open: (number | null)[] = !s || isLocked(s) ? usual : openDays(s, s.key)
+      const say = (n: number | null) => (n === null ? ttp.admin.noLimit : amount('days', n))
+      const why = (n: number | null) => {
+        if (open.includes(n)) return undefined
+        return max === null ? tt.settings.looserBlocked : tt.settings.overMax(amount('days', max))
+      }
       return (
-        <div className="flex flex-wrap items-center gap-2">
-          <NativeSelect
-            aria-label={label}
-            value={now === null ? '' : String(now)}
-            disabled={disabled}
-            onChange={(e) => write(e.target.value === '' ? null : Number(e.target.value))}
-          >
-            {(!left || open.includes(null)) && (
-              <option value="" disabled={!open.includes(null)}>
-                {ttp.admin.noLimit}
-              </option>
-            )}
-            {choices.map((n) => (
-              <option key={n} value={n} disabled={!open.includes(n)}>
-                {ttp.admin.days(n)}
-              </option>
-            ))}
-          </NativeSelect>
-          {/* Any other number of days. */}
-          <Input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            {...(max === null ? {} : { max })}
-            className="h-10 w-28 lg:h-8"
-            aria-label={`${label}: ${tt.settings.values.otherDays}`}
-            disabled={disabled}
-            value={now === null ? '' : String(now)}
-            onChange={(e) => write(e.target.value === '' ? null : Number(e.target.value))}
-          />
-        </div>
+        <UsualValue
+          label={label}
+          unit="days"
+          value={now}
+          usual={s && leaveOut ? usual.filter((n) => open.includes(n)) : usual}
+          say={say}
+          disabled={disabled}
+          min={1}
+          max={max ?? undefined}
+          blocked={why}
+          onChange={(v) => write(v ?? null)}
+        />
       )
     },
   }

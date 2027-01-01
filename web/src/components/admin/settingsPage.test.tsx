@@ -741,7 +741,7 @@ describe('a line', () => {
     await fresh()
     const key = 'registration.perHour'
     // The line says the value; what organizations may do is said under it.
-    expect(line(key).textContent).toBe(`${names[key]}50`)
+    expect(line(key).textContent).toBe(`${names[key]}${tt.settings.amounts.registrations(50)}`)
     expect(document.querySelector('[data-slot="setting-panel"], [role="radiogroup"]')).toBeNull()
     await click(line(key).querySelector('[data-slot="open-row"]'))
     expect(panel(key)!.textContent).toContain(ts.helps[key])

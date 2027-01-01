@@ -13,7 +13,7 @@ import { tt } from '@/i18n/tenants'
 import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { failureText } from '@/lib/failure'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { savePage, saveBar } from '@/testing/settingsPage'
+import { savePage, saveBar, customValue } from '@/testing/settingsPage'
 import { addTenant, asOrgAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -163,6 +163,7 @@ describe("the tenant's limit is in the settings page, and the refusal over it re
       `[role="switch"][aria-label="${tt.settings.names['files.maxBytes']}: ${tt.settings.follow}"]`,
     )!
     await click(follow)
+    await customValue(row)
     const input = row.querySelector<HTMLInputElement>(`input[aria-label="${tt.settings.names['files.maxBytes']}"]`)!
     // A size is a number and a unit: 20 MB is over the site's 10 MB.
     await type(input, '20')

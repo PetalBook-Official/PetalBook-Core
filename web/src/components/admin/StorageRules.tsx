@@ -17,6 +17,8 @@ import { Reveal } from '@/components/ui/motion'
 import { absoluteTime } from '@/lib/time'
 import { SettingLine, SiteRow } from './SettingsPanel'
 import { LevelChoice, PreviewBox } from './StorageLevels'
+import { USUAL } from './settings/units'
+import { amount, UsualValue } from './settings/UsualValue'
 import { BlockError, BlockPart } from './settings/Changed'
 import { LayerRules } from './settings/LayerRule'
 import { useBlockMessage, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
@@ -375,7 +377,19 @@ function StorageForm({ data }: { data: AdminStorage }) {
     onUndo: () => form.drop([field]),
   })
   const days = (v: string) => (v.trim() === '' ? a.unset : a.remotes.days(v.trim()))
-  const numberField = (field: 'grace' | 'assetsGrace' | 'maxMiB', label: string, unit: string, off = false) => (
+  const graceField = (field: 'grace' | 'assetsGrace', label: string, key: string, off: boolean) => (
+    <UsualValue
+      label={label}
+      unit="days"
+      usual={USUAL[key]}
+      say={(n) => amount('days', n!)}
+      value={form.values[field].trim() === '' ? null : Number(form.values[field])}
+      disabled={off || saving}
+      range={[0, 365]}
+      onChange={(n) => set({ [field]: n === null || n === undefined ? '' : String(n) })}
+    />
+  )
+  const numberField = (field: 'maxMiB', label: string, unit: string) => (
     <div className="flex items-center gap-2 text-sm">
       <Input
         aria-label={label}
@@ -383,7 +397,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
         value={form.values[field]}
         onChange={(e) => set({ [field]: e.target.value })}
         className={NUMBER}
-        disabled={off || saving}
+        disabled={saving}
       />
       <span aria-hidden="true" className="text-muted-foreground">
         {unit}
@@ -509,7 +523,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
                         value={days(grace)}
                         help={a.remotes.graceHelp}
                       >
-                        {numberField('grace', a.remotes.graceDays, a.remotes.unit, !asks)}
+                        {graceField('grace', a.remotes.graceDays, K.remotesGraceDays, !asks)}
                       </RuleLine>
                     </ul>
                   )}
@@ -525,7 +539,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
                         value={days(assetsGrace)}
                         help={tor.rules.assetsDaysHelp}
                       >
-                        {numberField('assetsGrace', tor.rules.assetsDays, a.remotes.unit, !assetsAsk)}
+                        {graceField('assetsGrace', tor.rules.assetsDays, K.assetsGraceDays, !assetsAsk)}
                       </RuleLine>
                     </ul>
                   )}

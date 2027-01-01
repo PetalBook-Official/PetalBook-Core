@@ -9,7 +9,7 @@ import { widening } from '@/components/sharing/widening'
 import { tt } from '@/i18n/tenants'
 import { isSizeKey } from '@/lib/bytes'
 import { useAssetsChoices } from '../assetsChoices'
-import { OpenRowsProvider, RuleEditor, ruleWord, SettingLine } from '../SettingsPanel'
+import { levelLabel, OpenRowsProvider, RuleEditor, ruleWord, SettingLine } from '../SettingsPanel'
 import { useDraftRow, useRowEdit } from './draft'
 
 const ts = tt.settings
@@ -75,10 +75,11 @@ function Rule({ s, after }: { s: SiteSetting; after?: () => string | undefined }
         </p>
       ) : (
         <RuleEditor
+          settingKey={s.key}
           kind={s.kind}
           lower={lower}
           disabled={saving}
-          label={`${name}: ${ts.canChange}`}
+          label={`${name}: ${levelLabel(s, false)}`}
           choices={choices}
           words={ts.choices[s.key]}
           strictness={s.strictness}

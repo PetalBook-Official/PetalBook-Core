@@ -109,3 +109,9 @@ export async function openSetting(key: string, org?: string) {
   await openLine(org === undefined ? `site:${key}` : `tenant:${org}:${key}`)
   return document.querySelector<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)!
 }
+
+// A number with usual values to press has its field only under "Custom": presses that, where the field is not there.
+export async function customValue(root: ParentNode | null) {
+  const custom = root?.querySelector<HTMLElement>('[data-slot="usual-value"] [role="radio"][data-value="custom"]')
+  if (custom && custom.getAttribute('aria-checked') !== 'true') await click(custom)
+}

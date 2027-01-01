@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { openLine, revealSetting, ruleModes, savePage } from '@/testing/settingsPage'
+import { openLine, revealSetting, ruleModes, savePage, customValue } from '@/testing/settingsPage'
 import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -97,6 +97,7 @@ describe('the sign-in policy on the tenant page', () => {
     expect(max.textContent).toContain(tt.settings.tightenedBy)
     expect(max.textContent).toContain(tt.settings.atMost('90'))
     await click(follow(max))
+    await customValue(max)
     await settle(() => max.querySelector('input[type="number"]') !== null, 'the number')
     expect(max.querySelector('input[type="number"]')!.getAttribute('max')).toBe('90')
   })

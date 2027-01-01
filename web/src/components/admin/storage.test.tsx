@@ -25,7 +25,16 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
-import { closeHelp, openLine, openRows, pressSave, saveBar, savePage, revealSetting } from '@/testing/settingsPage'
+import {
+  closeHelp,
+  openLine,
+  openRows,
+  pressSave,
+  saveBar,
+  savePage,
+  revealSetting,
+  customValue,
+} from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administrators' page for the storage policy, what the spaces list shows of each space's copy
@@ -118,7 +127,8 @@ const ready = async () => {
 }
 const inLine = async (field: string, label: string) => {
   await open(field)
-  return byLabel(label) as HTMLInputElement
+  await customValue(line(field))
+  return line(field)!.querySelector(`:is(input, select)[aria-label="${label}"]`) as HTMLInputElement
 }
 const typeIn = async (field: string, label: string, v: string) => type(await inLine(field, label), v)
 const select = (label: string) => byLabel(label) as HTMLSelectElement

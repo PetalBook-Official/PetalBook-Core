@@ -5,7 +5,7 @@ import { tc } from '@/i18n/console'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { answer } from '@/testing/question'
-import { saveBar, openLine, revealSetting } from '@/testing/settingsPage'
+import { saveBar, openLine, revealSetting, customValue } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 // The tab this goes to is loaded lazily, and the old tab stays on screen until it is. Loaded here first, so the test
 // sees the tab arrive whether or not the run is busy.
@@ -51,6 +51,7 @@ describe('changing the tab of a section', () => {
     })
     await revealSetting('signin.maxFailures')
     await openLine('site:signin.maxFailures')
+    await customValue(document.querySelector('[data-key="signin.maxFailures"]'))
     await type(failures()!, '12')
     await click(tab(tc.tabs.security.access))
     await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
@@ -88,6 +89,7 @@ describe('a hit of the search that leads away', () => {
     })
     await revealSetting('signin.maxFailures')
     await openLine('site:signin.maxFailures')
+    await customValue(document.querySelector('[data-key="signin.maxFailures"]'))
     await type(failures()!, '12')
     await type(document.querySelector<HTMLInputElement>('[data-slot="find-field"] input')!, tc.tabs.security.access)
     const hit = () => document.querySelector('[data-find="security/access"]')

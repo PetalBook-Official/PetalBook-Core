@@ -14,7 +14,7 @@ import { tsec } from '@/i18n/security'
 import { tt } from '@/i18n/tenants'
 import { addPerson, setSite } from '@/testing/adminScene'
 import { byText, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openLine, pressSave, revealSetting, saveBar, savePage } from '@/testing/settingsPage'
+import { openLine, pressSave, revealSetting, saveBar, savePage, customValue } from '@/testing/settingsPage'
 import { AdminGate } from '../AdminGate'
 
 beforeAll(installDomShims)
@@ -74,6 +74,7 @@ async function open(o: Scene = {}) {
 const openOne = async (key: string) => {
   await revealSetting(key)
   await openLine(`site:${key}`)
+  await customValue(row(key))
 }
 const radio = (key: string, i: number) => row(key).querySelectorAll<HTMLInputElement>('input[type="radio"]')[i]!
 const field = (key: string) => row(key).querySelector<HTMLInputElement>('input')!
@@ -85,7 +86,7 @@ describe('the sign-in lines', () => {
     expect(row('signin.mode').textContent).toContain(tsec.login.modes.sso_first.name)
     await revealSetting('signin.perMinute')
     expect(row('signin.perMinute').textContent).toContain(tsec.amount.requests('7'))
-    expect(row('signin.windowMinutes').textContent).toContain(tt.settings.values.minutes(15))
+    expect(row('signin.windowMinutes').textContent).toContain(tt.settings.amounts.minutes(15))
   })
 
   it('name each mode and say what it does', async () => {

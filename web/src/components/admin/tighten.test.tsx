@@ -70,6 +70,8 @@ describe('a minimum from the site', () => {
     const note = () => site.querySelector(`input[aria-label$="${tt.settings.noteLabel}"]`)
     expect(note()).toBeNull()
     await pickRule(site, 'tighten')
+    expect(note()).toBeNull()
+    await click(site.querySelector('[data-slot="add-note"]'))
     await type(note() as HTMLInputElement, 'Company policy')
     await savePage()
     expect(saveBar()).toBeNull()

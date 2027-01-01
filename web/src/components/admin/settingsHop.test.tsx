@@ -5,7 +5,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { AppPages } from '@/components/layout/AppPages'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openLine, revealSetting } from '@/testing/settingsPage'
+import { openLine, revealSetting, customValue } from '@/testing/settingsPage'
 import { question } from '@/testing/question'
 import { AdminGate } from './AdminGate'
 
@@ -63,6 +63,7 @@ describe('the guard of an administration settings page', () => {
     })
     await revealSetting('signin.maxFailures')
     await openLine('site:signin.maxFailures')
+    await customValue(document.querySelector('[data-key="signin.maxFailures"]'))
     await type(failures()!, '12')
     await click(document.querySelector('[data-testid="open"]'))
     await settle(() => document.querySelector('[data-testid="close"]') !== null, 'the dialog')

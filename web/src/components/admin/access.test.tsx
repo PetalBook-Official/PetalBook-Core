@@ -91,6 +91,15 @@ const show = async (key: string) => {
 }
 const follow = (key: string) =>
   line(key)!.querySelector<HTMLElement>(`[role="switch"][aria-label="${ts.names[key]}: ${ts.follow}"]`)!
+const offered = (label: string) => {
+  const group = document.querySelector(`[role="radiogroup"][aria-label="${label}"]`)
+  return (
+    group &&
+    [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+      .filter((r) => r.dataset.value !== 'custom')
+      .map((r) => [r.dataset.value === 'null' ? '' : r.dataset.value!, r.disabled] as const)
+  )
+}
 const held = (key: string) => line(key)!.querySelector('[data-slot="above-rule"]')
 
 // `n` people connected to `client`, each once.
@@ -140,9 +149,9 @@ describe('the page of third-party apps and tokens', () => {
   it('sets how long a connection and a token last', async () => {
     await openLines()
     await show('thirdParty.maxDays')
-    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!, '90')
+    await click(radio(ttp.admin.duration, '90'))
     await show('tokens.maxDays')
-    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.tokens.age}"]`)!, '30')
+    await click(radio(ttp.tokens.age, '30'))
     await savePage()
     expect(writes('PUT', '/api/admin/settings/')).toEqual([
       ['/api/admin/settings/thirdParty.maxDays', { value: 90 }],
@@ -539,14 +548,12 @@ describe('a site administrator in an organization’s scope', () => {
     })
     await show('thirdParty.maxDays')
     await click(follow('thirdParty.maxDays'))
-    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!
-    expect([...select.options].map((o) => [o.value, o.disabled])).toEqual([
-      ['', true],
+    expect(offered(ttp.admin.duration)).toEqual([
       ['30', false],
       ['60', false],
       ['90', true],
-      ['180', true],
       ['365', true],
+      ['', true],
     ])
     expect(held('thirdParty.maxDays')).not.toBeNull()
   })
@@ -558,8 +565,11 @@ describe('a site administrator in an organization’s scope', () => {
     })
     await show('thirdParty.maxDays')
     await click(follow('thirdParty.maxDays'))
-    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!
-    expect([...select.options].filter((o) => o.disabled).map((o) => o.value)).toEqual([''])
+    expect(
+      offered(ttp.admin.duration)!
+        .filter(([, shut]) => shut)
+        .map(([v]) => v),
+    ).toEqual([''])
   })
 
   it('shows what the site lists and blocks, with no way to remove it', async () => {
@@ -588,10 +598,7 @@ describe('an organization’s administrator, where the site holds a setting', ()
       setSite(d, key, value, { mode })
   const radios = (label: string) =>
     all(`[role="radiogroup"][aria-label="${label}"] [role="radio"]`).map((r) => r.dataset.value)
-  const choices = (label: string) => {
-    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)
-    return select && [...select.options].map((o) => [o.value, o.disabled] as const)
-  }
+  const choices = offered
   const settled = () => settle(() => part('third-party-access') !== undefined, 'the page')
   const headings = () => all('h2, h3').map((h) => h.textContent)
   // The page's tab among "Sign-in and security"'s.
@@ -659,7 +666,7 @@ describe('an organization’s administrator, where the site holds a setting', ()
   it('has no "no limit" where following the site gives a number of days', async () => {
     await openLines(org(site('thirdParty.maxDays', 90, 'allow')))
     await own('thirdParty.maxDays')
-    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '90', '180', '365'])
+    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '90', '365'])
     // The token's age has nothing above it.
     await own('tokens.maxDays')
     expect(choices(ttp.tokens.age)!.map(([v]) => v)).toContain('')
@@ -672,7 +679,7 @@ describe('an organization’s administrator, where the site holds a setting', ()
       })
     await openLines(org(site('thirdParty.maxDays', null, 'allow'), rule('thirdParty.maxDays', 45)))
     await own('thirdParty.maxDays')
-    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '45', '90', '180', '365'])
+    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '90', '365'])
   })
 
   it('has neither the apps nor their connections while the site has third-party apps off', async () => {

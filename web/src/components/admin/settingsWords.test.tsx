@@ -49,31 +49,27 @@ async function open(key = 'registration.perHour', org?: string) {
   await openSetting(key, org)
 }
 
-describe('the columns', () => {
-  it('say at the site that the value is the default and the rule is whether lower levels may change it', async () => {
+describe('what stands under a line', () => {
+  const labels = (key: string) =>
+    [...rows(key)[0].querySelectorAll('span[aria-hidden="true"]:not([data-slot="unit"])')].map((s) => s.textContent)
+
+  it('says at the site whether organizations may change it, and nothing about a default', async () => {
     await open()
-    expect(tenantsZhCN.settings.defaultValue).toBe('默认值')
-    expect(tenantsZhCN.settings.canChange).toBe('下级能否更改')
-    expect(tenantsEn.settings.defaultValue).toBe('Default')
-    expect(tenantsEn.settings.canChange).toBe('Can lower levels change it')
-    const labels = [...rows('registration.perHour')[0].querySelectorAll('span[aria-hidden="true"]')].map(
-      (s) => s.textContent,
-    )
-    expect(labels).toContain(ts.defaultValue)
-    expect(labels).toContain(ts.canChange)
+    expect(tenantsZhCN.settings.canChange).toBe('组织能否更改')
+    expect(tenantsEn.settings.canChange).toBe('Can organizations change it')
+    expect(labels('registration.perHour')).toEqual([ts.canChange])
     const group = rows('registration.perHour')[0].querySelector('[role="radiogroup"]')!
     expect(group.getAttribute('aria-label')).toContain(ts.canChange)
   })
 
-  it('say at a tenant that the value is its own and the rule is for spaces and people', async () => {
+  it('asks at an organization about the level that is next', async () => {
     await open('registration.perHour', ORG)
-    const labels = [...rows('registration.perHour')[0].querySelectorAll('span[aria-hidden="true"]')].map(
-      (s) => s.textContent,
-    )
-    expect(labels).toContain(ts.tenantValue)
-    expect(labels).toContain(ts.tenantCanChange)
-    expect(tenantsZhCN.settings.tenantValue).toBe('本组织的值')
+    expect(labels('registration.perHour')).toEqual([ts.tenantCanChange])
     expect(tenantsZhCN.settings.tenantCanChange).toBe('空间和个人能否更改')
+    await open('quota.spacesPerPerson', ORG)
+    expect(labels('quota.spacesPerPerson')).toEqual([ts.levels(false, true)])
+    await open('publishing.site', ORG)
+    expect(labels('publishing.site')).toEqual([ts.levels(true, false)])
   })
 })
 
@@ -81,10 +77,11 @@ describe('the modes', () => {
   it('are called what they do, each with a tooltip and a description of one sentence', async () => {
     await open('storage.partial.unsupported')
     expect(tenantsZhCN.settings.modes).toMatchObject({
-      allow: '允许更改',
+      allow: '允许',
       tighten: '只能更严',
+      shorter: '只能更短',
       restrict: '仅限指定值',
-      lock: '不允许更改',
+      lock: '不允许',
     })
     expect(tenantsEn.settings.modes).toMatchObject({
       allow: 'Allowed',

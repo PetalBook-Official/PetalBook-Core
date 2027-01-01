@@ -6,7 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, setSite, tenancyOn } from '@/testing/adminScene'
-import { openSetting, pickRule, saveBar, savePage, settingAddress } from '@/testing/settingsPage'
+import { openSetting, pickRule, saveBar, savePage, settingAddress, customValue } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // A size is a number and a unit (KB, MB, GB, TB, base 1024), never raw bytes; what is saved is still the bytes.
@@ -44,6 +44,7 @@ async function open(scene?: (d: FixtureData) => void, key = 'drop.maxBytes', org
     entries: () => [settingAddress(key, org)],
   })
   await openSetting(key, org)
+  await customValue(document.querySelector(`[data-slot="setting-row"][data-key="${key}"]`))
 }
 
 const SIZE_KEYS = [
@@ -103,6 +104,7 @@ describe('a size in the settings page', () => {
     expect(num('drop.maxBytes').value).toBe('1.5')
     expect(unit('drop.maxBytes').value).toBe('GB')
     await openSetting('drop.maxFileBytes')
+    await customValue(row('drop.maxFileBytes'))
     expect(num('drop.maxFileBytes').value).toBe('1.4')
     expect(row('drop.maxFileBytes').hasAttribute('data-changed')).toBe(false)
     expect(saveBar()).toBeNull()
@@ -113,6 +115,7 @@ describe('a size in the settings page', () => {
     await type(num('drop.maxBytes'), '')
     await savePage()
     expect(body(0)).toEqual({ value: null })
+    await customValue(row('drop.maxBytes'))
     await settle(() => num('drop.maxBytes').value === '', 'the cleared size')
     expect(unit('drop.maxBytes').value).toBe('GB')
   })
@@ -142,12 +145,16 @@ describe('a size in the settings page', () => {
       'files.maxBytes',
       '01TNACMEXX',
     )
-    expect(num('files.maxBytes').value).toBe('10')
-    expect(unit('files.maxBytes').value).toBe('MB')
+    // Following the site, the value in effect is the one pressed, and none can be.
+    const ten = row('files.maxBytes').querySelector<HTMLButtonElement>(
+      `[role="radio"][data-value="${10 * 1024 ** 2}"]`,
+    )!
+    expect([ten.getAttribute('aria-checked'), ten.disabled, ten.textContent]).toEqual(['true', true, '10 MB'])
     expect(row('files.maxBytes').textContent).toContain(ts.atMost('10 MB'))
     await click(
       row('files.maxBytes').querySelector(`[role="switch"][aria-label="${ts.names['files.maxBytes']}: ${ts.follow}"]`),
     )
+    await customValue(row('files.maxBytes'))
     await type(num('files.maxBytes'), '5')
     await savePage()
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/settings/files.maxBytes'))!
@@ -165,6 +172,7 @@ describe('a size in the settings page', () => {
     }
     // Undoing the row shows the saved size again.
     await click(row('drop.maxBytes').querySelector('[data-slot="undo-row"]'))
+    await customValue(row('drop.maxBytes'))
     expect(num('drop.maxBytes').value).toBe('1')
     expect(saveBar()).toBeNull()
   })

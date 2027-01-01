@@ -391,11 +391,11 @@ describe('the quotas on the Settings page', () => {
     named()
     // The site's value of the number of spaces is the default 3; disk and pages are not limited.
     await openLine('site:quota.spacesPerPerson')
-    expect(line('quota.spacesPerPerson').querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('3')
+    const picked = (key: string) =>
+      line(key).querySelector('[role="radio"][aria-checked="true"]')!.getAttribute('data-value')
+    expect(picked('quota.spacesPerPerson')).toBe('3')
     await openLine('site:quota.bytesPerPerson')
-    expect(line('quota.bytesPerPerson').querySelector<HTMLInputElement>('[data-slot="size-input"] input')!.value).toBe(
-      '',
-    )
+    expect(picked('quota.bytesPerPerson')).toBe('null')
   })
 
   it('--max-spaces makes the site value of the number of spaces read only, and says so', async () => {
