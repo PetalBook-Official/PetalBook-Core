@@ -237,3 +237,14 @@ func TestCalloutsOfGitHub(t *testing.T) {
 		}
 	}
 }
+
+// A page carries its style with it, so that of the callouts is only in a page that has one.
+func TestOnlyAPageWithACalloutHasTheStyleForIt(t *testing.T) {
+	page := func(body string) string { return string(Page(Site{}, View{Body: Body(body, opts())})) }
+	if got := page("> [!NOTE]\n> a"); !strings.Contains(got, ".alert.note") {
+		t.Error("a callout without its style")
+	}
+	if got := page("> a\n\n[!NOTE]"); strings.Contains(got, ".alert") {
+		t.Error("the style of callouts in a page without one")
+	}
+}
