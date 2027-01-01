@@ -34,9 +34,10 @@ import { tw } from '@/i18n/welcome'
 import { tm } from '@/i18n/mail'
 import { tt } from '@/i18n/tenants'
 import { GROUP_IDS } from './settings/categories'
+import { SETTING_PLACES } from './settings/places'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
-import { SettingsPanel } from './SettingsPanel'
+import { SectionSettings, SettingsPanel } from './SettingsPanel'
 import { SpacesPanel } from './SpacesPanel'
 import { StatusPanel } from './StatusPanel'
 import { TenantsPanel } from './TenantsPanel'
@@ -80,6 +81,7 @@ const ProvidersSection = named(() => import('./ProvidersSection'), 'ProvidersSec
 const PlansPanel = named(() => import('./PlansPanel'), 'PlansPanel')
 const AuditSection = named(() => import('./AuditSection'), 'AuditSection')
 const IpPlacesPanel = named(() => import('./IpPlacesPanel'), 'IpPlacesPanel')
+const SecretsSection = named(() => import('./SecretsSection'), 'SecretsSection')
 const OrgDomains = named(() => import('./OrgDomains'), 'OrgDomains')
 const OrgHosts = named(() => import('./OrgHosts'), 'OrgHosts')
 const OrgScim = named(() => import('./OrgScim'), 'OrgScim')
@@ -393,6 +395,8 @@ export const NAV: readonly NavSection[] = [
     label: tc.sections.settings,
     group: 'settings',
     Icon: Layers,
+    // The site's settings stand with what they are about, on the last tab of each section.
+    orgOnly: true,
     tabs: [
       // The settings of the server, in groups: a tab for each (the groups' words are in i18n/tenants, `settings.groupTabs`).
       ...GROUP_IDS.map((group) => ({
@@ -684,11 +688,39 @@ export function emergencyNav(sections: NavSection[]): NavSection[] {
     .map((s) => ({ ...s, tabs: s.tabs.filter((t) => EMERGENCY_TABS[s.key]!.includes(t.key)) }))
 }
 
+const WELCOME: NavTab = {
+  key: 'welcome',
+  label: tw.tab,
+  render: () => later(WelcomePanel),
+  preload: WelcomePanel.ahead,
+}
+const SECRETS: NavTab = {
+  key: 'secrets',
+  label: '密钥',
+  needs: 'site.settings.manage',
+  render: () => later(SecretsSection),
+  preload: SecretsSection.ahead,
+}
+
 // What this administrator may open. `org`: the console is an organization's (not the site's, nor the default tenant's,
 // which is no organization).
 export function navFor(site: boolean, org = !site): NavSection[] {
   return NAV.filter((s) => (site || !s.siteOnly) && (org || !s.orgOnly)).map((s) => ({
     ...s,
-    tabs: s.tabs.filter((t) => (site || !t.siteOnly) && (org || !t.orgOnly)),
+    tabs: [
+      ...s.tabs.filter((t) => (site || !t.siteOnly) && (org || !t.orgOnly)),
+      ...(site && s.key === 'users' ? [WELCOME] : []),
+      ...(site && s.key === 'status' ? [SECRETS] : []),
+      ...(site && s.key in SETTING_PLACES
+        ? [
+            {
+              key: 'options',
+              label: tc.sections.settings,
+              needs: 'site.settings.manage' as const,
+              render: () => <SectionSettings key={s.key} id={s.key} />,
+            },
+          ]
+        : []),
+    ],
   }))
 }

@@ -232,7 +232,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const keep = first === 'settings' && picked ? `?tenant=${encodeURIComponent(picked)}` : ''
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.
   const ofTenant =
-    site && first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second)
+    site && first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains', 'options'].includes(second)
   // One announcement's own page: `/admin/announcements/<id>`.
   const ofAnnouncement = site && first === 'announcements' && second !== undefined && second !== 'announcements'
   // The console's own address is the home (when it is offered); the first section otherwise.

@@ -34,6 +34,8 @@ import { SettingsNote, SettingsSection } from '@/components/settings/SettingsPar
 import { ChangedMark } from './settings/Changed'
 import { hasChoice, isLocked, openChoices, useLeavesOutHeld } from '@/lib/siteLimit'
 import { siteRows, tenantRows } from './settings/rows'
+import { placeOf, SETTING_PLACES } from './settings/places'
+import type { AdminSection } from '@/lib/urls'
 import { Badge, badgeWraps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -589,6 +591,7 @@ export function SettingLine({
   icon,
   valueIcon,
   openNow = false,
+  soft = false,
   children,
 }: {
   rowId: string
@@ -616,6 +619,8 @@ export function SettingLine({
   icon?: ReactNode
   valueIcon?: ReactNode
   openNow?: boolean
+  // In a block: a lighter line, and the arrow of a switch beside its name.
+  soft?: boolean
   // What is under the line; nothing where the line is all there is.
   children?: ReactNode
 }) {
@@ -637,7 +642,7 @@ export function SettingLine({
   const arrow = (
     <ChevronDown
       aria-hidden="true"
-      className={`size-4 shrink-0 text-muted-foreground transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
+      className={`size-4 shrink-0 ${soft ? 'text-muted-foreground/50' : 'text-muted-foreground'} transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
     />
   )
   return (
@@ -652,7 +657,7 @@ export function SettingLine({
     >
       <div
         data-slot="setting-line"
-        className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-1.5 transition-colors ${folds ? 'cursor-pointer hover:bg-muted/50' : ''}`}
+        className={`flex items-center gap-3 px-3 py-1.5 transition-colors ${soft ? 'min-h-12 rounded-xl' : 'min-h-11 rounded-lg'} ${folds ? (soft ? 'cursor-pointer hover:bg-background/80' : 'cursor-pointer hover:bg-muted/50') : ''}`}
         onClick={(e) => {
           if (folds && !(e.target as HTMLElement).closest('button, a, label, input, [data-slot="switch"]'))
             setOpen(!open)
@@ -660,8 +665,23 @@ export function SettingLine({
       >
         {icon && <span className="shrink-0">{icon}</span>}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span id={titleId} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+          <span
+            id={titleId}
+            className={`min-w-0 [overflow-wrap:anywhere] ${soft ? 'text-[0.9375rem]/5' : 'text-sm font-medium'}`}
+          >
             {name}
+            {soft && control && folds && (
+              <button
+                type="button"
+                data-slot="open-row"
+                aria-expanded={open}
+                aria-label={ts.details(name)}
+                onClick={() => setOpen(!open)}
+                className="ml-1 inline-flex cursor-pointer align-middle touch-hit rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                {arrow}
+              </button>
+            )}
           </span>
           {marks}
           {changed && (
@@ -688,7 +708,7 @@ export function SettingLine({
           )}
         </div>
         {control}
-        {control && !folds && <span className="size-4 shrink-0" aria-hidden="true" />}
+        {!soft && control && !folds && <span className="size-4 shrink-0" aria-hidden="true" />}
         {/* A line with nothing under it (a fact) shows its value whole: at the edge, or in the column of the values where a
             line of its list has an arrow. */}
         {!control && !folds && value && (
@@ -703,7 +723,7 @@ export function SettingLine({
             <span className="hidden size-4 shrink-0 in-[ul:has([data-slot=open-row])]:block" aria-hidden="true" />
           </>
         )}
-        {folds && (
+        {folds && !(soft && control) && (
           <button
             type="button"
             data-slot="open-row"
@@ -716,7 +736,7 @@ export function SettingLine({
             {!control && (
               <span
                 data-slot="setting-value"
-                className={`flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere] ${muted ? 'text-muted-foreground' : ''}`}
+                className={`flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere] ${muted || soft ? 'text-muted-foreground' : ''}`}
               >
                 {held && <Lock className="size-3.5 shrink-0" aria-hidden="true" />}
                 {valueIcon}
@@ -815,12 +835,15 @@ const hasRule = (s: SiteSetting) => !s.serverWide || s.site.lower.mode !== 'allo
 // words (title, help, the label of the value). Under a SettingsDraft the page saves the row; alone it has a Save button.
 export function SiteRow({
   s,
+  quiet = false,
   title,
   help,
   label,
   forced,
 }: {
   s: SiteSetting
+  // The rule for the layers below is said under the line only.
+  quiet?: boolean
   // For a sharing limit: what forces the default at this layer.
   forced?: Forced
   title?: string
@@ -911,6 +934,7 @@ export function SiteRow({
   const parts = !doc && !onLine
   return (
     <SettingLine
+      soft={quiet}
       rowId={rowId}
       settingKey={s.key}
       titleId={id}
@@ -925,8 +949,8 @@ export function SiteRow({
       changed={managed && dirty}
       undoDisabled={saving}
       onUndo={() => clear()}
-      rule={ruled && !s.ownPeopleOnly ? ruleWord(s.kind, lower) : undefined}
-      value={doc ? '' : valueText(s, value)}
+      rule={!quiet && ruled && !s.ownPeopleOnly ? ruleWord(s.kind, lower) : undefined}
+      value={doc ? '' : quiet ? plainValue(s, value) : valueText(s, value)}
       control={onLine ? editor : undefined}
       help={help ?? ts.helps[s.key]}
       message={message}
@@ -1410,24 +1434,99 @@ export function nothingToChoose(s: TenantSetting): boolean {
 
 const inGroup = (key: string, group: SettingGroupId | undefined) => group === undefined || groupOfKey(key) === group
 
-function SiteLayer({ group }: { group?: SettingGroupId }) {
+// A block of lines on a quiet ground.
+const BLOCK = 'rounded-2xl bg-muted/60 p-1.5 dark:bg-muted/40'
+
+// The settings of one section: what is asked for most, and the rest under one line.
+export function SectionSettings({ id }: { id: AdminSection }) {
   const q = useSiteSettings()
-  if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
+  if (q.isPending) return <SettingsTableSkeleton groups={[5]} />
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const items = siteRows(q.data.settings).filter((s) => inGroup(s.key, group))
-  if (items.length === 0) return null
+  const own = siteRows(q.data.settings).filter((s) => placeOf(s.key) === id)
+  const order = SETTING_PLACES[id]!.common
+  const first = order.flatMap((k) => own.filter((s) => s.key === k))
+  const rest = byCategory(
+    own.filter((s) => !order.includes(s.key)),
+    (s) => s.key,
+  )
+  const row = (s: SiteSetting) => (
+    <SiteRow quiet key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={siteForced(q.data.settings)} />
+  )
+  const n = rest.reduce((a, [, r]) => a + r.length, 0)
+  // Few are one line of their own; many are a line for each subject, and what is alone in its subject is under "more".
+  const many = rest.length > 1 && n > 8
+  const alone = many ? rest.filter(([, rows]) => rows.length === 1).flatMap(([, rows]) => rows) : []
+  const beside = first.length + alone.length <= 6 ? alone : []
+  const folds: [string, string, SiteSetting[]][] = many
+    ? rest
+        .filter(([, rows]) => rows.length > 1)
+        .map(([c, rows]) => [c, FOLD_NAMES[`${id}.${c}`] ?? ts.groups[c] ?? c, rows])
+    : []
+  const others = many ? (beside.length > 0 ? [] : alone) : rest.flatMap(([, rows]) => rows)
+  if (others.length > 1) folds.push(['more', '更多选项', others])
   return (
-    <SettingsSection title={ts.siteLayer} id="settings-site-heading" description={ts.siteHelp} help={<p>{ts.help}</p>}>
-      <Grouped
-        items={items}
-        idPrefix="site"
-        param="category"
-        rowId={(s) => `site:${s.key}`}
-        render={(s) => (
-          <SiteRow key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={siteForced(q.data.settings)} />
+    <OpenRowsProvider single>
+      <div className="@container grid max-w-2xl gap-4">
+        <ul className={BLOCK}>
+          {first.map(row)}
+          {beside.map(row)}
+          {others.length === 1 && row(others[0]!)}
+        </ul>
+        {folds.length > 0 && (
+          <ul className={BLOCK}>
+            {folds.map(([c, name, rows]) => (
+              <Fold key={c} name={name}>
+                {rows.map(row)}
+              </Fold>
+            ))}
+          </ul>
         )}
-      />
-    </SettingsSection>
+      </div>
+    </OpenRowsProvider>
+  )
+}
+
+function plainValue(s: SiteSetting, v: unknown): string {
+  if (Array.isArray(v) && v.length === 1 && v[0] === '*') return '全部'
+  const said = valueText(s, v)
+  if (said === '*') return '全部'
+  if (said === 'ip_account') return 'IP 和账号'
+  return /^\d+$/.test(said) && /days/i.test(s.key)
+    ? `${said} 天`
+    : /^\d+$/.test(said) && /minutes$/i.test(s.key)
+      ? `${said} 分钟`
+      : said
+}
+
+const FOLD_NAMES: Record<string, string> = {
+  'security.signin': '登录保护',
+  'security.apps': 'PetalBook 应用',
+  'storage.storage': '仓库与服务器空间',
+  'storage.connections': '连接',
+  'tenants.features': '组织可自行配置的功能',
+  'tenants.quota': '每个组织的上限',
+  'audit.audit': '审计记录的范围与保留',
+}
+
+function Fold({ name, children }: { name: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        data-slot="fold"
+        onClick={() => setOpen(!open)}
+        className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[0.9375rem]/5 outline-none hover:bg-background/80 focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <span className="flex-1">{name}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`size-4 text-muted-foreground/50 transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      <Reveal open={open}>{open && <ul className="mx-1 mb-1.5 rounded-xl bg-background py-1">{children}</ul>}</Reveal>
+    </li>
   )
 }
 
@@ -1521,8 +1620,6 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
   }
   return (
     <SettingsDraft className={`grid ${SECTION_STACK}`} organization={tenantId}>
-      {isSite && <SiteLayer group={group} />}
-      {isSite && group === 'records' && <SecretsSection />}
       {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
       {/* Keyed: nothing shown or asked for one organization is another's. What is the picked one's goes in here. */}
       <Fragment key={tenantId}>

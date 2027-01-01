@@ -224,7 +224,7 @@ export function AdminLayout({
               </button>
             )}
             <p ref={name} className="min-w-0 flex-1 truncate text-sm font-medium">
-              {current?.label ?? tc.title}
+              {(active === 'settings' && detail) || (current?.label ?? tc.title)}
             </p>
           </header>
           <Crumbs
