@@ -7041,7 +7041,8 @@ without a name; `name` and `assetsName` of a space are optional. `202`:
   repository"; the old one is not changed. When the platform says that it is gone or refuses its
   credential, or files are lacking in it, the job fails as `attachments_unreachable` before anything is
   made, and the space keeps it: to go on without the files nothing has a copy of, connect another with
-  `startAgain` (`PUT /api/spaces/{space}/remote/assets`). One that cannot be reached for the moment is
+  `startAgain` (`PUT /api/spaces/{space}/remote/assets`). When another repository is at its address, the
+  job fails the same way before any attachment is moved; the notes may already be in their new repository. One that cannot be reached for the moment is
   tried again, and the job ends as `stalled` when that does not help.
 - With `["notes"]` alone, attachments on the server's disk or in the bucket stay there, and
   attachments in the space's own files go with the notes. With both, a space without attachments also gets
@@ -7348,8 +7349,8 @@ damaged. There is no way from a repository to the bucket at `new` and `all`.
 
 #### Another attachment repository
 
-`PUT …/remote/assets` with another repository, of a space that uses one. It has to be empty
-(`409 conflict` otherwise). A job (`assets.move`, `direction: "across"`) copies every file,
+`PUT …/remote/assets` with another repository, of a space that uses one. It has to be empty, or have
+only files that this space put there before (`409 conflict` otherwise). A job (`assets.move`, `direction: "across"`) copies every file,
 compares the content ids as above, and switches in one change. Until then the space uses the
 old one, which is never touched. The switch, the stops and the codes are those above.
 Files removed by a cleanup in the last 30 days go along, so that they can still be put back; one that the new
@@ -7366,8 +7367,18 @@ missing from the moment the server reads the repository, whatever made it read i
 
 When the old repository cannot be reached now, the answer is `503 unavailable`, whatever was sent, and
 nothing changes. `409 attachments_unreachable` is the answer when its platform said that it is not
-there or refuses the credential, and when its history was replaced and files are lacking: with
-`files` and `bytes` (how much the server has no copy of; each is `null` when that is not known).
+there or refuses the credential, when another repository is at its address, and when its history
+was replaced and files are lacking: with `files` and `bytes` (how much the server has no copy of;
+each is `null` when that is not known). Only files the server knows of are counted.
+
+`"replaced": true` is in the answer when the repository being connected is at the old one's address and
+is another one: the platform's ids of both are known and differ. The field is absent otherwise, which
+does not say that it is the same repository. The old one may still exist under another name,
+and it is neither followed, read nor written. Files only it has come back when the repositories are
+renamed back, best before `startAgain`; a client says so, and does not say that the server has a
+copy of every file. With `startAgain` the space then has what the new repository already holds and every
+file the server has a copy of; files removed in the last 30 days do not go along.
+
 The same request sent again gets the same answer. While the old one is all there, `startAgain` is
 `409 conflict`. Sent again with `"startAgain": true`, the space takes the new repository with what
 the old one still has and, of the files lacking, every one the server has a copy of. The same
@@ -7742,7 +7753,7 @@ case.
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
 | `attachments_not_allowed` | 409 | a space or an organization is to go to another organization, whose `storage.assets` does not allow the place of the attachments; `place`, `files`, `bytes`, `spaces` (see "Moving spaces and organizations") |
-| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there. Also of `PUT …/remote/assets`, with a URL or with `sync`, when the old one cannot be read, or its history was replaced and files are lacking: `files`, `bytes` (each may be `null`); sent again with `"startAgain": true` it goes on |
+| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there. Also of `PUT …/remote/assets`, with a URL or with `sync`, when the old one cannot be read, another is at its address (`replaced: true`), or its history was replaced and files are lacking: `files`, `bytes` (each may be `null`); sent again with `"startAgain": true` it goes on |
 | `attachments_too_large` | 409 | the platform would not take attachments of the space (see "Files that are too large"); `limit`, `count`, `files` |
 | `attachments_stay` | 409 | the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |

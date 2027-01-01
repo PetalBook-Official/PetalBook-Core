@@ -156,6 +156,7 @@ export type OwnRepoMessages = {
     againKeeps: string
     againNoneTitle: string
     againNone: string
+    againReplaced: (count: number | null, size: string) => string
     saved: string
     again: string
     missing: (n: number, more: boolean) => string

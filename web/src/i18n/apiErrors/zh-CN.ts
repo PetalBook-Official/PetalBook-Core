@@ -199,9 +199,11 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   attachments_not_allowed: '目标组织不允许附件保存在当前位置。请先迁移附件，或更改该组织的设置。',
   // With `count`: the old repository is gone or cannot be read.
   attachments_unreachable: (p) =>
-    p.count
-      ? `原附件仓库无法读取，有 ${p.count} 个附件${p.size ? `（${p.size}）` : ''}在服务器上没有副本。未做任何改动。`
-      : '附件所在的仓库仅能在空间当前所属的组织中访问。请先将空间或其附件迁移至 PetalBook 服务器。',
+    p.replaced
+      ? '原地址上现在是另一个仓库。只有旧仓库才有的文件，要先把仓库名改回来才能取回（旧仓库还在时）。未做任何改动。'
+      : p.count
+        ? `原附件仓库无法读取，有 ${p.count} 个附件${p.size ? `（${p.size}）` : ''}在服务器上没有副本。未做任何改动。`
+        : '附件所在的仓库仅能在空间当前所属的组织中访问。请先将空间或其附件迁移至 PetalBook 服务器。',
   attachments_too_large: (p) =>
     p.inHistory
       ? `历史版本中有文件超过平台单个文件${p.limit ? ` ${p.limit} ` : '大小'}的上限，移除当前附件无法解决。请联系管理员。`

@@ -97,13 +97,22 @@ export function AnotherRepository({
       toast.success(moving ? a.changed : now.url === v.url ? a.saved : a.switched)
     } catch (e) {
       const body = (e instanceof ApiError ? e.body : undefined) as
-        { files?: unknown; bytes?: number | null } | undefined
+        { files?: unknown; bytes?: number | null; replaced?: boolean } | undefined
       if (e instanceof ApiError && e.code === 'attachments_unreachable' && !input.startAgain) {
         const count = typeof body?.files === 'number' ? body.files : null
         const again = { ...input, startAgain: true }
-        if (count === 0) return setAsk({ input: again, title: a.againNoneTitle, words: a.againNone, keeps: '' })
         const size = typeof body?.bytes === 'number' ? formatBytes(body.bytes) : ''
-        return setAsk({ input: again, title: a.againTitle, words: a.againBody(count, size), keeps: a.againKeeps })
+        // Another repository is at the old one's address. Only files the server knows of are counted, so it is never
+        // said here that it has a copy of every one.
+        const words = body?.replaced === true ? a.againReplaced(count, size) : undefined
+        if (count === 0)
+          return setAsk({ input: again, title: a.againNoneTitle, words: words ?? a.againNone, keeps: '' })
+        return setAsk({
+          input: again,
+          title: a.againTitle,
+          words: words ?? a.againBody(count, size),
+          keeps: a.againKeeps,
+        })
       }
       setAsk(null)
       // The old one can be read after all, the server says: nothing is left out, so it is sent plainly, once.

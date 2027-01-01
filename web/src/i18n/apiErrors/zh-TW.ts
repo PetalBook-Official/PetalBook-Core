@@ -202,9 +202,11 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   attachments_not_allowed: '目標組織不允許附件儲存在目前位置。請先移轉附件，或變更該組織的設定。',
   // With `count`: the old repository is gone or cannot be read.
   attachments_unreachable: (p) =>
-    p.count
-      ? `原附件儲存庫無法讀取，有 ${p.count} 個附件${p.size ? `（${p.size}）` : ''}在伺服器上沒有副本。未做任何變更。`
-      : '附件所在的儲存庫僅能在空間目前所屬的組織中存取。請先將空間或其附件移轉至 PetalBook 伺服器。',
+    p.replaced
+      ? '原地址上現在是另一個儲存庫。只有舊儲存庫才有的檔案，要先把儲存庫名改回來才能取回（舊儲存庫還在時）。未做任何變更。'
+      : p.count
+        ? `原附件儲存庫無法讀取，有 ${p.count} 個附件${p.size ? `（${p.size}）` : ''}在伺服器上沒有副本。未做任何變更。`
+        : '附件所在的儲存庫僅能在空間目前所屬的組織中存取。請先將空間或其附件移轉至 PetalBook 伺服器。',
   attachments_too_large: (p) =>
     p.inHistory
       ? `版本記錄中有檔案超過平台單一檔案${p.limit ? ` ${p.limit} ` : '大小'}的上限，移除目前附件無法解決。請聯絡管理員。`
