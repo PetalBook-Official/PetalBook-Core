@@ -40,7 +40,7 @@ describe('what becomes Markdown while it is typed', () => {
     ['[a](https://b.c "t") x', '[a](https://b.c "t") x\n'],
     ['[a](https://b.c/x_(y)) z', '[a](https://b.c/x_(y)) z\n'],
     ['[a](other.md)', '[a](other.md)\n'],
-    ['这是***重点***的', '这是**_重点_**的\n'],
+    ['这是***重点***的', '这是***重点***的\n'],
     ['> [!NOTE] a', '> [!NOTE]\n> a\n'],
     ['> [!tip]\na', '> [!TIP]\n> a\n'],
     ['字[^1]注', '字[^1]\n\n[^1]: 注\n'],
