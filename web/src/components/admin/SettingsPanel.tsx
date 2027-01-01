@@ -689,7 +689,8 @@ export function SettingLine({
         </div>
         {control}
         {control && !folds && <span className="size-4 shrink-0" aria-hidden="true" />}
-        {/* A line with nothing under it (a fact) shows its value whole, in the same column. */}
+        {/* A line with nothing under it (a fact) shows its value whole: at the edge, or in the column of the values where a
+            line of its list has an arrow. */}
         {!control && !folds && value && (
           <>
             <span
@@ -699,7 +700,7 @@ export function SettingLine({
               {valueIcon}
               <span className="min-w-0">{value}</span>
             </span>
-            <span className="size-4 shrink-0" aria-hidden="true" />
+            <span className="hidden size-4 shrink-0 in-[ul:has([data-slot=open-row])]:block" aria-hidden="true" />
           </>
         )}
         {folds && (
