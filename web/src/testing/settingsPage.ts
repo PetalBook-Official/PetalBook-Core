@@ -81,3 +81,12 @@ export async function chooseFrom(trigger: string, entry: string) {
   await settle(() => item() !== undefined, `the entry ${entry}`)
   await click(item()!)
 }
+
+// Brings a setting's line onto a settings tab: opens its group, where it is in one.
+export async function revealSetting(key: string) {
+  const line = () => document.querySelector(`[data-setting-id$=":${key}"]`)
+  const fold = () => document.querySelector(`[data-slot="fold"][data-keys~="${key}"]`)
+  await settle(() => line() !== null || fold() !== null, `the setting ${key}`)
+  const closed = fold()?.querySelector(':scope > button[aria-expanded="false"]')
+  if (closed) await click(closed)
+}

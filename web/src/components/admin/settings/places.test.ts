@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import registries from '@/api/generated/registries.json'
 import { SETTING_DEFS } from '@/api/fixtures/data/settingDefs'
-import { orgPlace, SITE_OWN, SITE_TABS, sitePlace } from './places'
+import { arrange, orgPlace, SITE_OWN, SITE_TABS, sitePlace, type Group } from './places'
 
 const KEYS: string[] = registries.settingKeys
 // The registry's keys that GET /api/admin/settings does not list: their editors take their own route.
@@ -33,10 +33,43 @@ describe('where the settings are', () => {
     expect([...LAYERED].filter((k) => !orgPlace(k))).toEqual([])
   })
 
-  it('opens a settings tab with at most six lines, and keeps "more" to eight', () => {
-    for (const [section, groups] of Object.entries(SITE_TABS)) {
-      expect(groups!.first?.length ?? 0, section).toBeLessThanOrEqual(6)
-      expect(groups!.more?.length ?? 0, section).toBeLessThanOrEqual(8)
+  it('has at most three groups on a page, in the console of an organization too', () => {
+    for (const where of [sitePlace, (k: string) => orgPlace(k), (k: string) => orgPlace(k, { emergency: true })]) {
+      const groups = new Map<string, Set<string>>()
+      for (const key of KEYS) {
+        const place = where(key)
+        if (!place?.group || place.group === 'first') continue
+        const page = `${place.section}/${place.tab}`
+        groups.set(page, (groups.get(page) ?? new Set()).add(place.group))
+      }
+      for (const [page, own] of groups) expect(own.size, page).toBeLessThanOrEqual(3)
     }
+  })
+})
+
+describe('the folding of a settings tab', () => {
+  const lines = (n: number, group: Group, from = 0) => Array.from({ length: n }, (_, i) => ({ i: from + i, group }))
+  const of = (items: { i: number; group: Group }[]) => arrange(items, (it) => it.group)
+
+  it('folds nothing on a page of ten lines or fewer', () => {
+    const items = [...lines(2, 'first'), ...lines(8, 'apps', 2)]
+    expect(of(items)).toEqual({ shown: items, folds: [] })
+  })
+
+  it('folds a group of a longer page, and none of fewer than four lines', () => {
+    const { shown, folds } = of([...lines(4, 'first'), ...lines(4, 'apps', 4), ...lines(3, 'thirdParty', 8)])
+    expect(folds.map((f) => [f.id, f.items.length])).toEqual([['apps', 4]])
+    expect(shown.map((it) => it.i)).toEqual([0, 1, 2, 3, 8, 9, 10])
+  })
+
+  it('counts what is left after hiding', () => {
+    const items = [...lines(6, 'first'), ...lines(5, 'apps', 6)]
+    expect(of(items).folds).toHaveLength(1)
+    expect(of(items.slice(1)).folds).toEqual([])
+  })
+
+  it('counts the settings of a form in its group', () => {
+    const { folds } = arrange(lines(6, 'first'), (it) => it.group, { repos: 9 })
+    expect(folds).toEqual([{ id: 'repos', items: [] }])
   })
 })

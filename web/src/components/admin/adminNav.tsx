@@ -479,13 +479,6 @@ export const NAV: readonly NavSection[] = [
     Icon: Shield,
     tabs: [
       {
-        key: 'signin',
-        siteOnly: true,
-        label: tc.tabs.security.signin,
-        render: () => later(SecurityPanel),
-        preload: SecurityPanel.ahead,
-      },
-      {
         key: 'providers',
         siteOnly: true,
         label: tc.tabs.security.providers,
@@ -524,6 +517,14 @@ export const NAV: readonly NavSection[] = [
         label: tc.tabs.security.access,
         render: () => later(AccessPanel),
         preload: AccessPanel.ahead,
+      },
+      // The service that asks the captcha, and its keys; what asks for one is a setting.
+      {
+        key: 'captcha',
+        siteOnly: true,
+        label: tc.tabs.security.captcha,
+        render: () => later(SecurityPanel),
+        preload: SecurityPanel.ahead,
       },
       ...settingsTab('security'),
     ],

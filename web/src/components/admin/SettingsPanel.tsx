@@ -30,6 +30,8 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { widening, type Forced } from '@/components/sharing/widening'
 import { tt } from '@/i18n/tenants'
+import { tsec } from '@/i18n/security'
+import type { Question } from '@/components/sharing/widening'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
 import { CAPTCHA_TENANT_FORMS, CaptchaContextsEditor } from './CaptchaContextsEditor'
@@ -812,6 +814,20 @@ function makeSender(put: ReturnType<typeof usePutSetting>, setMessage: (m: RowMe
 // it all the same is shown, as it holds the value.
 const hasRule = (s: SiteSetting) => !s.serverWide || s.site.lower.mode !== 'allow'
 
+// What a line adds to a plain one (the sign-in settings', settings/signinRows.tsx).
+export interface RowExtra {
+  help?: string
+  // The value in words, and its control, in place of the usual ones.
+  words?: (value: unknown) => string
+  editor?: (value: unknown, write: (v: unknown) => void, disabled: boolean) => ReactNode
+  // Under the open line, and under the line whether it is open or not.
+  note?: (value: unknown, message: RowMessage | null | undefined) => ReactNode
+  below?: (value: unknown) => ReactNode
+  // Asked before the change is sent, and the entry of the page that has to be sent first.
+  ask?: (value: unknown) => Question | null
+  after?: () => string | undefined
+}
+
 // One setting at the site layer: its value and the rule for everything below. Another page may show one with its own
 // words (title, help, the label of the value). Under a SettingsDraft the page saves the row; alone it has a Save button.
 export function SiteRow({
@@ -821,8 +837,10 @@ export function SiteRow({
   help,
   label,
   forced,
+  extra,
 }: {
   s: SiteSetting
+  extra?: RowExtra
   // The rule for the layers below is said under the line only.
   quiet?: boolean
   // For a sharing limit: what forces the default at this layer.
@@ -879,8 +897,8 @@ export function SiteRow({
     rowId,
     dirty,
     () => change,
-    undefined,
-    () => widening(s.key, s.site, { value, lower }, undefined, forced),
+    extra?.after,
+    () => extra?.ask?.(value) ?? widening(s.key, s.site, { value, lower }, undefined, forced),
   )
   // Alone, the row sends its change itself, and asks itself for the confirmation of a feature in use (on the page, the
   // page does both).
@@ -896,7 +914,9 @@ export function SiteRow({
     else if (r.status === 'confirm')
       capability.ask({ key: change.key, send: (c) => put.mutateAsync({ ...change, confirm: c }) })
   }
-  const editor = (
+  const editor = extra?.editor ? (
+    extra.editor(value, changeValue, !!s.site.fromFlag || busy)
+  ) : (
     <ValueControl
       kind={valueKind(s)}
       value={value}
@@ -931,20 +951,23 @@ export function SiteRow({
       undoDisabled={saving}
       onUndo={() => clear()}
       rule={!quiet && ruled && !s.ownPeopleOnly ? ruleWord(s.kind, lower) : undefined}
-      value={doc ? '' : quiet ? plainValue(s, value) : valueText(s, value)}
+      value={doc ? '' : (extra?.words?.(value) ?? (quiet ? plainValue(s, value) : valueText(s, value)))}
       control={onLine ? editor : undefined}
-      help={help ?? ts.helps[s.key]}
+      help={help ?? extra?.help ?? ts.helps[s.key]}
       message={message}
       foot={
-        !managed && (
-          <>
-            <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />
-            {capability.dialog}
-          </>
-        )
+        <>
+          {extra?.below?.(value)}
+          {!managed && (
+            <>
+              <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />
+              {capability.dialog}
+            </>
+          )}
+        </>
       }
     >
-      {(parts || ruled) && (
+      {(parts || ruled || extra?.note) && (
         <>
           {parts && (
             <Part label={ts.defaultValue}>
@@ -960,6 +983,7 @@ export function SiteRow({
               )}
             </Part>
           )}
+          {extra?.note?.(value, message)}
           {ruled && (
             <Part label={ts.canChange}>
               {s.ownPeopleOnly ? (
@@ -1039,6 +1063,10 @@ const COUNTED: Record<string, (n: number) => string> = Object.fromEntries([
     'audit.keepDays.api',
   ].map((k) => [k, ts.values.days] as const),
   ...['signin.lockout.minutes', 'signin.windowMinutes'].map((k) => [k, ts.values.minutes] as const),
+  ['signin.perMinute', (n: number) => tsec.amount.requests(String(n))] as const,
+  ...['signin.maxFailures', 'signin.maxAddressFailures'].map(
+    (k) => [k, (n: number) => tsec.amount.failures(String(n))] as const,
+  ),
 ])
 
 // The value a line of a settings tab shows: the same words, with its unit, and "all" for a list that holds every entry.

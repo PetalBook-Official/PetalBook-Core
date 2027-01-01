@@ -3,33 +3,9 @@ import { useSearchParams } from 'react-router'
 import { tt } from '@/i18n/tenants'
 import { OpenRowsProvider } from '../SettingsPanel'
 import { BLOCK, Fold } from './Folds'
-import { SITE_TABS, type FoldId, type Group } from './places'
+import { arrange, SITE_TABS, type FoldId, type Group } from './places'
 
 const ts = tt.settings
-
-// The most lines of the block at the top.
-const FIRST_MOST = 6
-
-// The groups in the order they are drawn.
-const FOLDS: readonly FoldId[] = [
-  'people',
-  'admin',
-  'accounts',
-  'features',
-  'quota',
-  'rules',
-  'files',
-  'connections',
-  'cache',
-  'protection',
-  'apps',
-  'thirdParty',
-  'captcha',
-  'scope',
-  'retention',
-  'perKind',
-  'more',
-]
 
 // The order of the keys, as the site's tabs list them.
 const RANK = new Map(
@@ -60,8 +36,8 @@ export function useAskedSetting(): string | null {
   return asked
 }
 
-// The lines of a settings tab: what is asked for most in a block at the top, the rest behind a line for each group. A
-// group of one line is that line. A key that has no group of its own is under "more".
+// The lines of a settings tab: all of them, or on a long page what is changed often in a block at the top and the rest
+// behind a line for each group (`arrange`).
 export function Arranged<T extends { key: string }>({
   items,
   groupOf,
@@ -83,38 +59,21 @@ export function Arranged<T extends { key: string }>({
   openRow?: string
 }) {
   const sorted = [...items].sort((a, b) => rank(a.key) - rank(b.key))
-  const first = sorted.filter((it) => groupOf(it.key) === 'first')
-  const grouped = new Map<FoldId, T[]>()
-  for (const it of sorted) {
-    const g = groupOf(it.key) ?? 'more'
-    if (g === 'first') continue
-    grouped.set(g, [...(grouped.get(g) ?? []), it])
-  }
-  // A group of one line is that line: in the block at the top if there is room, else under "more".
-  for (const g of FOLDS) {
-    const own = grouped.get(g)
-    if (g === 'more' || forms[g] || own?.length !== 1) continue
-    grouped.delete(g)
-    if (first.length < FIRST_MOST) first.push(own[0]!)
-    else grouped.set('more', [...(grouped.get('more') ?? []), own[0]!])
-  }
-  const folds = FOLDS.filter((g) => grouped.has(g) || forms[g])
-  const lone = (g: FoldId) => g === 'more' && !forms[g] && grouped.get(g)?.length === 1
+  const counts = Object.fromEntries(Object.entries(forms).map(([id, f]) => [id, f.keys.length]))
+  const { shown, folds } = arrange(sorted, (it) => groupOf(it.key), counts)
   return (
     <OpenRowsProvider single asked={openRow}>
       <div className="@container grid max-w-2xl gap-4">
-        {first.length > 0 && <ul className={BLOCK}>{first.map(row)}</ul>}
+        {shown.length > 0 && <ul className={BLOCK}>{shown.map(row)}</ul>}
         {folds.length > 0 && (
           <ul className={BLOCK}>
-            {folds.map((g) => {
-              const own = grouped.get(g) ?? []
-              const form = forms[g]
-              if (lone(g)) return row(own[0]!)
+            {folds.map(({ id, items: own }) => {
+              const form = forms[id]
               return (
                 <Fold
-                  key={g}
-                  id={g}
-                  name={ts.folds[g]}
+                  key={id}
+                  id={id}
+                  name={ts.folds[id]}
                   keys={[...own.map((it) => it.key), ...(form?.keys ?? [])]}
                   ids={[...own.flatMap((it) => [rowId(it), ...(ruleId ? [ruleId(it)] : [])]), ...(form?.ids ?? [])]}
                   asked={asked}

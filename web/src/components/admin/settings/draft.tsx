@@ -32,6 +32,7 @@ import type { Question } from '@/components/sharing/widening'
 import { tsh } from '@/i18n/sharing'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
+import { tsec } from '@/i18n/security'
 import { SaveBar } from './SaveBar'
 
 const ts = tt.settings
@@ -50,10 +51,22 @@ export interface RowMessage {
   text: string
 }
 
+// The refusals of a sign-in setting that say what to do.
+const SIGNIN_REFUSALS = new Set([
+  'local_admin_required',
+  'sso_only_with_registration',
+  'captcha_site_key_required',
+  'captcha_secret_required',
+  'captcha_needs_public_url',
+  'passkey_unavailable',
+  'passkey_requirement_unsatisfiable',
+])
+
 export function settingError(e: unknown): string {
   if (e instanceof UnsendableValueError) return ts.invalidSize
   if (!(e instanceof ApiError)) return ts.errors.other
-  const known = (ts.errors as Record<string, string>)[e.code]
+  const own = (ts.errors as Record<string, string>)[e.code]
+  const known = own ?? (SIGNIN_REFUSALS.has(e.code) ? (tsec.errors as Record<string, string>)[e.code] : undefined)
   return known ?? (e.message || ts.errors.other)
 }
 
@@ -508,7 +521,7 @@ export function useDraftRow(
   id: string,
   changed: boolean,
   change: () => RowChange,
-  after?: string,
+  after?: string | (() => string | undefined),
   ask?: () => Question | null,
 ) {
   const draft = useSettingsDraft()
@@ -526,7 +539,8 @@ export function useDraftRow(
   const stable = useMemo<DraftRow>(
     () => ({
       change: () => latest.current(),
-      after: () => latestAfter.current,
+      // Asked for when Save is pressed: what another line has typed by then.
+      after: () => (typeof latestAfter.current === 'function' ? latestAfter.current() : latestAfter.current),
       ask: () => latestAsk.current?.() ?? null,
     }),
     [],

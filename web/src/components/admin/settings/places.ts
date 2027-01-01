@@ -4,25 +4,21 @@ import type { AdminSection } from '@/lib/urls'
 // layer of its own. Keys are named one by one (a test holds the list to the server's registry), so that a new one cannot
 // land anywhere unseen. Free of React and of the admin pages: links outside the console are built from it.
 
-// The groups of lines a settings tab has under its first block, each behind one line.
-export type FoldId =
-  | 'people'
-  | 'admin'
-  | 'accounts'
-  | 'features'
-  | 'quota'
-  | 'rules'
-  | 'files'
-  | 'connections'
-  | 'cache'
-  | 'protection'
-  | 'apps'
-  | 'thirdParty'
-  | 'captcha'
-  | 'scope'
-  | 'retention'
-  | 'perKind'
-  | 'more'
+// The groups a long settings tab can have, each behind one line, in the order they are drawn.
+export const FOLDS = [
+  'people',
+  'accounts',
+  'features',
+  'quota',
+  'repos',
+  'disk',
+  'archive',
+  'protection',
+  'apps',
+  'thirdParty',
+  'retention',
+] as const
+export type FoldId = (typeof FOLDS)[number]
 
 export type Group = 'first' | FoldId
 
@@ -46,14 +42,29 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'quota.spacesPerPerson',
       'quota.bytesPerPerson',
       'quota.pagesPerPerson',
+      'language.default',
     ],
-    people: ['people.showEmails', 'people.homeSearch'],
-    admin: ['admin.viewAs.notify', 'admin.viewAs.approval', 'features.adminView'],
-    accounts: ['accounts.multipleEmails', 'accounts.disabledData', 'users.emailNonAscii'],
-    more: ['registration.perHour', 'groups.adminsAppoint', 'language.default'],
+    people: [
+      'people.showEmails',
+      'people.homeSearch',
+      'admin.viewAs.notify',
+      'admin.viewAs.approval',
+      'features.adminView',
+      'groups.adminsAppoint',
+    ],
+    accounts: ['accounts.multipleEmails', 'accounts.disabledData', 'users.emailNonAscii', 'registration.perHour'],
   },
   tenants: {
-    first: ['features.tenancy', 'features.orgCreation', 'orgCreation.perPerson', 'orgCreation.plan'],
+    first: [
+      'features.tenancy',
+      'features.orgCreation',
+      'orgCreation.perPerson',
+      'orgCreation.perHour',
+      'orgCreation.plan',
+      'tenants.newAuditDefault',
+      'domains.joinRole',
+      'domains.checksPerMinute',
+    ],
     features: [
       'features.ownSso',
       'features.domains',
@@ -66,7 +77,6 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'features.customRoles',
     ],
     quota: ['quota.people', 'quota.spaces', 'quota.bytes', 'quota.pages'],
-    more: ['orgCreation.perHour', 'tenants.newAuditDefault', 'domains.joinRole', 'domains.checksPerMinute'],
   },
   spaces: {
     first: [
@@ -76,12 +86,23 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'publishing.site',
       'publishing.githubPages',
       'recycle.days',
+      'sharing.newPeoplePerHour',
+      'sharing.peoplePerPage',
+      'features.offline',
     ],
-    more: ['sharing.newPeoplePerHour', 'sharing.peoplePerPage', 'features.offline'],
   },
   storage: {
-    first: ['storage.mode', 'storage.assets', 'files.maxBytes', 'attachments.types'],
-    rules: [
+    first: [
+      'storage.mode',
+      'storage.assets',
+      'files.maxBytes',
+      'attachments.types',
+      'drop.maxBytes',
+      'drop.maxFileBytes',
+      'features.githubConnect',
+      'connections.useSiteApps',
+    ],
+    repos: [
       'storage.remotes.scope',
       'storage.remotes.graceDays',
       'storage.remotes.require',
@@ -91,14 +112,21 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'storage.assets.ownStorageExempt',
       'storage.hosts',
       'storage.localSpaces.maxBytes',
+      'storage.partial.unsupported',
+      'storage.target.createsPerHour',
     ],
-    files: ['attachments.autoCleanup', 'attachments.autoCleanupDays', 'drop.maxBytes', 'drop.maxFileBytes'],
-    connections: ['connections.useSiteApps', 'features.githubConnect', 'storage.partial.unsupported'],
-    more: ['storage.moveCooldownHours', 'storage.target.createsPerHour', 'storage.pinnedBytes'],
+    disk: [
+      'attachments.autoCleanup',
+      'attachments.autoCleanupDays',
+      'storage.pinnedBytes',
+      'storage.moveCooldownHours',
+    ],
   },
   exports: {
-    first: ['exports.members', 'exports.days', 'exports.maxBytes'],
-    more: [
+    first: [
+      'exports.members',
+      'exports.days',
+      'exports.maxBytes',
       'exports.queueMax',
       'exports.diskShare',
       'exports.activePerPerson',
@@ -112,6 +140,7 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'signin.mode',
       'signin.social',
       'signin.emailCode',
+      'signin.emailFirst',
       'features.passkeys',
       'sessions.maxDays',
       'sessions.idleDays',
@@ -124,6 +153,9 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'signin.maxFailures',
       'signin.maxAddressFailures',
       'signin.windowMinutes',
+      'signin.passkeyRoles',
+      'signin.ssoOnly',
+      'captcha.contexts',
     ],
     apps: [
       'apps.access',
@@ -135,17 +167,25 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'apps.minVersion.android',
     ],
     thirdParty: ['thirdParty.access', 'thirdParty.maxDays', 'tokens.access', 'tokens.maxDays'],
-    captcha: ['captcha.contexts'],
-    more: ['signin.ssoOnly', 'signin.passkeyRoles', 'signin.emailFirst'],
   },
   mail: { first: ['mail.useSite', 'mail.ownSender', 'todos.email'] },
   links: { first: ['legal.termsUrl', 'legal.privacyUrl', 'legal.contact', 'legal.version'] },
   daily: { first: ['daily.own', 'daily.api', 'daily.languages', 'daily.default', 'daily.useSiteApis'] },
   audit: {
-    first: ['audit.signins', 'audit.keepDays', 'features.tenantAudit'],
-    scope: ['audit.reads', 'audit.downloads', 'audit.api', 'features.auditDownload'],
-    retention: ['audit.retentionDays', 'audit.keepRows', 'audit.keepMode', 'audit.optionalKeepDays'],
-    perKind: [
+    first: [
+      'audit.signins',
+      'audit.reads',
+      'audit.downloads',
+      'audit.api',
+      'features.tenantAudit',
+      'features.auditDownload',
+      'audit.keepDays',
+    ],
+    retention: [
+      'audit.retentionDays',
+      'audit.keepRows',
+      'audit.keepMode',
+      'audit.optionalKeepDays',
       'audit.keepDays.security',
       'audit.keepDays.admin',
       'audit.keepDays.data',
@@ -159,8 +199,10 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
   reports: { first: ['moderation.filter', 'moderation.respondHours', 'moderation.keepDays'] },
   feedback: { first: ['features.feedback', 'feedback.publicUrl'] },
   status: {
-    first: ['rate.apiPerMinute', 'rate.mailPerDay', 'jobs.maxRunning'],
-    more: [
+    first: [
+      'rate.apiPerMinute',
+      'rate.mailPerDay',
+      'jobs.maxRunning',
       'rate.mcpPerMinute',
       'rate.outboundPerMinute',
       'limits.credentialPerMinute',
@@ -203,7 +245,7 @@ const at = (section: AdminSection, tab: string, group?: Group): SettingPlace => 
 const ORG_MOVES: Readonly<Record<string, SettingPlace>> = {
   'features.scim': at('security', 'scim'),
   'domains.joinRole': at('security', 'sso'),
-  'limits.credentialPerMinute': at('security', 'settings', 'more'),
+  'limits.credentialPerMinute': at('security', 'settings', 'protection'),
   'mail.useSite': at('settings', 'mail'),
   'todos.email': at('settings', 'mail', 'first'),
   'legal.termsUrl': at('settings', 'general', 'first'),
@@ -214,12 +256,12 @@ const ORG_MOVES: Readonly<Record<string, SettingPlace>> = {
   'daily.api': at('settings', 'daily', 'first'),
   'daily.default': at('settings', 'daily', 'first'),
   'daily.useSiteApis': at('settings', 'daily'),
-  'storage.advanced.evictDays': at('storage', 'settings', 'cache'),
-  'storage.advanced.evictDaysElevated': at('storage', 'settings', 'cache'),
-  'storage.advanced.archiveDays': at('storage', 'settings', 'cache'),
-  'storage.advanced.archiveDaysHigh': at('storage', 'settings', 'cache'),
-  'storage.advanced.prefetch.enabled': at('storage', 'settings', 'cache'),
-  'storage.advanced.prefetch.activeDays': at('storage', 'settings', 'cache'),
+  'storage.advanced.evictDays': at('storage', 'settings', 'archive'),
+  'storage.advanced.evictDaysElevated': at('storage', 'settings', 'archive'),
+  'storage.advanced.archiveDays': at('storage', 'settings', 'archive'),
+  'storage.advanced.archiveDaysHigh': at('storage', 'settings', 'archive'),
+  'storage.advanced.prefetch.enabled': at('storage', 'settings', 'archive'),
+  'storage.advanced.prefetch.activeDays': at('storage', 'settings', 'archive'),
 }
 
 // An emergency session does not reach the pages below, so their keys are plain rows on a page it does reach.
@@ -254,4 +296,29 @@ export function settingPath(
 ): string {
   const place = (org ? orgPlace(key) : sitePlace(key)) ?? { section: 'status', tab: 'settings' }
   return `${path(place.section, place.tab)}?setting=${key}`
+}
+
+// A page of up to this many lines shows them all.
+export const ALL_SHOWN = 10
+// A group of fewer lines than this is no group: they stand in the open.
+export const GROUP_LEAST = 4
+
+// The lines of a settings tab: those on show, in their order, and the groups. `items` are the lines the page really has,
+// after whatever is hidden from this reader; `extra` counts the settings of a group's own form.
+export function arrange<T>(
+  items: readonly T[],
+  groupOf: (item: T) => Group | undefined,
+  extra: Partial<Record<FoldId, number>> = {},
+): { shown: T[]; folds: { id: FoldId; items: T[] }[] } {
+  const total = items.length + Object.values(extra).reduce((a, n) => a + n, 0)
+  const size = (id: FoldId) => items.filter((it) => groupOf(it) === id).length + (extra[id] ?? 0)
+  const grouped = total > ALL_SHOWN ? FOLDS.filter((id) => size(id) >= GROUP_LEAST || extra[id]) : []
+  const inGroup = (it: T) => grouped.some((id) => groupOf(it) === id)
+  const first = items.filter((it) => groupOf(it) === 'first')
+  // What is in no group drawn follows the top lines, in the order of the groups.
+  const rest = [...FOLDS, undefined].flatMap((id) => items.filter((it) => groupOf(it) === id && !inGroup(it)))
+  return {
+    shown: [...first, ...rest],
+    folds: grouped.map((id) => ({ id, items: items.filter((it) => groupOf(it) === id) })),
+  }
 }

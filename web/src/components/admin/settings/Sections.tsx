@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useSiteSettings, useTenantSettings } from '@/api/admin'
 import type { TenantSetting } from '@/api/types'
@@ -13,9 +13,10 @@ import { SecretsSection } from '../SecretsSection'
 import { nothingToChoose, SiteRow, siteForced, TenantRow, tenantForced } from '../SettingsPanel'
 import { TenantLogo } from '../TenantLogo'
 import { Arranged, useAskedSetting } from './Arranged'
-import { SettingsDraft } from './draft'
+import { SettingsDraft, useRowEdit } from './draft'
 import { orgPlace, sitePlace, type Group, type SettingPlace } from './places'
 import { siteRows, tenantRows } from './rows'
+import { SigninNotices, useSigninRows } from './signinRows'
 
 const ts = tt.settings
 
@@ -26,28 +27,50 @@ const skeleton = <SettingsTableSkeleton groups={[5]} />
 export function SiteLines({ section }: { section: AdminSection }) {
   const q = useSiteSettings()
   const asked = useAskedSetting()
+  const signin = useSigninRows(q.data?.settings ?? [], section === 'security')
+  // While lockout is off its length and scope are not there, and what was typed in them goes.
+  const lockout = useRowEdit<{ value?: unknown }>('site:signin.lockout.enabled')
+  const minutes = useRowEdit<object>('site:signin.lockout.minutes')
+  const scope = useRowEdit<object>('site:signin.lockout.scope')
+  const stored = q.data?.settings.find((s) => s.key === 'signin.lockout.enabled')?.site.value
+  const lockOff = (lockout.edit.value ?? stored) === false
+  const typed = Object.keys(minutes.edit).length + Object.keys(scope.edit).length > 0
+  useEffect(() => {
+    if (!lockOff || !typed) return
+    minutes.clear()
+    scope.clear()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockOff, typed])
   if (q.isPending) return skeleton
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = siteRows(q.data.settings).filter((s) => {
+    if (lockOff && (s.key === 'signin.lockout.minutes' || s.key === 'signin.lockout.scope')) return false
     const place = sitePlace(s.key)
     return place ? place.section === section && place.tab === 'settings' : section === 'status'
   })
   const forced = siteForced(q.data.settings)
-  return (
+  const lines = (
     <Arranged
       items={items}
       groupOf={(key) => sitePlace(key)?.group}
       rowId={(s) => `site:${s.key}`}
       asked={asked}
       openRow={asked ? `site:${asked}` : undefined}
-      row={(s) => <SiteRow quiet key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={forced} />}
+      row={(s) => <SiteRow quiet key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={forced} extra={signin(s)} />}
     />
+  )
+  if (section !== 'security') return lines
+  return (
+    <>
+      <SigninNotices />
+      {lines}
+    </>
   )
 }
 
 export function SiteSettingsTab({ section }: { section: AdminSection }) {
   return (
-    <SettingsDraft key={section}>
+    <SettingsDraft key={section} className="grid min-w-0 grid-cols-1 gap-4">
       <SiteLines section={section} />
     </SettingsDraft>
   )
