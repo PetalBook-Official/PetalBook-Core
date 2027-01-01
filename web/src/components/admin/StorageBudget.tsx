@@ -99,10 +99,10 @@ function Budget() {
               </div>
               <Reveal open={!!p.waits}>{p.waits && <Waits waits={p.waits} />}</Reveal>
               {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
-              {adv && <AttachmentCache p={p} doc={adv} />}
             </div>
           </Fold>
         </ul>
+        {adv && <AttachmentCache p={p} doc={adv} />}
         {adv && (
           <ul className={BLOCK} data-slot="storage-advanced">
             <Fold
