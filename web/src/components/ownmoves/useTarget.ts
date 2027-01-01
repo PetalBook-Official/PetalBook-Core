@@ -1,14 +1,21 @@
 import { useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { api } from '@/api/client'
-import { keys, useConnections } from '@/api/hooks'
+import { keys } from '@/api/hooks'
 import type { OwnMoveTarget } from '@/api/types'
+import { HOME_TENANT, runInTenant } from '@/lib/currentTenant'
 
 // Where the repositories of a move are made: an account on a connected platform, an organization first, as the guide
 // recommends one. Only the platform the rule requires counts, `any` for every one. `target` is null until one can be
-// chosen.
+// chosen. The spaces moved are the personal home's, so the accounts are asked for as the home, whichever organization
+// the tab is in (which would offer its own), and kept apart from what the organization's screens read.
 export function useMoveTarget(enabled: boolean, required: string) {
-  const connections = useConnections(enabled)
+  const connections = useQuery({
+    queryKey: [...keys.connections, 'home'],
+    queryFn: ({ signal }) => runInTenant(HOME_TENANT, () => api.connections(signal), signal),
+    enabled,
+    staleTime: 15_000,
+  })
   const all = connections.data?.providers ?? []
   const platforms = all.filter(
     (p) => p.type !== 'git' && p.configured && p.capabilities.createRepo && (required === 'any' || p.id === required),
@@ -16,8 +23,9 @@ export function useMoveTarget(enabled: boolean, required: string) {
   const linked = platforms.filter((p) => p.connection?.state === 'ok')
   const reads = useQueries({
     queries: linked.map((p) => ({
-      queryKey: [...keys.connectionOwners(p.id), 'first'],
-      queryFn: ({ signal }: { signal: AbortSignal }) => api.connectionOwners(p.id, undefined, signal),
+      queryKey: [...keys.connectionOwners(p.id), 'home'],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        runInTenant(HOME_TENANT, () => api.connectionOwners(p.id, undefined, signal), signal),
       enabled,
       staleTime: 30_000,
     })),

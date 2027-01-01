@@ -2205,6 +2205,9 @@ export interface SessionUser extends User {
   // The one organization a session made by its single sign-on by the domain rule is for: the session lists it alone,
   // shows no address, and is refused (session_scoped) everything of the account beyond it. Absent otherwise.
   scoped?: string
+  // Present while a space of the person's own has a last day by which it must be in a repository of theirs; `required`
+  // is `any` or a provider's id. GET /api/session alone says it, not the sign-in answers.
+  storageDue?: { required: string }
 }
 
 // What every JSON sign-in answers: GET /api/session's `user` (with the keys the person holds) and `hold`.

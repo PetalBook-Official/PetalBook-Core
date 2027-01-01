@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { adminApi } from './admin'
+import { api } from './client'
+import { applyHoldLifted, applySignIn, keys } from './hooks'
 import { storageWrites } from './settingsFold'
-import type { PutStorageRules } from './types'
+import type { PutStorageRules, SessionInfo } from './types'
 import { manageApi } from './manage'
 import { ownMovesApi, ownMovesPollMs, useOwnMoves } from './ownMoves'
 import { fixtureFetch } from './fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from './fixtures/server'
+import { MOCK_ADMIN } from './fixtures/data/people'
 import { namesOf, OWN_MOVE_SECONDS, sceneOfOwnSpaces } from './fixtures/data/ownMoves'
 
 const START = Date.parse('2026-12-01T00:00:00Z')
@@ -180,6 +183,20 @@ describe('the example server: moving several spaces', () => {
     later(OWN_MOVE_SECONDS)
     moves()
     expect(fx.data.area.remotes[id(5)].assets).not.toBeNull()
+  })
+
+  it('says in a whole session alone that spaces of one’s own have a last day', () => {
+    const due = () => fx.call('GET', '/api/session').body.user.storageDue
+    expect(due()).toEqual({ required: 'any' })
+    const a = fx.data.auth
+    for (const change of [{ scoped: '0000000001' }, { restricted: true }, { hold: 'password' as const }]) {
+      const was = { ...a }
+      Object.assign(a, change)
+      expect(due()).toBeUndefined()
+      Object.assign(a, { scoped: was.scoped, restricted: was.restricted, hold: was.hold })
+    }
+    fx.data.area.own.spaces = {}
+    expect(due()).toBeUndefined()
   })
 
   it('is not there in single-user mode', () => {
@@ -410,6 +427,62 @@ describe('following the moves', () => {
     await vi.waitFor(() => expect(list!.data!.pages[0].summary!.done).toBe(2))
     expect(list!.data!.pages).toHaveLength(2)
     await act(async () => root.unmount())
+    qc.clear()
+  })
+})
+
+// What a sign-in answers does not say whether spaces of one's own are due (docs/api.md, "GET /api/session").
+describe('the session after a sign-in', () => {
+  const reads = () => fx.requests.filter((r) => r.method === 'GET' && r.url === '/api/session').length
+  // The page watching the session, and whether it was ever without one after it had it.
+  function watch(qc: QueryClient) {
+    const seen: (SessionInfo | undefined)[] = []
+    const observer = new QueryObserver<SessionInfo>(qc, {
+      queryKey: keys.session,
+      queryFn: ({ signal }) => api.session(signal),
+      staleTime: Infinity,
+    })
+    const stop = observer.subscribe((r) => void seen.push(r.data))
+    return { seen, stop }
+  }
+  async function signIn() {
+    fx = createFixtureServer({
+      mode: 'accounts',
+      now: () => at,
+      data: (d) => sceneOfOwnSpaces(d, 2, START),
+    })
+    vi.stubGlobal('fetch', fixtureFetch(fx))
+    return api.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
+  }
+
+  it('is read again, once and behind the page', async () => {
+    const answer = await signIn()
+    const qc = new QueryClient()
+    const session = () => qc.getQueryData<SessionInfo>(keys.session)
+    qc.setQueryData(keys.session, { mode: 'accounts', user: null })
+    const { seen, stop } = watch(qc)
+    applySignIn(qc, answer as Parameters<typeof applySignIn>[1])
+    expect(session()!.user!.storageDue).toBeUndefined()
+    await vi.waitFor(() => expect(session()!.user!.storageDue).toEqual({ required: 'any' }))
+    expect(seen.every((s) => s !== undefined)).toBe(true)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reads()).toBe(1)
+    stop()
+    qc.clear()
+  })
+
+  it('waits while the session is held, and is read once the hold is lifted', async () => {
+    const answer = await signIn()
+    const qc = new QueryClient()
+    qc.setQueryData(keys.session, { mode: 'accounts', user: null })
+    const { stop } = watch(qc)
+    applySignIn(qc, { ...(answer as Parameters<typeof applySignIn>[1]), hold: 'password' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reads()).toBe(0)
+    applyHoldLifted(qc)
+    await vi.waitFor(() => expect(qc.getQueryData<SessionInfo>(keys.session)!.user!.storageDue).toBeDefined())
+    expect(reads()).toBe(1)
+    stop()
     qc.clear()
   })
 })

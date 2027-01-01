@@ -2,10 +2,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { sceneOfOwnSpaces } from '@/api/fixtures/data/ownMoves'
+import { ownMovesKey } from '@/api/ownMoves'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { githubProvider } from '@/api/fixtures/data/connections'
 import { githubInstallations, githubProviderMore } from '@/api/fixtures/data/connections'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { HOME_TENANT, adoptCurrentTenantId } from '@/lib/currentTenant'
+import { addTenant } from '@/testing/adminScene'
+import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { scrollFadeDownClass } from '@/components/ui/scroll-fade'
 import { tor } from '@/i18n/ownRepo'
 import { longDate } from '@/lib/time'
@@ -20,6 +23,7 @@ let m: FxMounted | undefined
 afterEach(async () => {
   await m?.unmount()
   m = undefined
+  adoptCurrentTenantId(null)
 })
 
 const card = () => document.querySelector<HTMLElement>('[data-slot="own-moves"]')
@@ -81,6 +85,99 @@ describe('moving several spaces', () => {
     await settle(() => m!.requests.some((r) => r.url === '/api/spaces'), 'the spaces')
     await quiet()
     expect(asksOwn()).toEqual([])
+  })
+
+  // In an organization only its spaces are loaded, and none of them is the person's own.
+  const inOrganization = (d?: (d: FixtureData) => void) =>
+    mount(<OwnMovesCard />, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (data) => {
+          d?.(data)
+          const org = addTenant(data, 'acme', 'Acme')
+          const userId = data.auth.users[0]!.id
+          const joined = '2026-11-01T09:00:00Z'
+          data.admin.members[org.id] = [
+            { userId, role: 'member', via: 'invite', state: 'active', emergency: false, joined },
+          ]
+          adoptCurrentTenantId(org.id)
+        },
+      },
+    })
+  const sessions = () => m!.requests.filter((r) => r.url === '/api/session')
+
+  it('shows the card where no loaded space carries a notice, and takes it away when the moves end', async () => {
+    m = await inOrganization(scene(3))
+    await settle(() => card() !== null, 'the card')
+    await openList()
+    await posted(3)
+    const read = sessions().length
+    for (const move of m!.fx.data.area.own.moves) move.since -= 60_000
+    await m!.qc.invalidateQueries({ queryKey: ownMovesKey })
+    await settle(() => sessions().length > read, 'the session read again')
+    await click(button(tor.move.close)!)
+    await settle(() => card() === null, 'the card gone')
+    const asked = asksOwn().length
+    await quiet()
+    expect(asksOwn()).toHaveLength(asked)
+  })
+
+  it('keeps no card, and asks once, when what the session says is no longer so', async () => {
+    m = await mount(<OwnMovesCard />, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: (server) => {
+        const session = server.call('GET', '/api/session').body
+        server.reply('GET', '/api/session', { ...session, user: { ...session.user, storageDue: { required: 'any' } } })
+        return ['/']
+      },
+    })
+    await settle(() => asksOwn().length > 0, 'the summary')
+    await quiet()
+    expect(card()).toBeNull()
+    expect(asksOwn().map((r) => r.url)).toEqual(['/api/account/storage/spaces?due=1&limit=50'])
+  })
+
+  it("offers the person's own accounts in an organization, and asks for them as the personal home", async () => {
+    m = await inOrganization(scene(2))
+    await settle(() => card() !== null, 'the card')
+    await openList()
+    await ready(2)
+    const select = list()!.querySelector('select')!
+    expect([...select.options].map((o) => o.textContent)).toContain('tang-gh')
+    expect([...select.options].map((o) => o.textContent)).not.toContain('acme')
+    await posted(2)
+    const places = m!.requests.filter((r) => r.url.startsWith('/api/account/links') || r.method === 'POST')
+    const home = places.filter((r) => r.url !== '/api/login')
+    expect(home.length).toBeGreaterThan(2)
+    expect(new Set(home.map((r) => r.tenant))).toEqual(new Set([HOME_TENANT]))
+  })
+
+  it('opens the connections of a space of the home from an organization, not of the space open there', async () => {
+    m = await inOrganization((d) => {
+      githubProvider(d, 'app')
+      sceneOfOwnSpaces(d, 2, Date.now())
+    })
+    await settle(() => card() !== null, 'the card')
+    await openList()
+    await settle(() => !!button(tor.move.connect('GitHub')), 'the connect button')
+    await click(button(tor.move.connect('GitHub'))!)
+    await settle(() => locationText() !== '/', 'the settings')
+    expect(locationText()).toMatch(/^\/settings\/connections\?space=01FOWN00[12]0$/)
+  })
+
+  it('takes the platform the session names where no notice does', async () => {
+    m = await inOrganization(
+      scene(2, (d) => {
+        corp(d)
+        d.admin.settings.find((x) => x.key === 'storage.remotes.require')!.site.value = 'corp'
+      }),
+    )
+    await settle(() => card() !== null, 'the card')
+    await openList()
+    await ready(2)
+    expect((await posted(2))[0].target).toMatchObject({ provider: 'corp' })
   })
 
   it('starts all hundred, every one chosen, without loading them one by one', async () => {

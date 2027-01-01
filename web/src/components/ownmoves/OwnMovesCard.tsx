@@ -25,29 +25,31 @@ const read = (key: string) => {
 }
 
 // On Home: the spaces that still have to move to repositories of the person's own, or how far their moves are. The
-// server is asked only while a space that is loaded carries a notice, and about moves only when something has a day.
+// server is asked only while a space that is loaded carries a notice or the session says that one of the person's own
+// has a day (in an organization only its spaces are loaded), and about moves only when something has a day.
 // A session for one organization is refused everything of the account, and asks nothing.
 export function OwnMovesCard() {
   const session = useSession().data
   const { id } = useActiveSpace()
   if (session?.mode !== 'accounts' || session.user?.scoped || viewAsId() !== null) return null
-  return <Card user={session.user?.id ?? ''} space={id ?? ''} />
+  return <Card user={session.user?.id ?? ''} space={id ?? ''} told={session.user?.storageDue} />
 }
 
-function Card({ user, space }: { user: string; space: string }) {
+function Card({ user, space, told }: { user: string; space: string; told?: { required: string } }) {
   const [open, setOpen] = useState<'' | 'list' | 'progress'>('')
   const m = tor.move
   const h = m.home
   const { spaces: loaded } = useActiveSpace()
   const notices = loaded.flatMap((s) => [s.storage?.remote, s.storage?.assetsRemote]).filter((n) => !!n)
-  const noticed = notices.length > 0
+  const noticed = notices.length > 0 || !!told
   const spaces = useOwnSpaces({ due: true }, noticed || open !== '')
   const own = spaces.data?.pages[0]?.summary
   const due = noticed || open !== '' ? (own?.due ?? 0) : 0
   const moves = useOwnMoves({}, due > 0 || open !== '')
   const summary = moves.data?.pages[0]?.summary
   const openSettings = useOpenSettings()
-  const where = useMoveTarget(open !== '', notices.find((n) => n.required !== 'any')?.required ?? 'any')
+  const required = notices.find((n) => n.required !== 'any')?.required ?? told?.required ?? 'any'
+  const where = useMoveTarget(open !== '', required)
   const [skipped, setSkipped] = useState<StartedOwnMoves | null>(null)
   const [names, setNames] = useState<ChosenNames>({})
   const named = (more: ChosenNames) => setNames((n) => ({ ...n, ...more }))
@@ -60,7 +62,8 @@ function Card({ user, space }: { user: string; space: string }) {
     setOpen('')
     openSettings(to, of)
   }
-  const connect = () => leave('connections', space)
+  // Of a space of the home, not of the organization the tab is in: its connections page asks as the organization.
+  const connect = () => leave('connections', spaces.data?.pages[0]?.items[0]?.space.id ?? space)
 
   const assetsOnly = !!own && !own.deadline && !!own.assetsDeadline
   // The sentence is about the day it names: the nearer of the two.
