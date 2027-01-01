@@ -7,6 +7,7 @@ import { Field, FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { HelpPopover } from '@/components/ui/list-toolbar'
+import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Reveal } from '@/components/ui/motion'
 import { tf } from '@/i18n/forge'
 import { tg } from '@/i18n/github'
@@ -33,30 +34,26 @@ export function ConnectionsSection() {
     { label: tf.admin.typeGitea, add: () => setHostKind('gitea') },
   ]
   return (
-    <section aria-labelledby="connections-title" className="flex flex-col gap-3">
-      <div className="flex items-center gap-1">
-        <h2 id="connections-title" className="min-w-0 text-base font-semibold">
-          {tg.admin.connectionsTitle}
-        </h2>
-        <HelpPopover>
-          <p>{tg.admin.connectionsIntro}</p>
-        </HelpPopover>
-        <div className="ml-auto">
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" />}>
-              <Plus aria-hidden="true" />
-              {tg.admin.add}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-60">
-              {kinds.map((k) => (
-                <DropdownMenuItem key={k.label} onClick={k.add}>
-                  {k.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
+    <SettingsSection
+      id="connections-title"
+      title={tg.admin.connectionsTitle}
+      help={<p>{tg.admin.connectionsIntro}</p>}
+      actions={
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="outline" />}>
+            <Plus aria-hidden="true" />
+            {tg.admin.add}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-60">
+            {kinds.map((k) => (
+              <DropdownMenuItem key={k.label} onClick={k.add}>
+                {k.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      }
+    >
       <OpenRowsProvider single>
         <ul className="-mx-3" data-testid="github-providers">
           {githubs.map((id) => (
@@ -84,7 +81,7 @@ export function ConnectionsSection() {
           </Arrival>
         )}
       </Reveal>
-    </section>
+    </SettingsSection>
   )
 }
 
