@@ -17,6 +17,7 @@ import { tp } from '@/i18n/pressure'
 import { tsec } from '@/i18n/security'
 import { tk } from '@/i18n/tokens'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { chooseFrom, openLine } from '@/testing/settingsPage'
 import { asHighAsFull, recordMotion } from '@/testing/motion'
 import { setSite } from '@/testing/adminScene'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -115,13 +116,20 @@ describe('adding: the button closes as the form opens', () => {
 
   it('a GitHub provider', async () => {
     await openAdmin('/admin/storage/connections')
-    await press(tg.providers.add)
+    motion.start()
+    await chooseFrom(tg.admin.add, tg.providers.addTitle)
+    expect(motion.opening().length).toBeGreaterThan(0)
+    motion.stop()
   })
 
   it('a host, and editing one', async () => {
     await openAdmin('/admin/storage/connections', (d) => void forgeHost(d))
-    await press(tf.admin.add)
-    await press(tf.admin.edit)
+    motion.start()
+    await chooseFrom(tg.admin.add, tf.admin.typeGitLab)
+    expect(motion.opening().length).toBeGreaterThan(0)
+    motion.stop()
+    await openLine('forge:gitlab-acme')
+    await press(tg.admin.replace)
   })
 })
 
@@ -181,7 +189,11 @@ describe('the storage budget, advanced', () => {
 
 describe('warnings that follow a choice', () => {
   it('the lockout warning closes and opens its room', async () => {
-    await openAdmin('/admin/security', (d) => setSite(d, 'signin.lockout.scope', 'account'))
+    await openAdmin('/admin/security', (d) => {
+      setSite(d, 'signin.lockout.enabled', true)
+      setSite(d, 'signin.lockout.scope', 'account')
+    })
+    await openLine('security:scope')
     await settle(() => q('[data-slot="scope-warning"]') !== null, 'the warning')
     const scope = () => q<HTMLSelectElement>('#security-lock-scope')!
     motion.start()

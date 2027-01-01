@@ -157,3 +157,34 @@ describe('every anchor leads somewhere', () => {
     expect(await lost(entries, open)).toEqual([])
   }, 400_000)
 })
+
+describe('a hit that is a setting’s line', () => {
+  const opened = () => [...document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-open]')]
+  const show = async (spot: { text?: string; selector?: string }, path: string) => {
+    const { showSpot } = await import('./spot')
+    await act(async () => showSpot(spot, path))
+  }
+
+  it('is opened, found by its name: on a page of one open line, the one before closes', async () => {
+    await boot(() => {}, '/admin/security')
+    const { tsec } = await import('@/i18n/security')
+    await settle(() => !!document.querySelector('[data-slot="security-form"]'), 'the security form', 750)
+    await show({ text: tsec.login.mode }, '/admin/security')
+    await settle(() => opened()[0]?.dataset.key === 'security:mode', 'the mode’s line')
+    await show({ text: tsec.captcha.contexts }, '/admin/security')
+    await settle(() => opened()[0]?.dataset.key === 'security:contexts', 'the places’ line')
+    expect(opened()).toHaveLength(1)
+  }, 120_000)
+
+  it('is opened, found by its key on a page of the settings', async () => {
+    await boot(() => {}, '/admin/settings')
+    const closed = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="setting-row"]:has([data-slot="open-row"][aria-expanded="false"])',
+      )
+    await settle(() => !!closed(), 'a line', 750)
+    const key = closed()!.dataset.key!
+    await show({ selector: `[data-key="${key}"]` }, window.location.pathname)
+    await settle(() => opened()[0]?.dataset.key === key, 'the line')
+  }, 120_000)
+})

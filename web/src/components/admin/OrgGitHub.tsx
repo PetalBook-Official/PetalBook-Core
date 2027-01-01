@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
-import { AddGitHubProvider, GitHubCard } from './ConnectionsSection'
+import { HelpPopover } from '@/components/ui/list-toolbar'
+import { AddGitHubProvider } from './ConnectionsSection'
+import { GitHubLine } from './GitHubLine'
+import { OpenRowsProvider } from './SettingsPanel'
 import { useAdminPaths } from './TenantScope'
 import { SECTION_STACK_Y } from '@/lib/density'
 
@@ -49,18 +52,26 @@ function OrgGitHubProviders() {
       className="flex flex-col gap-4"
       data-testid="org-github-providers"
     >
-      <div className="space-y-1">
-        <h3 id="org-github-providers-title" className="text-sm font-medium">
+      <div className="flex items-center gap-1">
+        <h3 id="org-github-providers-title" className="min-w-0 text-sm font-medium">
           {o.title}
         </h3>
-        <p className="text-sm text-muted-foreground">{o.intro}</p>
+        <HelpPopover>
+          <p>{o.intro}</p>
+        </HelpPopover>
       </div>
       {site.length > 0 && (
         <p className="text-xs text-muted-foreground">{o.siteProviders(site.map((p) => `${p.label} (${p.host})`))}</p>
       )}
-      {own.map((p) => (
-        <GitHubCard key={p.id} of={{ id: p.id, org: true }} />
-      ))}
+      {own.length > 0 && (
+        <OpenRowsProvider single>
+          <ul className="-mx-3">
+            {own.map((p) => (
+              <GitHubLine key={p.id} of={{ id: p.id, org: true }} />
+            ))}
+          </ul>
+        </OpenRowsProvider>
+      )}
       {!list.data.own && <p className="text-xs text-muted-foreground">{o.ownOff}</p>}
       <Reveal open={list.data.own && adding}>
         {list.data.own && adding && <AddGitHubProvider org onDone={() => setAdding(false)} />}

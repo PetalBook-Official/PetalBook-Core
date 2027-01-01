@@ -19,11 +19,18 @@ const part =
 export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext>[]>> = {
   'storage/usage': [{ at: (w) => w.usage.admin.people, help: (w) => w.usage.admin.peopleHelp }],
   'storage/rules': [
-    { at: (w) => w.storage.admin.remotes.title, help: (w) => w.storage.admin.remotes.help },
-    { at: (w) => w.storage.admin.remotes.require, help: (w) => w.storage.admin.remotes.requireHelp },
+    {
+      at: (w) => w.storage.admin.where,
+      help: (w) => `${w.storage.admin.cache.title} ${w.storage.admin.cache.help}`,
+    },
+    // (The platform is a line only where a level asks for repositories: its words are found with the level.)
+    {
+      at: (w) => w.storage.admin.remotes.title,
+      help: (w) =>
+        `${w.storage.admin.remotes.help} ${w.storage.admin.remotes.require} ${w.storage.admin.remotes.requireHelp}`,
+    },
     { at: (w) => w.storage.admin.hosts.title, help: (w) => w.storage.admin.hosts.help },
     { at: (w) => w.storage.admin.local.title, help: (w) => w.storage.admin.local.help },
-    { at: (w) => w.storage.admin.cache.title, help: (w) => w.storage.admin.cache.help },
     { at: (w) => w.storage.admin.assets.title, help: (w) => w.storage.admin.assets.help },
   ],
   'storage/budget': [
@@ -44,11 +51,18 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext
     { at: (w) => w.security.passkeys.requireRoles },
     { at: (w) => w.security.captcha.title, help: (w) => w.security.captcha.help },
     { at: (w) => w.security.captcha.provider },
+    { at: (w) => w.security.captcha.contexts },
     { at: (w) => w.security.lockout.title },
+    // (The duration and the scope are not there while lockout is off, nor a site key and a secret for the built-in
+    // captcha: the tab finds those.)
+    { at: (w) => w.security.lockout.enabled },
     { at: (w) => w.security.limits.title, help: (w) => w.security.limits.help },
     { at: (w) => w.security.limits.perMinute, help: (w) => w.security.limits.perMinuteHelp },
     { at: (w) => w.security.limits.maxFailures, help: (w) => w.security.limits.maxFailuresHelp },
     { at: (w) => w.security.limits.maxAddressFailures, help: (w) => w.security.limits.maxAddressFailuresHelp },
+    { at: (w) => w.security.limits.windowMinutes },
+    { at: (w) => w.security.limits.sessionIdleDays },
+    { at: (w) => w.security.limits.sessionMaxDays, help: (w) => w.security.limits.sessionMaxHelp },
   ],
   'security/access': [
     { at: (w) => w.thirdParty.admin.appsTitle, when: part('level', 'list', 'days') },

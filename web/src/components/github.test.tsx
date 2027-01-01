@@ -3,10 +3,17 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { Route, Routes } from 'react-router'
 import type { SpaceInfo } from '@/api/types'
 import type { Remote } from '@/api/types'
+import { chooseFrom, openLine } from '@/testing/settingsPage'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted, press } from '@/testing/harness'
 import { answer, question } from '@/testing/question'
 import { Reopen, reopen, hold } from '@/testing/reopen'
-import { githubApp, githubProvider, leaveRepository, type GitHubState } from '@/api/fixtures/data/connections'
+import {
+  githubApp,
+  githubProvider,
+  githubProviderMore,
+  leaveRepository,
+  type GitHubState,
+} from '@/api/fixtures/data/connections'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
@@ -1061,6 +1068,9 @@ describe('the sync settings of a space', () => {
   })
 })
 
+// The App's line in "Connections".
+const openApp = () => openLine('github:github')
+
 // --- the administrators' App -------------------------------------------------------------
 
 describe('the GitHub section of the administration', () => {
@@ -1071,6 +1081,7 @@ describe('the GitHub section of the administration', () => {
       </Routes>
     </SidebarProvider>
   )
+  const replace = (label: string) => click(document.querySelector(`[aria-label="${tg.admin.replaceOf(label)}"]`))
   const field = (label: string) =>
     document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
       `#${[...document.querySelectorAll('label')].find((l) => l.textContent === label)!.getAttribute('for')}`,
@@ -1079,6 +1090,7 @@ describe('the GitHub section of the administration', () => {
   it('saves the App, shows only what is safe to show, and keeps the key when it is left empty', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
     // An App not set up yet starts with the guide; the plain form is under "Advanced".
+    await openApp()
     await settle(() => button(tgd.advanced) !== undefined, 'the guide')
     await click(button(tgd.advanced))
     await settle(
@@ -1095,9 +1107,16 @@ describe('the GitHub section of the administration', () => {
     await settle(() => text().includes(tg.admin.fingerprint), 'the saved App')
     expect(text()).not.toContain('a-secret')
     expect(text()).not.toContain('BEGIN RSA')
+    // The saved values are said, not asked for again; without a change there is no Save.
+    expect(document.querySelector('#github-private-key')).toBeNull()
+    expect(button(tg.admin.save)).toBeUndefined()
+    await replace(tg.admin.privateKey)
+    expect(document.activeElement).toBe(document.querySelector('#github-private-key'))
     expect(field(tg.admin.privateKey).value).toBe('')
     expect(text()).toContain(tg.admin.privateKeyKept)
     // The second save sends no key and no secret.
+    await replace(tg.admin.appId)
+    await type(field(tg.admin.appId), '7654321')
     await click(button(tg.admin.save))
     await settle(
       () => m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/providers/github').length === 2,
@@ -1106,13 +1125,14 @@ describe('the GitHub section of the administration', () => {
     const second = JSON.parse(
       m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/providers/github')[1].body!,
     )
-    expect(second).toEqual({ appId: '1234567', clientId: 'Iv23liMockClientId' })
+    expect(second).toEqual({ appId: '7654321', clientId: 'Iv23liMockClientId' })
     expect(text()).toContain(tc.sections.storage)
   })
 
   it('says why GitHub refused the key or the secret', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
     // An App not set up yet starts with the guide; the plain form is under "Advanced".
+    await openApp()
     await settle(() => button(tgd.advanced) !== undefined, 'the guide')
     await click(button(tgd.advanced))
     await settle(
@@ -1147,8 +1167,9 @@ describe('the GitHub section of the administration', () => {
         },
       },
     })
+    await openApp()
     await settle(() => text().includes(tg.admin.usageValue(1, 1)), 'the usage')
-    await click(button(tg.admin.delete))
+    await chooseFrom(tg.admin.more, tg.admin.delete)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(tg.admin.deleteBlocked(1))
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
@@ -1170,6 +1191,7 @@ describe('the App in the administration: re-checking, warnings and making it on 
 
   it('shows the permissions of the last check until Re-check reads them from GitHub again', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: configured })
+    await openApp()
     await settle(() => text().includes(tg.admin.recheck), 'the card')
     expect(text()).not.toContain(tg.admin.missing(['contents']))
     // GitHub's side changed: the card does not know until the server asks again.
@@ -1191,6 +1213,7 @@ describe('the App in the administration: re-checking, warnings and making it on 
 
   it('warns when the App can only be installed on one account, and says when GitHub did not say', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: configured })
+    await openApp()
     await settle(() => button(tg.admin.recheck) !== undefined, 'the card')
     expect(text()).not.toContain(tg.admin.anyAccountNo)
     m.fx.data.area.connections.githubSide = { anyAccount: false }
@@ -1207,6 +1230,7 @@ describe('the App in the administration: re-checking, warnings and making it on 
 
   it('guides the App: make it for you, or by hand with the addresses to copy, then the values and the check', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
+    await openApp()
     await settle(() => text().includes(tsg.github.title), 'the guide')
     const step = () => document.querySelector('li[aria-current="step"]')!
     expect(step().textContent).toContain(tsg.github.auto.title)
@@ -1241,6 +1265,7 @@ describe('the App in the administration: re-checking, warnings and making it on 
         manifest: { name: 'PetalBook', public: true, redirect_url: 'https://notes.example.test/manifest/callback' },
       }
       m.fx.reply('POST', '/api/admin/providers/github/manifest', start)
+      await openApp()
       await settle(() => button(tg.admin.createButton) !== undefined, 'the button')
       await type(
         [...document.querySelectorAll<HTMLInputElement>('input')].find(
@@ -1268,6 +1293,8 @@ describe('the App in the administration: re-checking, warnings and making it on 
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => (githubApp(d), (d.area.connections.github!.authorizations = 1)) },
     })
+    await openApp()
+    await chooseFrom(tg.admin.more, tg.admin.replaceApp)
     await settle(() => text().includes(tg.admin.createInUse), 'the note')
     expect(button(tg.admin.createButton)!.disabled).toBe(true)
   })
@@ -1361,6 +1388,7 @@ describe('the GitHub App card and push events', () => {
 
   it('says nothing while the App sends push events, and says what to tick when it does not', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: configured })
+    await openApp()
     await settle(() => text().includes(tg.admin.recheck), 'the card')
     expect(document.querySelector('[data-slot="push-events-note"]')).toBeNull()
     const app = m.fx.data.area.connections.github!
@@ -1369,5 +1397,123 @@ describe('the GitHub App card and push events', () => {
     await settle(() => document.querySelector('[data-slot="push-events-note"]') !== null, 'the note')
     expect(document.querySelector('[data-slot="push-events-note"]')!.textContent).toBe(tg.admin.pushOff)
     expect(tg.admin.pushOff).toContain('Push')
+  })
+})
+
+describe('the platforms as lines', () => {
+  const routes = (
+    <SidebarProvider>
+      <Routes>
+        <Route path="/admin/*" element={<AdminGate />} />
+      </Routes>
+    </SidebarProvider>
+  )
+  const line = (id: string) => document.querySelector<HTMLElement>(`[data-setting-id="github:${id}"]`)!
+  const value = (id: string) => line(id).querySelector('[data-slot="setting-value"]')!.textContent
+  const opened = () => [...document.querySelectorAll('[data-slot="setting-row"][data-open]')]
+  const open = async (
+    data?: (d: FixtureServer['data']) => void,
+    entry = '/admin/storage/connections',
+    delay?: (method: string, url: string) => number | Promise<unknown>,
+  ) => {
+    m = await mount(routes, { entries: [entry], signIn: true, delay, fixtures: { mode: 'accounts', data } })
+    await settle(() => line('github') !== null, 'the line')
+  }
+  const replace = (label: string) => click(document.querySelector(`[aria-label="${tg.admin.replaceOf(label)}"]`))
+  const save = () => button(tg.admin.save)
+
+  it('says on the closed line whether each platform is set up, or has a problem', async () => {
+    await open()
+    expect(value('github')).toBe(tg.admin.stateUnset)
+    await m!.unmount()
+    m = undefined
+    await open((d) => {
+      githubApp(d)
+      githubProviderMore(d, 'corp', { missing: ['contents'] })
+    })
+    await settle(() => line('corp') !== null, 'the second line')
+    expect(value('github')).toBe(tg.admin.stateSet)
+    expect(value('corp')).toBe(tg.admin.stateProblem)
+    expect(opened()).toHaveLength(0)
+    await openLine('github:corp')
+    expect(text()).toContain(tg.admin.missing(['contents']))
+  })
+
+  it.each([
+    ['anyAccount', { anyAccount: false }],
+    ['push events', { pushEvents: false }],
+    ['no public address', { callbackUrl: '' }],
+    ['gaps', { gaps: [{ installationId: 1, account: 'a', missing: ['contents'] }] }],
+  ])('has a problem: %s', async (_, over) => {
+    await open((d) => {
+      githubApp(d)
+      Object.assign(d.area.connections.github!, over)
+    })
+    expect(value('github')).toBe(tg.admin.stateProblem)
+  })
+
+  it('opens one line at a time, keeps what was typed, marks it and undoes it', async () => {
+    await open((d) => {
+      githubApp(d)
+      githubProviderMore(d, 'corp')
+    })
+    await settle(() => line('corp') !== null, 'the second line')
+    await openLine('github:github')
+    expect(save()).toBeUndefined()
+    await replace(tg.admin.clientSecret)
+    expect((document.activeElement as HTMLInputElement).type).toBe('password')
+    await type(document.activeElement as HTMLInputElement, 'typed')
+    expect(save()).toBeDefined()
+    await openLine('github:corp')
+    await settle(() => opened().length === 1, 'one line open')
+    expect(line('github').hasAttribute('data-changed')).toBe(true)
+    await openLine('github:github')
+    expect(line('github').querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe('typed')
+    await click(line('github').querySelector('[data-slot="undo-row"]'))
+    await settle(() => !line('github').hasAttribute('data-changed'), 'the change given up')
+    expect(line('github').querySelector('input[type="password"]')).toBeNull()
+    expect(save()).toBeUndefined()
+    expect(m!.requests.some((r) => r.method === 'PUT')).toBe(false)
+  })
+
+  it('opens the line of a refused save again and says it there', async () => {
+    const held = hold('PUT', /providers\/github$/)
+    await open(
+      (d) => {
+        githubApp(d)
+        githubProviderMore(d, 'corp')
+      },
+      undefined,
+      held.delay,
+    )
+    await settle(() => line('corp') !== null, 'the second line')
+    await openLine('github:github')
+    await replace(tg.admin.clientId)
+    await type(document.activeElement as HTMLInputElement, 'Iv-other')
+    // Another client id wants its secret: the field for it is opened.
+    await click(save())
+    await settle(() => line('github').querySelector('input[type="password"]') !== null, 'the secret asked for')
+    expect(line('github').textContent).toContain(tg.admin.needSecret)
+    await type(line('github').querySelector<HTMLInputElement>('input[type="password"]')!, 'wrong')
+    m!.fx.fail('PUT', '/api/admin/providers/github', 400, { code: 'client_rejected' }, { times: 1 })
+    await click(save())
+    await openLine('github:corp')
+    await settle(() => opened().length === 1, 'the other line')
+    expect(line('github').hasAttribute('data-open')).toBe(false)
+    await held.release()
+    await settle(() => line('github').textContent!.includes(tg.admin.errors.codes.client_rejected), 'the refusal')
+    expect(line('github').hasAttribute('data-open')).toBe(true)
+  })
+
+  it('opens the line GitHub sent the browser back for, with the message and the focus on it', async () => {
+    await open((d) => {
+      githubApp(d)
+      githubProviderMore(d, 'corp')
+    }, '/admin/storage/connections?connection_app_error=app_in_use&provider=corp')
+    await settle(() => line('corp')?.hasAttribute('data-open') === true, 'the line')
+    const alert = line('corp').querySelector('[role="alert"]')!
+    expect(alert.textContent).toContain(tg.admin.returned.app_in_use)
+    expect(document.activeElement).toBe(alert)
+    expect(line('github').hasAttribute('data-open')).toBe(false)
   })
 })

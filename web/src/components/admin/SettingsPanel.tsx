@@ -548,20 +548,20 @@ const STACKED =
   '@max-[14rem]:grid-flow-row @max-[14rem]:rounded-2xl @max-[14rem]:*:rounded-xl @max-[14rem]:*:data-[slot=segmented-indicator]:hidden @max-[14rem]:*:aria-checked:bg-background @max-[14rem]:*:aria-checked:shadow-sm'
 
 // Which rows are open. The page keeps it, as a row is drawn anew when its setting is saved; a row that stands alone keeps
-// its own.
+// its own. `single`: opening one closes the one before.
 const OpenRows = createContext<{ open: ReadonlySet<string>; set: (id: string, open: boolean) => void } | null>(null)
-export function OpenRowsProvider({ children }: { children: ReactNode }) {
+export function OpenRowsProvider({ single = false, children }: { single?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const set = useCallback(
     (id: string, on: boolean) =>
       setOpen((o) => {
         if (o.has(id) === on) return o
-        const next = new Set(o)
+        const next = new Set(on && single ? [] : o)
         if (on) next.add(id)
         else next.delete(id)
         return next
       }),
-    [],
+    [single],
   )
   return <OpenRows.Provider value={useMemo(() => ({ open, set }), [open, set])}>{children}</OpenRows.Provider>
 }
@@ -569,7 +569,7 @@ export function OpenRowsProvider({ children }: { children: ReactNode }) {
 // One setting is one line: its name, and at the end what it is now (a switch where it is one). What it does, the control
 // of any other value and the rule for the layers below are under the line, which opens. The line says the rule only where
 // it is not the usual one. A changed row has a bar at its left edge and says so in words; one that was refused opens.
-function SettingLine({
+export function SettingLine({
   rowId,
   settingKey,
   titleId,
@@ -586,6 +586,9 @@ function SettingLine({
   help,
   message,
   foot,
+  icon,
+  valueIcon,
+  openNow = false,
   children,
 }: {
   rowId: string
@@ -609,6 +612,10 @@ function SettingLine({
   help?: string
   message: RowMessage | null | undefined
   foot?: ReactNode
+  // A mark before the name, a mark before the value, and a reason from outside to open the line (as it comes true).
+  icon?: ReactNode
+  valueIcon?: ReactNode
+  openNow?: boolean
   // What is under the line; nothing where the line is all there is.
   children?: ReactNode
 }) {
@@ -621,6 +628,10 @@ function SettingLine({
     if (refused) setOpen(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refused])
+  useEffect(() => {
+    if (openNow) setOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openNow])
   const panel = useId()
   const folds = !!children || !!help
   const arrow = (
@@ -647,6 +658,7 @@ function SettingLine({
             setOpen(!open)
         }}
       >
+        {icon && <span className="shrink-0">{icon}</span>}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span id={titleId} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
             {name}
@@ -677,6 +689,19 @@ function SettingLine({
         </div>
         {control}
         {control && !folds && <span className="size-4 shrink-0" aria-hidden="true" />}
+        {/* A line with nothing under it (a fact) shows its value whole, in the same column. */}
+        {!control && !folds && value && (
+          <>
+            <span
+              data-slot="setting-value"
+              className="flex max-w-[65%] min-w-0 items-center gap-1.5 text-right text-sm [overflow-wrap:anywhere]"
+            >
+              {valueIcon}
+              <span className="min-w-0">{value}</span>
+            </span>
+            <span className="size-4 shrink-0" aria-hidden="true" />
+          </>
+        )}
         {folds && (
           <button
             type="button"
@@ -693,6 +718,7 @@ function SettingLine({
                 className={`flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere] ${muted ? 'text-muted-foreground' : ''}`}
               >
                 {held && <Lock className="size-3.5 shrink-0" aria-hidden="true" />}
+                {valueIcon}
                 <span className="line-clamp-2 min-w-0">{value}</span>
               </span>
             )}

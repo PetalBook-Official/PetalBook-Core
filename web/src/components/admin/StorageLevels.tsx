@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId } from 'react'
 import type { OwnLevel, StoragePreview, StoragePreviewCounts } from '@/api/types'
 import { Radio } from '@/components/ui/radio'
 import { Reveal } from '@/components/ui/motion'
@@ -9,37 +9,27 @@ import { ts } from '@/i18n/storage'
 
 export const LEVELS: readonly OwnLevel[] = ['off', 'suggest', 'new', 'all']
 
-// The four levels, one under another. `every`: each says what it does; else only the chosen one does. A refusal of the
-// chosen one stands beside it.
+// The four levels, one under another. `every`: each says what it does; else only the chosen one does.
 export function LevelChoice({
   label,
   value,
   onChange,
   every,
-  refused,
   disabled,
 }: {
   label: string
   value: OwnLevel
   onChange: (level: OwnLevel) => void
   every: boolean
-  refused: string
   disabled: boolean
 }) {
   const r = ts.admin.remotes
-  // The save bar is at the foot of the page: a refusal is brought into view, where its reason is.
-  const at = useRef<HTMLSpanElement>(null)
   const id = useId()
-  useEffect(() => {
-    if (refused) at.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [refused])
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-1" data-slot="level-choice">
+    <div role="radiogroup" aria-label={label} className="-mx-3 grid gap-1" data-slot="level-choice">
       {LEVELS.map((level) => {
         const chosen = level === value
         const said = every || chosen
-        const no = chosen && refused
-        const described = [said ? `${id}-${level}-help` : '', no ? `${id}-${level}-no` : ''].filter(Boolean).join(' ')
         return (
           <label
             key={level}
@@ -53,24 +43,13 @@ export function LevelChoice({
               disabled={disabled}
               onChange={() => onChange(level)}
               aria-label={r.scopeOptions[level]}
-              aria-describedby={described || undefined}
+              aria-describedby={said ? `${id}-${level}-help` : undefined}
             />
             <span className="min-w-0">
               <span className="block font-medium">{r.scopeOptions[level]}</span>
               {said && (
                 <span id={`${id}-${level}-help`} className="block text-xs text-muted-foreground">
                   {r.scopeHelp[level]}
-                </span>
-              )}
-              {no && (
-                <span
-                  id={`${id}-${level}-no`}
-                  ref={at}
-                  role="alert"
-                  className="pb-fade mt-1 block text-xs text-destructive"
-                  data-slot="level-refused"
-                >
-                  {refused}
                 </span>
               )}
             </span>
