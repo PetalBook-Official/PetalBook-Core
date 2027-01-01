@@ -129,6 +129,8 @@ export function showSpot(spot: Spot, path: string) {
     const found = locate(spot)
     if (!found) return
     marked = found
+    // A row that keeps its control behind a press is opened.
+    found.querySelector<HTMLElement>('[data-spot-opens][aria-expanded="false"]')?.click()
     show()
     mark(found)
     if (found.parentElement) grown?.observe(found.parentElement)

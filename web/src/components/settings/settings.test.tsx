@@ -14,9 +14,11 @@ import { tsg } from '@/i18n/setup'
 import { ts as tst } from '@/i18n/storage'
 import { tmo } from '@/i18n/moderation'
 import { to } from '@/i18n/onboard'
-import { tp } from '@/i18n/people'
 import { ts } from '@/i18n/signin'
 import {
+  openLines,
+  pickInLine,
+  profileRow,
   featuresAnswered,
   byLabel,
   byText,
@@ -25,12 +27,12 @@ import {
   locationState,
   locationText,
   mount,
-  pickFromMenu,
   press,
   settle,
   type,
   type FxMounted,
 } from '@/testing/harness'
+import { tu } from '@/i18n/usage'
 import SettingsRoute from './SettingsRoute'
 
 // The dialog is built only when it is open, and each section is a different
@@ -139,7 +141,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(heading()).toBe(t.settingsUi.sections.profile)
     expect(dialog()!.querySelector('input[autocomplete="name"]')).toBeNull()
     expect(dialog()!.querySelector('[data-slot="profile-values"]')!.textContent).toContain('管理员')
-    await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     expect(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!.value).toBe(
       '管理员',
@@ -154,7 +156,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await settle(() => panelText().includes(ts.methods.addTitle), 'security loaded')
     expect(heading()).toBe(t.settingsUi.sections.security)
     expect(document.querySelector('input[type="password"]')).toBeNull()
-    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
+    await pickInLine(document.querySelector('[data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => document.querySelector('[data-slot="dialog-content"]') !== null, 'password dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
     expect(box.textContent).toContain(t.settings.newPassword)
@@ -167,7 +169,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
   it('security: the password dialog has its action in the footer, not in the form', async () => {
     await open('/settings/security')
     await settle(() => panelText().includes(ts.methods.addTitle), 'security loaded')
-    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
+    await pickInLine(document.querySelector('[data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input[type="password"]') !== null, 'dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
     const foot = box.querySelector<HTMLElement>('[data-slot="dialog-footer"]')
@@ -209,7 +211,8 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('general: the space name and its inbox folder, both editable for the owner', async () => {
     await open('/settings/general')
-    await settle(() => panelText().includes(t.inboxSetting.title), 'general')
+    await settle(() => page().querySelectorAll('[data-spot-opens]').length >= 2, 'general')
+    await openLines(page())
     const inputs = [...page().querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
     expect(inputs.map((i) => i.value)).toEqual(['我的笔记', expect.any(String)])
     expect(inputs.every((i) => !i.readOnly)).toBe(true)
@@ -224,14 +227,23 @@ describe('the settings dialog, accounts mode, administrator', () => {
         data: (d) => void (d.spaces[0].info.readOnly = { quota: 'bytes', scope: 'person', limit: 10, used: 20 }),
       },
     })
-    await settle(() => panelText().includes(t.inboxSetting.title), 'general')
+    await settle(() => page().querySelector('[aria-labelledby="inbox-title"] [data-spot-opens]') !== null, 'general')
+    await openLines(page())
+    // The name is its value and why, with nothing to open.
+    const name = page().querySelector('[aria-labelledby="space-name-title"]')!
+    expect(name.querySelector('[data-spot-opens]')).toBeNull()
+    expect(name.textContent).toContain(tu.readOnly.title('bytes', 'person'))
     const inputs = [...page().querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
-    expect(inputs.map((i) => i.readOnly)).toEqual([true, false])
+    expect(inputs.map((i) => i.readOnly)).toEqual([false])
   })
 
   it('general: renaming the space saves it', async () => {
     await open('/settings/general')
-    await settle(() => panelText().includes(t.spaces.nameLabel), 'general')
+    await settle(
+      () => page().querySelector('[aria-labelledby="space-name-title"] [data-spot-opens]') !== null,
+      'general',
+    )
+    await openLines(page().querySelector('[aria-labelledby="space-name-title"]')!)
     const name = page().querySelector<HTMLInputElement>('input')!
     await type(name, '新名字')
     await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.spaces.save))
@@ -414,12 +426,11 @@ describe('the settings dialog, single-user mode', () => {
   it('general: the name and the inbox are shown, not editable', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    // (the automatic cleanup's switch and days are the space's own settings and are editable here too)
-    const inputs = [...page().querySelectorAll<HTMLInputElement>('input:not([type="file"])')].filter(
-      (i) => !i.closest('[aria-labelledby="auto-cleanup-title"], [data-slot="home-text"]'),
-    )
-    expect(inputs).toHaveLength(2)
-    expect(inputs.every((i) => i.readOnly)).toBe(true)
+    for (const row of ['space-name-title', 'inbox-title']) {
+      const section = page().querySelector(`[aria-labelledby="${row}"]`)!
+      expect(section.querySelector('[data-spot-opens], input')).toBeNull()
+    }
+    expect(panelText()).toContain(t.general.nameReadOnly)
     expect(panelText()).toContain(t.inboxSetting.readOnly)
   })
 

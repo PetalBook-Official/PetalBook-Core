@@ -1232,7 +1232,6 @@ export const zhTW = {
     nameReadOnly: '單人模式下空間名稱不能在這裡變更。',
     noManage: '只有擁有者可以變更空間的名稱和收件匣。',
     checkTitle: '問題',
-    checkLink: '檢視問題',
     checkCount: (n: number) => `現在有 ${n} 個問題。`,
     checkNone: '現在沒有發現問題。',
     checkDot: '有問題',
@@ -1242,7 +1241,6 @@ export const zhTW = {
         '每天一次，清理沒有被任何頁面和草稿引用、且存放時間足夠長的附件。清理作為一次提交記錄，30 天內可在「問題」頁還原。',
       descriptionGone:
         '每天一次，清理沒有被任何頁面和草稿引用、且存放時間足夠長的附件。30 天內可在「問題」頁還原；之後將永久刪除，頁面的舊版本中也不再顯示。',
-      enabled: '每天自動清理',
       days: '存放滿多少天後清理',
       skipped: '超出額度、已封存、已停用或遠端需要處理的空間不會被每天的清理處理。',
       daysHelp: (min: number, max: number) => `${min} 到 ${max} 天，從附件進入空間起算。`,

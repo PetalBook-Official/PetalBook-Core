@@ -219,9 +219,7 @@ export const groupsZhCN = {
   },
   account: {
     title: '我的组',
-    adminOf: '你是这个组的管理员',
     none: '你不属于任何组。',
-    all: (n: number) => `查看全部 ${n} 个组`,
     search: '搜索组',
     noMatch: '没有匹配的组。',
     source: { local: '本地', synced: '同步' },

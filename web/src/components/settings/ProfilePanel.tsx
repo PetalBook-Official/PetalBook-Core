@@ -1,16 +1,15 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { MailCheck, Pencil } from 'lucide-react'
+import { useState } from 'react'
+import { MailCheck } from 'lucide-react'
 import { api, ApiError } from '@/api/client'
 import { useAccount, useAuthProviders, useSession } from '@/api/hooks'
 import type { AccountInfo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
-import { SettingsSection } from './SettingsParts'
+import { SettingsBlock, SettingsLine, SettingsSection } from './SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { EditProfileDialog, PendingEmail } from '@/components/people/ProfileDialogs'
 import { lang, t } from '@/i18n'
@@ -24,7 +23,6 @@ import { AccountDataSection } from './AccountDataSection'
 import { DeleteAccountSection } from './DeleteAccountSection'
 import { EmailsSection } from './EmailsSection'
 import { PictureActions } from './PictureSection'
-import { VALUE_COLUMNS } from '@/lib/density'
 import { SECTION_STACK } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
 
@@ -56,81 +54,33 @@ function Sections({ account }: { account: AccountInfo }) {
     <>
       <Profile account={account} multiple={multiple} />
       {multiple && <EmailsSection account={account} />}
-      <MyGroups account={account} />
-      <AccountDataSection />
-      {/* Last on the page: deleting the account (docs/api.md, "Deleting your own account"). */}
-      <DeleteAccountSection username={account.user.username} />
+      <SettingsBlock>
+        <MyGroups account={account} />
+        <AccountDataSection />
+        {/* Last on the page: deleting the account (docs/api.md, "Deleting your own account"). */}
+        <DeleteAccountSection username={account.user.username} />
+      </SettingsBlock>
     </>
-  )
-}
-
-// How many groups the profile itself shows, in two lines at most.
-const GROUPS_SHOWN = 6
-
-// The groups the person is in: names only, as everyone may see them. The first few stand here; with more than that
-// (or more than fit) a dialog has all of them.
-function MyGroups({ account }: { account: AccountInfo }) {
-  const groups = account.groups ?? []
-  const [all, setAll] = useState(false)
-  const list = useRef<HTMLUListElement>(null)
-  const [clipped, setClipped] = useState(false)
-  useLayoutEffect(() => {
-    const ul = list.current
-    if (!ul) return
-    const measure = () =>
-      setClipped(
-        Array.from(ul.children as HTMLCollectionOf<HTMLElement>).some(
-          (li) => li.offsetTop >= ul.clientHeight && ul.clientHeight > 0,
-        ),
-      )
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(measure)
-    watch.observe(ul)
-    return () => watch.disconnect()
-  }, [account.groups])
-  return (
-    <SettingsSection title={tg.account.title} id="my-groups-heading">
-      {groups.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tg.account.none}</p>
-      ) : (
-        <>
-          {/* Two lines of chips (20 px each, 8 apart); what would start a third is cut off whole. */}
-          <ul ref={list} className="relative flex max-h-12 flex-wrap gap-2 overflow-hidden" data-slot="my-groups">
-            {groups.slice(0, GROUPS_SHOWN).map((g) => (
-              <li key={g.id} className="flex max-w-full min-w-0">
-                <GroupChip group={g} />
-              </li>
-            ))}
-          </ul>
-          {(groups.length > GROUPS_SHOWN || clipped) && (
-            <Button type="button" variant="outline" className="self-start" onClick={() => setAll(true)}>
-              {tg.account.all(groups.length)}
-            </Button>
-          )}
-        </>
-      )}
-      <AllGroups groups={groups} open={all} onOpenChange={setAll} />
-    </SettingsSection>
   )
 }
 
 type Membership = NonNullable<AccountInfo['groups']>[number]
 
-// A long name is cut with "…"; what follows it stays.
-function GroupChip({ group: g }: { group: Membership }) {
+// The groups the person is in: how many, and a dialog with all of them.
+function MyGroups({ account }: { account: AccountInfo }) {
+  const groups = account.groups ?? []
+  const [all, setAll] = useState(false)
   return (
-    <Badge
-      variant={g.source === 'synced' ? 'secondary' : 'outline'}
-      className="max-w-full min-w-0 shrink justify-start gap-0"
-      title={g.admin ? `${g.name} · ${tg.account.adminOf}` : g.name}
-    >
-      <span className="truncate">{g.name}</span>
-      <span className="shrink-0 whitespace-pre">
-        {` · ${tg.account.source[g.source]}`}
-        {g.admin && ` · ${tg.admin.adminBadge}`}
-      </span>
-    </Badge>
+    <>
+      <SettingsLine
+        title={tg.account.title}
+        headingId="my-groups-heading"
+        value={groups.length === 0 ? tg.account.none : groups.length}
+        onPress={groups.length === 0 ? undefined : () => setAll(true)}
+        buttonProps={{ 'data-slot': 'my-groups' }}
+      />
+      <AllGroups groups={groups} open={all} onOpenChange={setAll} />
+    </>
   )
 }
 
@@ -188,53 +138,68 @@ function AllGroups({
   )
 }
 
-// The values, read-only: the avatar, name, username, email and language. One button edits name, username, email (the
-// new address is verified) and language in a dialog; the avatar is changed by pressing it. The password is in Security only.
+// What is set: the avatar, name, username, email and language. Pressing a value opens the dialog that edits name,
+// username, email (the new address is verified) and language; the avatar is changed by pressing it. The password is in
+// Security only.
 function Profile({ account, multiple }: { account: AccountInfo; multiple: boolean }) {
   const [editing, setEditing] = useState(false)
   const user = account.user
   const language = languageName(lang)
+  const edit = () => setEditing(true)
+  const providers = useAuthProviders(true)
+  const mailOn = providers.data?.forgot === true
+  // Whether it counts is said of the one address; with several, their list says it of each.
+  const one = !multiple && !!user.email
+  const undeliverable = one && !!account.emails?.find((e) => e.primary)?.undeliverable
+  const verification = useVerification(user)
   return (
     <SettingsSection title={t.settings.profile} id="profile-heading">
-      {/* The name and the username are the first of the values under it: they are not said twice. */}
-      <PictureActions user={user}>
-        <Button type="button" variant="outline" className="ml-auto" onClick={() => setEditing(true)}>
-          <Pencil aria-hidden="true" />
-          {tp.profile.editProfile}
-        </Button>
-      </PictureActions>
-      {/* Each value beside its name, at every width and with a mouse too; under each other only in a very narrow box. */}
-      <dl
-        className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm @max-[14rem]:grid-cols-1 @xl:grid-cols-[8rem_minmax(0,1fr)] ${VALUE_COLUMNS}`}
-        data-slot="profile-values"
-      >
-        <dt className="text-muted-foreground">{tp.profile.name}</dt>
-        <dd className="min-w-0 break-words">{user.name}</dd>
-        <dt className="text-muted-foreground">{tp.profile.username}</dt>
-        <dd className="min-w-0 break-words">{user.username}</dd>
-        <dt className="text-muted-foreground">{tp.profile.email}</dt>
-        <dd className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="break-all">{user.email || tp.profile.noEmail}</span>
-          {/* Whether it counts stands beside the address it is about. */}
-          {user.email && !multiple && (
-            <EmailVerification user={user} undeliverable={!!account.emails?.find((e) => e.primary)?.undeliverable} />
-          )}
-          <Reveal open={!!account.emailPending} className="basis-full">
-            {account.emailPending && <PendingEmail user={user} pending={account.emailPending} />}
-          </Reveal>
-        </dd>
-        <dt className="text-muted-foreground">{tp.profile.language}</dt>
-        <dd>{language}</dd>
-      </dl>
+      <PictureActions user={user} />
+      <SettingsBlock data-slot="profile-values">
+        <SettingsLine title={tp.profile.name} value={user.name} onPress={edit} />
+        <SettingsLine title={tp.profile.username} value={user.username} onPress={edit} />
+        <SettingsLine
+          title={tp.profile.email}
+          // What a verified address is for; without mail there is no resetting a password.
+          help={one && mailOn ? tm.account.help : undefined}
+          value={
+            <>
+              <span className="block break-all">{user.email || tp.profile.noEmail}</span>
+              {one && user.emailVerified && !undeliverable && (
+                <span className="block text-xs" data-slot="email-verification">
+                  {tm.account.verified}
+                </span>
+              )}
+            </>
+          }
+          onPress={edit}
+          below={
+            <>
+              {one && (!user.emailVerified || undeliverable) && (
+                <EmailVerification user={user} undeliverable={undeliverable} mailOn={mailOn} {...verification} />
+              )}
+              {one && user.emailVerified && !undeliverable && verification.message && (
+                <div className="px-3 pb-2">
+                  <FormMessage tone={verification.message.tone}>{verification.message.text}</FormMessage>
+                </div>
+              )}
+              <Reveal open={!!account.emailPending}>
+                <div className="px-3 pb-2">
+                  {account.emailPending && <PendingEmail user={user} pending={account.emailPending} />}
+                </div>
+              </Reveal>
+            </>
+          }
+        />
+        <SettingsLine title={tp.profile.language} value={language} onPress={edit} />
+      </SettingsBlock>
       <EditProfileDialog user={user} open={editing} onOpenChange={setEditing} />
     </SettingsSection>
   )
 }
 
-// Whether the address counts, and a way to ask for the link that makes it count (when the server can send mail).
-function EmailVerification({ user, undeliverable }: { user: AccountInfo['user']; undeliverable: boolean }) {
-  const providers = useAuthProviders(true)
-  const mailOn = providers.data?.forgot === true
+// Asking for the link that makes the address count.
+function useVerification(user: AccountInfo['user']) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const ask = async () => {
@@ -257,18 +222,23 @@ function EmailVerification({ user, undeliverable }: { user: AccountInfo['user'];
     }
     setBusy(false)
   }
+  return { busy, message, ask }
+}
+
+// An address that does not count, or gets nothing: said under its row, without a press, with a way to ask for the link
+// (when the server can send mail).
+function EmailVerification({
+  user,
+  undeliverable,
+  mailOn,
+  busy,
+  message,
+  ask,
+}: { user: AccountInfo['user']; undeliverable: boolean; mailOn: boolean } & ReturnType<typeof useVerification>) {
   return (
-    <div className="contents" data-slot="email-verification">
-      <Badge variant={user.emailVerified ? 'secondary' : 'outline'}>
-        {user.emailVerified ? tm.account.verified : tm.account.unverified}
-      </Badge>
+    <div className="flex flex-wrap items-center justify-end gap-2 px-3 pb-2" data-slot="email-verification">
+      <Badge variant="outline">{user.emailVerified ? tm.account.verified : tm.account.unverified}</Badge>
       {undeliverable && <Badge variant="outline">{tm.emails.undeliverable}</Badge>}
-      {/* What a verified address is for; without mail there is no resetting a password. */}
-      {mailOn && (
-        <div className="relative z-10 -my-1.5 pointer-coarse:-my-2">
-          <HelpPopover label={t.settingsUi.about(tm.emails.title)}>{tm.account.help}</HelpPopover>
-        </div>
-      )}
       {!user.emailVerified && mailOn && (
         <Button type="button" size="sm" variant="outline" busy={busy && tm.account.sending} onClick={() => void ask()}>
           <MailCheck aria-hidden="true" />

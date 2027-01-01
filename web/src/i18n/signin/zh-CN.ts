@@ -264,7 +264,6 @@ export const signinZhCN = {
   methods: {
     title: '登录方式',
     help: '这个账号的所有登录方式，以及各自的添加时间和上次登录时间。',
-    columns: { method: '方式', added: '添加时间', lastUsed: '上次登录', actions: '操作' },
     password: '密码',
     passkey: '通行密钥',
     identity: '已关联的登录方式',
@@ -273,7 +272,6 @@ export const signinZhCN = {
     // Of sign-ins alone, not of verifications (docs/api.md, `methods`).
     lastUsed: (date: string) => `上次登录 ${date}`,
     neverUsed: '还没有用它登录过',
-    actionsFor: (name: string) => `${name} 的操作`,
     onlyWay: '这是你唯一的登录方式，请先添加另一种。',
     addTitle: '添加登录方式',
     addHelp: '添加后即可用它登录这个账号。',

@@ -34,7 +34,7 @@ import {
   text,
   wait,
 } from '@/testing/appScene'
-import { appFeaturesAnswered, click, installDomShims, settle, type, openSubmenu } from '@/testing/harness'
+import { profileRow, appFeaturesAnswered, click, installDomShims, settle, type, openSubmenu } from '@/testing/harness'
 import { answer, answerSignOut, question, signOutQuestion } from '@/testing/question'
 
 beforeAll(installDomShims)
@@ -1137,7 +1137,7 @@ it('a profile saved by one person, answered after another signed in elsewhere, i
     twoOrgs(d)
     withOthers(d)
   }, '/settings/profile')
-  const edit = () => button(tp.profile.editProfile)
+  const edit = () => profileRow()
   await settle(() => edit() !== null, 'the profile')
   await click(edit())
   const name = () => document.querySelector<HTMLInputElement>('[role="dialog"] form input[value]:not([type="file"])')
@@ -1211,7 +1211,7 @@ it('what is sent from a page left so is not sent in the name of another who sign
     twoOrgs(d)
     withOthers(d)
   }, '/settings/profile')
-  const edit = () => button(tp.profile.editProfile)
+  const edit = () => profileRow()
   await settle(() => edit() !== null, 'the profile')
   await wait(500)
   await click(edit())

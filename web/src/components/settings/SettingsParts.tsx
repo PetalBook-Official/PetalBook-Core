@@ -1,8 +1,20 @@
-import { createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
+import { Link, useLocation } from 'react-router'
 import {
   ArrowDownUp,
   Bell,
   Building2,
+  ChevronDown,
+  ChevronRight,
   Globe,
   HardDrive,
   Info,
@@ -287,6 +299,161 @@ export function SettingsField({
       <SettingsRow {...row} headingId={said ? undefined : id} />
       {below}
     </section>
+  )
+}
+
+// Rows of a settings page that shows what is set now and keeps the rest behind a press: one light grey block, one thing
+// per row, no lines between them.
+export function SettingsBlock({ children, className = '', ...props }: ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="settings-block"
+      {...props}
+      className={`flex min-w-0 flex-col rounded-xl bg-muted/60 py-1 empty:hidden ${className}`}
+    >
+      {children}
+    </div>
+  )
+}
+
+const LINE_PRESS =
+  'flex min-w-0 cursor-pointer items-center justify-end gap-1.5 rounded-lg py-2 text-right outline-none pointer-coarse:min-h-11 after:absolute after:inset-0 after:rounded-xl after:transition-colors after:duration-fast hover:after:bg-foreground/[0.03] keys:focus-visible:after:ring-2 keys:focus-visible:after:ring-ring/50 disabled:cursor-default disabled:hover:after:bg-transparent'
+
+// One row of a block: the name (with its "?"), what is set now in grey, and a chevron where a press does something.
+// `panel` is what the press opens under the row (the row stays, and closes it again); `onPress` or `to` leads somewhere
+// else. A row with none of them is only read. The whole row is pressed, the "?" apart.
+export function SettingsLine({
+  title,
+  headingId,
+  help,
+  value,
+  wide = 'value',
+  address,
+  panel,
+  onPress,
+  to,
+  disabled,
+  note,
+  noteId,
+  below,
+  buttonProps,
+}: {
+  title: ReactNode
+  // The row is a section of its own: its name is the heading, and an address with this id after "#" opens it.
+  headingId?: string
+  help?: ReactNode
+  value?: ReactNode
+  // Which side takes the room: a long value (an address as a setting's value) or a long name (a device, an address in a
+  // list).
+  wide?: 'value' | 'title'
+  // The name is an address: it breaks anywhere, and on the narrowest screen the words beside it give it more room.
+  address?: boolean
+  panel?: ReactNode
+  onPress?: () => void
+  to?: string
+  disabled?: boolean
+  // How things stand, under the row, in view without a press.
+  note?: ReactNode
+  noteId?: string
+  // What needs attention, under the row, in view without a press.
+  below?: ReactNode
+  buttonProps?: Record<string, unknown>
+}) {
+  const own = useId()
+  const titleId = headingId ?? `${own}name`
+  const valueId = `${own}value`
+  const { hash, key } = useLocation()
+  const addressed = !!headingId && hash === `#${headingId}`
+  const [open, setOpen] = useState(addressed)
+  const [at, setAt] = useState(key)
+  if (at !== key) {
+    setAt(key)
+    if (addressed) setOpen(true)
+  }
+  const Wrap = headingId ? 'section' : 'div'
+  const Name = headingId ? 'h3' : 'span'
+  const label = headingId && typeof title === 'string' && help ? title : undefined
+  const pressable = !disabled && (panel !== undefined || !!onPress || !!to)
+  const shown = (
+    <>
+      <span id={valueId} className="min-w-0 [overflow-wrap:anywhere]">
+        {value}
+      </span>
+      {/* Down for what opens here, turned over while it is open; onward only for what leads to a page or a window. */}
+      {pressable &&
+        (panel !== undefined ? (
+          <ChevronDown
+            aria-hidden="true"
+            className={`size-4 shrink-0 text-muted-foreground/70 transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
+          />
+        ) : (
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/70" />
+        ))}
+    </>
+  )
+  const side = `${wide === 'value' ? 'flex-1' : `max-w-[55%] shrink-0 ${address ? 'max-[22rem]:max-w-[34%]' : ''}`} text-muted-foreground`
+  const press = {
+    ...buttonProps,
+    className: `${LINE_PRESS} ${side}`,
+    'aria-labelledby': value === undefined || value === null ? titleId : `${titleId} ${valueId}`,
+  }
+  return (
+    <Wrap aria-labelledby={headingId} className="flex min-w-0 flex-col">
+      <div className="relative flex min-h-12 items-stretch gap-3 px-3 text-sm" data-slot="settings-row">
+        <div
+          data-slot="settings-title"
+          className={`flex min-w-0 items-center gap-0.5 py-2 ${wide === 'value' ? 'max-w-[60%] shrink-0' : 'flex-1'}`}
+        >
+          <Name id={titleId} className={`min-w-0 font-medium ${address ? 'break-all' : '[overflow-wrap:anywhere]'}`}>
+            {title}
+          </Name>
+          {help && (
+            <div className="relative z-10 -my-1.5 shrink-0 pointer-coarse:-my-2">
+              <HelpPopover label={t.settingsUi.about(label ?? (typeof title === 'string' ? title : ''))}>
+                {help}
+              </HelpPopover>
+            </div>
+          )}
+        </div>
+        {to && !disabled ? (
+          <Link to={to} {...press}>
+            {shown}
+          </Link>
+        ) : panel !== undefined || onPress ? (
+          <button
+            type="button"
+            {...press}
+            disabled={disabled}
+            aria-expanded={panel !== undefined ? open : undefined}
+            // The search opens the row it has found (components/find/spot).
+            data-spot-opens={panel !== undefined ? '' : undefined}
+            onClick={() => {
+              if (panel !== undefined) setOpen(!open)
+              onPress?.()
+            }}
+          >
+            {shown}
+          </button>
+        ) : (
+          <div className={`flex min-w-0 items-center justify-end gap-1.5 py-2 text-right ${side}`}>
+            {shown}
+            {/* Words end where those beside a chevron do; a control ends at the edge. */}
+            {typeof value === 'string' && <span aria-hidden="true" className="size-4 shrink-0" />}
+          </div>
+        )}
+      </div>
+      {note && (
+        <p id={noteId} className="-mt-1 px-3 pb-2 text-xs break-words text-muted-foreground">
+          {note}
+        </p>
+      )}
+      {below}
+      {panel !== undefined && (
+        <Reveal open={open}>
+          <div className="flex flex-col gap-3 px-3 pt-1 pb-3 text-sm">{panel}</div>
+        </Reveal>
+      )}
+    </Wrap>
   )
 }
 

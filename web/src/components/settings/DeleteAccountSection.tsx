@@ -35,7 +35,7 @@ import { adminPath } from '@/lib/urls'
 import { useReachable } from '@/components/admin/useConsolePath'
 import { t } from '@/i18n'
 import { tda } from '@/i18n/deleteAccount'
-import { SettingsSection } from './SettingsParts'
+import { SettingsLine } from './SettingsParts'
 import { ACCOUNT_DATA_PATH, settingsPath } from './sections'
 import { useSettingsLink } from './useSettings'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
@@ -43,7 +43,7 @@ import { CARD_EDGE } from '@/lib/density'
 import { Radio } from '@/components/ui/radio'
 import { Reveal } from '@/components/ui/motion'
 
-// Delete account (docs/api.md, "Deleting your own account"), at the bottom of the profile: what deleting does, what
+// Delete account (docs/api.md, "Deleting your own account"), the last row of the profile. Pressing it shows what deleting does, what
 // keeps it from being done now (each with where to fix it), a way to export one's data first, and a dialog that shows
 // the plan, asks when (in the server's number of days, or now) and for the username typed. The request asks the person
 // to verify again (the client does it by itself), and ends every session: the page goes to the sign-in page, and a
@@ -55,53 +55,60 @@ export function DeleteAccountSection({ username }: { username: string }) {
   const p = plan.data
   const blocked = (p?.blockers.length ?? 0) > 0
   return (
-    <SettingsSection title={tda.title} id="delete-account-heading">
-      <div className="flex flex-col gap-3 text-sm" data-slot="delete-account">
-        <p>{tda.intro}</p>
-        {/* The line has its room while the number of days is read. */}
-        <p
-          key={p ? 'grace' : 'wait'}
-          className={`text-muted-foreground ${p ? 'pb-fade' : 'invisible'}`}
-          aria-hidden={!p}
-        >
-          {tda.grace(p?.graceDays ?? 30)}
-        </p>
-        {/* Mostly nothing keeps the deletion from being done: what does opens its room. */}
-        <Reveal open={(plan.isError && !p) || blocked}>
-          {plan.isError && !p ? (
-            <ErrorState
-              error={plan.error}
-              message={t.fmt.labeled(tda.loadFailed, plan.error.message)}
-              onRetry={() => void plan.refetch()}
-            />
-          ) : (
-            blocked && <Blockers blockers={p!.blockers} />
-          )}
-        </Reveal>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            render={<Link to={ACCOUNT_DATA_PATH} {...toData} />}
-            data-delete-account-export
-          >
-            <Download aria-hidden="true" />
-            {tda.exportFirst}
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={!p || blocked}
-            onClick={() => setOpen(true)}
-            data-delete-account-open
-          >
-            <Trash2 aria-hidden="true" />
-            {tda.open}
-          </Button>
-        </div>
-      </div>
+    <>
+      <SettingsLine
+        title={tda.title}
+        headingId="delete-account-heading"
+        buttonProps={{ 'data-delete-account-row': '' }}
+        panel={
+          <div className="flex flex-col gap-3" data-slot="delete-account">
+            <p>{tda.intro}</p>
+            {/* The line has its room while the number of days is read. */}
+            <p
+              key={p ? 'grace' : 'wait'}
+              className={`text-muted-foreground ${p ? 'pb-fade' : 'invisible'}`}
+              aria-hidden={!p}
+            >
+              {tda.grace(p?.graceDays ?? 30)}
+            </p>
+            {/* Mostly nothing keeps the deletion from being done: what does opens its room. */}
+            <Reveal open={(plan.isError && !p) || blocked}>
+              {plan.isError && !p ? (
+                <ErrorState
+                  error={plan.error}
+                  message={t.fmt.labeled(tda.loadFailed, plan.error.message)}
+                  onRetry={() => void plan.refetch()}
+                />
+              ) : (
+                blocked && <Blockers blockers={p!.blockers} />
+              )}
+            </Reveal>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                render={<Link to={ACCOUNT_DATA_PATH} {...toData} />}
+                data-delete-account-export
+              >
+                <Download aria-hidden="true" />
+                {tda.exportFirst}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={!p || blocked}
+                onClick={() => setOpen(true)}
+                data-delete-account-open
+              >
+                <Trash2 aria-hidden="true" />
+                {tda.open}
+              </Button>
+            </div>
+          </div>
+        }
+      />
       {open && p && <DeleteAccountDialog plan={p} username={username} onClose={() => setOpen(false)} />}
-    </SettingsSection>
+    </>
   )
 }
 
