@@ -5,7 +5,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { AppPages } from '@/components/layout/AppPages'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openLine } from '@/testing/settingsPage'
+import { openLine, revealSetting } from '@/testing/settingsPage'
 import { question } from '@/testing/question'
 import { AdminGate } from './AdminGate'
 
@@ -50,22 +50,26 @@ const pages: RouteObject[] = [
   },
 ]
 
+const failures = () =>
+  document.querySelector<HTMLInputElement>('[data-key="signin.maxFailures"] input:not([type="checkbox"])')
+
 describe('the guard of an administration settings page', () => {
   it('does not ask on opening or closing personal settings, and keeps the typed value', async () => {
     m = await mount(null, {
       signIn: true,
       fixtures: { mode: 'accounts' },
-      entries: ['/admin/security'],
+      entries: ['/admin/security/settings'],
       routes: [{ path: '*', element: <AppPages routes={pages} dialog={<Dialog />} /> }],
     })
-    await openLine('security:maxFailures')
-    await type(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!, '12')
+    await revealSetting('signin.maxFailures')
+    await openLine('site:signin.maxFailures')
+    await type(failures()!, '12')
     await click(document.querySelector('[data-testid="open"]'))
     await settle(() => document.querySelector('[data-testid="close"]') !== null, 'the dialog')
     expect(locationText()).toBe('/settings/preferences')
     await click(document.querySelector('[data-testid="close"]'))
-    await settle(() => locationText() === '/admin/security', 'closed')
+    await settle(() => locationText() === '/admin/security/settings', 'closed')
     expect(question()).toBeNull()
-    expect(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('12')
+    expect(failures()!.value).toBe('12')
   })
 })

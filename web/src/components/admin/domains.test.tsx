@@ -19,7 +19,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
-import { pressSave, openRows } from '@/testing/settingsPage'
+import { pressSave, openRows, revealSetting } from '@/testing/settingsPage'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -165,14 +165,13 @@ describe("a tenant's email domains", () => {
 
   it('switching the feature off while tenants use it shows what stops and asks for the count first', async () => {
     await open(
-      () => '/admin/settings',
+      () => '/admin/tenants/settings',
       (d, id) => {
         d.admin.domains[id] = [{ ...newDomain('acme.example', at, at), state: 'verified', verifiedAt: at }]
       },
     )
     const row = () => document.querySelector<HTMLElement>('[data-slot="setting-row"][data-key="features.domains"]')
-    await settle(() => row() !== null, 'the row')
-    await openRows()
+    await revealSetting('features.domains')
     const sw = row()!.querySelector<HTMLButtonElement>('[role="switch"]')!
     await click(sw)
     await pressSave()

@@ -113,6 +113,8 @@ describe('the administration held by an emergency proof', () => {
     const here = () => q('[data-slot="admin-page-content"]')
     await settle(() => here() !== null, 'the administration', 750)
     const lines = new Set<string>()
+    // Settings edited by a control of a page rather than by a line.
+    const forms = new Set<string>()
     for (const key of TABS) {
       const [section, tab] = key.split('/') as [string, string]
       const link = (to: string) => q(`a[href="/admin/t/${proof.held!.tenant}/${to}"]`)
@@ -128,7 +130,11 @@ describe('the administration held by an emergency proof', () => {
         await click(fold)
       for (const row of document.querySelectorAll('[data-slot="admin-page-content"] [data-key]'))
         lines.add(row.getAttribute('data-key')!)
+      for (const part of document.querySelectorAll('[data-slot="admin-page-content"] [data-edits]'))
+        for (const edited of part.getAttribute('data-edits')!.split(' ')) forms.add(edited)
     }
+    // The role of who joins by a domain, beside the domains, with none verified; no other key comes by a control.
+    expect([...forms]).toEqual(['domains.joinRole'])
     expect([...lines].sort()).toEqual(KEYS.filter((k) => !NOT_LINES.includes(k)))
     // Every request of the administration is one the proof reaches.
     const beyond = m.requests

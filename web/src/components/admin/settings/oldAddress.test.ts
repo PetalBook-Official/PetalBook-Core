@@ -29,10 +29,11 @@ const PATHS: [string, string | null, string | null][] = [
   ['/admin/settings/secrets', '/admin/status/secrets', null],
   ['/admin/settings/general', null, null],
   ['/admin/security/signin', '/admin/security/settings', '/admin/security/sso'],
-  ['/admin/storage/rules', null, null],
-  ['/admin/storage/budget', null, null],
-  ['/admin/storage/site', null, null],
-  ['/admin/storage/bucket', null, null],
+  // Only the site had these pages.
+  ['/admin/storage/rules', '/admin/storage/settings?setting=storage.remotes.scope', null],
+  ['/admin/storage/budget', '/admin/storage/usage?open=budget', null],
+  ['/admin/storage/site', '/admin/storage/connections?open=site', null],
+  ['/admin/storage/bucket', '/admin/storage/connections?open=bucket', null],
   ['/admin/storage/connections', null, null],
   ['/admin/users/all', null, null],
 ]

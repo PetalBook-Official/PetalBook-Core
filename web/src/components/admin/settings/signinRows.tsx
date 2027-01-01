@@ -6,6 +6,7 @@ import { useSecuritySettings } from '@/api/admin'
 import type { LoginMode, SecuritySettings, SiteSetting } from '@/api/types'
 import { Radio } from '@/components/ui/radio'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Reveal } from '@/components/ui/motion'
 import { tsec } from '@/i18n/security'
 import { tt } from '@/i18n/tenants'
 import { CARD_EDGE } from '@/lib/density'
@@ -211,12 +212,15 @@ export function useSigninRows(all: readonly SiteSetting[], on: boolean): (s: Sit
           value === 'account' && s.site.value !== 'account'
             ? { title: tsec.lockout.confirmTitle, text: tsec.lockout.confirmHelp, confirm: tsec.lockout.confirm }
             : null
-        extra.below = (value) =>
-          value === 'account' ? (
-            <p role="alert" className={WARNING} data-slot="scope-warning">
-              {tsec.lockout.accountWarning}
-            </p>
-          ) : null
+        extra.below = (value) => (
+          <Reveal open={value === 'account'}>
+            {value === 'account' ? (
+              <p role="alert" className={WARNING} data-slot="scope-warning">
+                {tsec.lockout.accountWarning}
+              </p>
+            ) : null}
+          </Reveal>
+        )
         break
       case 'captcha.contexts':
         extra.note = (_, message) => (message?.tone === 'error' ? <CaptchaLink /> : null)

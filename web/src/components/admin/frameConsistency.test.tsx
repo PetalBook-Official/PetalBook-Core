@@ -14,7 +14,6 @@ import type { ReactNode } from 'react'
 import { AdminGate } from './AdminGate'
 import { AdminPageHeader } from './AdminPageHeader'
 import { NAV } from './adminNav'
-import { GROUP_IDS } from './settings/categories'
 
 // What every page of the console shares: one header of a fixed shape (so the tabs stand at the same height), one column
 // (so the title, the tabs and the edges line up), the switcher in the whole site as in an organization, and the bar that
@@ -115,10 +114,7 @@ describe('the header of an administration page', () => {
     const missing: string[] = []
     for (const s of NAV)
       for (const t of s.tabs) {
-        const key =
-          s.key === 'settings' && (GROUP_IDS as readonly string[]).includes(t.key)
-            ? 'settings/settings'
-            : `${s.key}/${t.key}`
+        const key = `${s.key}/${t.key}`
         if (!(tc.pageHelp as Record<string, string>)[key]) missing.push(key)
       }
     expect(missing).toEqual([])

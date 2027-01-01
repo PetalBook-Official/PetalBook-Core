@@ -4,6 +4,7 @@ import { useSiteSettings, useTenantSettings } from '@/api/admin'
 import type { TenantSetting } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { SettingsNote } from '@/components/settings/SettingsParts'
+import { HelpPopover } from '@/components/ui/list-toolbar'
 import { SectionSkeleton, SettingsTableSkeleton } from '@/components/skeletons'
 import { tt } from '@/i18n/tenants'
 import { chunk } from '@/lib/chunk'
@@ -11,7 +12,7 @@ import { useLeavesOutHeld } from '@/lib/siteLimit'
 import type { AdminSection } from '@/lib/urls'
 import { AdminTabs } from '../AdminTabs'
 import { SecretsSection } from '../SecretsSection'
-import { nothingToChoose, SiteRow, siteForced, TenantRow, tenantForced } from '../SettingsPanel'
+import { nothingToChoose, SiteRow, siteForced, TenantRow, tenantForced, type RowExtra } from '../SettingsPanel'
 import { TenantLogo } from '../TenantLogo'
 import { Arranged, useAskedSetting, type FoldForm } from './Arranged'
 import { SettingsDraft, useRowEdit } from './draft'
@@ -59,6 +60,10 @@ const SITE_FORMS: Partial<Record<AdminSection, Partial<Record<FoldId, FoldForm>>
   },
 }
 
+// A line's own control and words, added to what the sign-in policy says of every line of its section.
+const merged = (signin: RowExtra | undefined, own: RowExtra | undefined) =>
+  signin && own ? { ...signin, ...own } : (own ?? signin)
+
 // The site's settings of one section. A key the server lists and no place names is on the system status's tab, so that a
 // newer server's setting is never out of reach.
 export function SiteLines({ section }: { section: AdminSection }) {
@@ -102,7 +107,7 @@ export function SiteLines({ section }: { section: AdminSection }) {
           key={`${s.key}:${JSON.stringify(s.site)}`}
           s={s}
           forced={forced}
-          extra={signin(s) ?? thirdPartyRow(s.key) ?? tenancy(s.key)}
+          extra={merged(signin(s), thirdPartyRow(s.key) ?? tenancy(s.key))}
         />
       )}
     />
@@ -151,7 +156,7 @@ export function OrgLines({
   )
   if (items.length === 0) return leavesOut && !beside ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
   const forced = tenantForced(q.data.settings)
-  return (
+  const lines = (
     <Arranged
       items={items}
       groupOf={(key) => where(key) || undefined}
@@ -170,6 +175,21 @@ export function OrgLines({
         />
       )}
     />
+  )
+  if (!isSite) return lines
+  // What the site's switch of a line does, and what a line that is not set means, once.
+  return (
+    <div className="grid min-w-0 gap-1">
+      <div className="flex justify-end" data-slot="organization-help">
+        <HelpPopover>
+          <div className="grid gap-2">
+            <p>{ts.tenantHelp}</p>
+            <p>{ts.siteLockHelp}</p>
+          </div>
+        </HelpPopover>
+      </div>
+      {lines}
+    </div>
   )
 }
 

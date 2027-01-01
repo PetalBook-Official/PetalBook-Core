@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { ruleModes, savePage, openRows } from '@/testing/settingsPage'
+import { openLine, revealSetting, ruleModes, savePage } from '@/testing/settingsPage'
 import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -34,10 +34,11 @@ const rows = (key: string) => [
 ]
 const follow = (row: HTMLElement) => row.querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]')
 
-// The organization whose layer the page shows under the site's: the default organization has none (it follows the
+// The organization whose page is shown to the site: the default organization has none of its own (it follows the
 // site's), so one is picked.
 const ORG = '01TNOURSXX'
-async function open(scene?: (d: FixtureData) => unknown) {
+async function open(scene?: (d: FixtureData) => unknown, at = `/admin/tenants/${ORG}/settings?group=security`) {
+  await m?.unmount()
   m = await mount(routes, {
     signIn: true,
     fixtures: {
@@ -47,16 +48,18 @@ async function open(scene?: (d: FixtureData) => unknown) {
         scene?.(d)
       },
     },
-    entries: () => [`/admin/settings/login?tenant=${ORG}`],
+    entries: () => [at],
   })
-  await settle(() => rows('sessions.maxDays').length === 2, 'both layers')
-  await openRows()
+  await revealSetting('sessions.maxDays')
+  for (const b of document.querySelectorAll('[data-slot="fold"] > button[aria-expanded="false"]')) await click(b)
 }
+// The site's own lines, for the same keys.
+const openSite = (scene?: (d: FixtureData) => unknown) => open(scene, '/admin/security/settings')
 
 describe('the sign-in policy on the tenant page', () => {
   it('has each key a tenant may decide, with the site at its own layer', async () => {
     await open()
-    for (const key of [
+    const keys = [
       'signin.mode',
       'signin.passkeyRoles',
       'sessions.idleDays',
@@ -66,23 +69,31 @@ describe('the sign-in policy on the tenant page', () => {
       'apps.idleDays',
       'apps.maxDays',
       'captcha.contexts',
-    ]) {
-      expect(rows(key), key).toHaveLength(2)
-    }
+    ]
+    for (const key of keys) expect(rows(key), key).toHaveLength(1)
     // The server-wide ones stay at the site's alone.
     for (const key of ['signin.lockout.enabled', 'signin.perMinute', 'captcha.provider']) {
-      expect(rows(key), key).toHaveLength(1)
+      expect(rows(key), key).toHaveLength(0)
     }
+    await openSite()
+    for (const key of keys) expect(rows(key), key).toHaveLength(1)
+    for (const key of ['signin.lockout.enabled', 'signin.perMinute']) expect(rows(key), key).toHaveLength(1)
     // A site-only mode never offers "minimum"; a key with an order does.
-    const [siteMode, siteMax] = [rows('signin.mode')[0], rows('sessions.maxDays')[0]]
-    const options = ruleModes
-    expect(options(siteMode)).not.toContain('tighten')
-    expect(options(siteMax)).toContain('tighten')
+    await openLine('site:signin.mode')
+    expect(ruleModes(rows('signin.mode')[0])).not.toContain('tighten')
+    await openLine('site:sessions.maxDays')
+    expect(ruleModes(rows('sessions.maxDays')[0])).toContain('tighten')
+    // The captcha service is chosen on a page of its own.
+    await m!.unmount()
+    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/security/captcha'] })
+    await openLine('security:provider')
+    await settle(() => document.querySelector('#security-captcha-provider') !== null, 'the captcha service')
   })
 
   it('bounds the lifetimes by the site (a minimum of days, at most)', async () => {
     await open()
-    const [, max] = rows('sessions.maxDays')
+    await openLine(`tenant:${ORG}:sessions.maxDays`)
+    const [max] = rows('sessions.maxDays')
     expect(max.textContent).toContain(tt.settings.tightenedBy)
     expect(max.textContent).toContain(tt.settings.atMost('90'))
     await click(follow(max))
@@ -92,7 +103,8 @@ describe('the sign-in policy on the tenant page', () => {
 
   it('keeps the roles of the site: they cannot be dropped, more can be added', async () => {
     await open((d) => setSite(d, 'signin.passkeyRoles', ['admin'], { mode: 'tighten' }))
-    const [, roles] = rows('signin.passkeyRoles')
+    await openLine(`tenant:${ORG}:signin.passkeyRoles`)
+    const [roles] = rows('signin.passkeyRoles')
     await click(follow(roles))
     await settle(() => roles.querySelector('input[type="checkbox"]') !== null, 'the boxes')
     const box = (role: string) =>
@@ -106,7 +118,8 @@ describe('the sign-in policy on the tenant page', () => {
 
   it('says no bound where the site has none', async () => {
     await open()
-    const [, max] = rows('apps.maxDays')
+    await openLine(`tenant:${ORG}:apps.maxDays`)
+    const [max] = rows('apps.maxDays')
     expect(max.textContent).toContain(tt.settings.tightenedBy)
     expect(max.querySelector('[data-slot="rule-floor"]')).toBeNull()
   })
@@ -117,7 +130,8 @@ describe('the sign-in policy on the tenant page', () => {
     )!
 
   it('has every platform checked for all of them, and stores a choice of some', async () => {
-    await open()
+    await openSite()
+    await openLine('site:apps.platforms')
     const box = (name: string) => platform(rows('apps.platforms')[0], name)
     expect(['desktop', 'ios', 'android'].map((p) => box(p).checked)).toEqual([true, true, true])
     await click(box('android'))
@@ -136,7 +150,8 @@ describe('the sign-in policy on the tenant page', () => {
 
   it('lets an organization choose only among the platforms of a stricter site', async () => {
     await open((d) => setSite(d, 'apps.platforms', ['desktop', 'ios'], { mode: 'tighten' }))
-    const [, row] = rows('apps.platforms')
+    await openLine(`tenant:${ORG}:apps.platforms`)
+    const [row] = rows('apps.platforms')
     expect(row.textContent).toContain(tt.settings.choices['apps.platforms'].desktop)
     await click(follow(row))
     await settle(() => !platform(row, 'desktop').disabled, 'the boxes')
@@ -159,7 +174,8 @@ describe('the sign-in policy on the tenant page', () => {
         { mode: 'tighten' },
       ),
     )
-    const [, captcha] = rows('captcha.contexts')
+    await openLine(`tenant:${ORG}:captcha.contexts`)
+    const [captcha] = rows('captcha.contexts')
     await click(follow(captcha))
     await settle(() => captcha.querySelector('[data-slot="captcha-forms"]') !== null, 'the forms')
     const form = (name: string) => captcha.querySelector<HTMLElement>(`[data-form="${name}"]`)!

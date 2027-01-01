@@ -13,7 +13,7 @@ import { tt } from '@/i18n/tenants'
 import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { failureText } from '@/lib/failure'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { savePage, saveBar, openRows } from '@/testing/settingsPage'
+import { savePage, saveBar } from '@/testing/settingsPage'
 import { addTenant, asOrgAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -154,8 +154,8 @@ describe("the tenant's limit is in the settings page, and the refusal over it re
       },
     })
     await settle(() => rowOf('files.maxBytes') !== null, 'the setting')
-    await openRows()
     const row = rowOf('files.maxBytes')
+    await click(row.querySelector('[data-slot="open-row"]'))
     expect(row.textContent).toContain(tt.settings.names['files.maxBytes'])
     // The site's value is the ceiling: the tenant is told it may go no higher.
     expect(row.textContent).toContain(tt.settings.atMost('10 MB'))

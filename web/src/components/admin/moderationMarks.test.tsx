@@ -49,7 +49,7 @@ describe('the status page on terms and the contact address', () => {
     await settle(() => q('[data-slot="legal-warnings"]') !== null, 'the warnings')
     const contact = q('[data-notice="contact_missing"]')!
     expect(contact.textContent).toContain(ta.status.legal.contact_missing(ta.status.legal.registrationOpen))
-    expect(contact.querySelector('a')!.getAttribute('href')).toContain('category=legal')
+    expect(contact.querySelector('a')!.getAttribute('href')).toBe('/admin/links/settings?setting=legal.contact')
     expect(q('[data-notice="terms_missing"]')).not.toBeNull()
   })
 })

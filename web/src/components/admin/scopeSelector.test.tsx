@@ -658,7 +658,7 @@ describe("the console's scope selector", () => {
       await settle(() => document.querySelector('[data-slot="default-settings"]') !== null, 'the note')
       const link = document.querySelector<HTMLAnchorElement>('[data-slot="default-settings"] a')!
       expect(link.textContent).toBe(tt.scope.defaultSettings.link)
-      expect(link.getAttribute('href')!.startsWith('/admin/settings/')).toBe(true)
+      expect(link.getAttribute('href')).toBe('/admin/users/settings')
       // No layer of its own to edit.
       expect(document.getElementById('settings-tenant-heading')).toBeNull()
       expect(m!.requests.some((r) => r.method !== 'GET' && r.url.includes('/settings'))).toBe(false)
