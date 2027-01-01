@@ -3,6 +3,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { compact } from '@/components/find/match'
+import { setSite } from '@/testing/adminScene'
 import { boot, closeApp, member } from '@/testing/appScene'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { findEn } from '@/i18n/find/en-US.ts'
@@ -53,11 +54,22 @@ describe('what a section or a tab is found by', () => {
 
 // As a person gets to a page of the administration: the section in the side list, then its tab.
 async function open(to: string) {
-  const [path] = to.split('?')
+  const [path, query] = to.split('?')
   const parts = path!.split('/')
   const section = parts.slice(0, -1).join('/')
   const link = (href: string) =>
     [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].find((a) => a.getAttribute('href')!.endsWith(href))
+  // A setting's address names its line: its page is got to first, then the address is followed as it is. (A page not
+  // loaded yet is not followed to by the history alone here.)
+  if (query) {
+    if (!window.location.pathname.endsWith(path!)) await open(path!)
+    await settle(
+      () => !!document.querySelector('[data-slot="setting-row"], [data-edits], [data-slot="fold"]'),
+      path!,
+      750,
+    )
+    return void (await go(to))
+  }
   await settle(() => !!link(section), section)
   await click(link(section))
   if (window.location.pathname.endsWith(path!)) return
@@ -123,7 +135,13 @@ describe('every anchor leads somewhere', () => {
   }, 120_000)
 
   it('in the administration of the site', async () => {
-    await boot(() => {}, '/admin')
+    // The lines of the storage rules that follow from another are there once that other asks for them.
+    await boot((d) => {
+      setSite(d, 'storage.remotes.scope', 'all')
+      setSite(d, 'storage.remotes.require', true)
+      setSite(d, 'storage.assets.separate', true)
+      setSite(d, 'storage.assets.scope', 'all')
+    }, '/admin')
     const { navFor } = await import('@/components/admin/adminNav')
     const { build } = await import('@/components/admin/findIndex')
     await (await import('@/components/find/texts')).loadTexts()
@@ -134,6 +152,7 @@ describe('every anchor leads somewhere', () => {
       sections: navFor(true, false),
       path: (s, t) => adminPath(s, t, null),
       keys: siteRows(settings as { key: string }[]).map((s) => s.key),
+      site: true,
     })
     expect(await lost(entries, open)).toEqual([])
   }, 400_000)
@@ -153,6 +172,7 @@ describe('every anchor leads somewhere', () => {
       path: (s, t) => adminPath(s, t, org),
       keys: tenantRows(settings as { key: string; layers: string[] }[]).map((s) => s.key),
       organization: { name: 'Acme' },
+      site: false,
     })
     expect(await lost(entries, open)).toEqual([])
   }, 400_000)
@@ -166,18 +186,19 @@ describe('a hit that is a setting’s line', () => {
   }
 
   it('is opened, found by its name: on a page of one open line, the one before closes', async () => {
-    await boot(() => {}, '/admin/security')
-    const { tsec } = await import('@/i18n/security')
-    await settle(() => !!document.querySelector('[data-slot="security-form"]'), 'the security form', 750)
-    await show({ text: tsec.login.mode }, '/admin/security')
-    await settle(() => opened()[0]?.dataset.key === 'security:mode', 'the mode’s line')
-    await show({ text: tsec.captcha.contexts }, '/admin/security')
-    await settle(() => opened()[0]?.dataset.key === 'security:contexts', 'the places’ line')
+    await boot(() => {}, '/admin/security/settings')
+    const { tt } = await import('@/i18n/tenants')
+    const line = (key: string) => document.querySelector(`[data-slot="setting-row"][data-key="${key}"]`)
+    await settle(() => !!line('signin.mode'), 'the lines', 750)
+    for (const key of ['sessions.maxDays', 'sessions.idleDays']) {
+      await show({ text: tt.settings.names[key] }, '/admin/security/settings')
+      await settle(() => opened()[0]?.dataset.key === key, `the line of ${key}`)
+    }
     expect(opened()).toHaveLength(1)
   }, 120_000)
 
   it('is opened, found by its key on a page of the settings', async () => {
-    await boot(() => {}, '/admin/settings')
+    await boot(() => {}, '/admin/users/settings')
     const closed = () =>
       document.querySelector<HTMLElement>(
         '[data-slot="setting-row"]:has([data-slot="open-row"][aria-expanded="false"])',

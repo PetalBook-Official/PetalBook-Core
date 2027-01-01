@@ -186,7 +186,7 @@ describe('the small motions', () => {
     ['components/todos/TodosPage', 'transition-transform duration-base ease-move'],
     ['components/licenses/OpenSourceLicenses', 'transition-transform duration-base ease-move'],
     ['components/ui/disclosure', 'transition-transform duration-base ease-move'],
-    ['components/admin/StorageBudget', 'transition-transform duration-base ease-move'],
+    ['components/admin/settings/Folds', 'transition-transform duration-base ease-move'],
     ['components/admin/home/Attention', 'transition-transform duration-base ease-move'],
     ['components/sharing/GeneralSelect', 'transition-[grid-template-columns] duration-base ease-move'],
     ['components/sharing/PageShareDialog', 'transition-[grid-template-columns] duration-base ease-move'],

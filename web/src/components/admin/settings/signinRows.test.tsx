@@ -6,7 +6,10 @@ import { keys } from '@/api/hooks'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { SecurityNotice, SecuritySettings } from '@/api/types'
+import { reverifyData } from '@/api/fixtures/routes/reverify'
+import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { tr } from '@/i18n/reverify'
 import { tsec } from '@/i18n/security'
 import { tt } from '@/i18n/tenants'
 import { addPerson, setSite } from '@/testing/adminScene'
@@ -26,6 +29,7 @@ afterEach(async () => {
 
 const routes = (
   <SidebarProvider>
+    <ReverifyHost />
     <Routes>
       <Route path="/admin/*" element={<AdminGate />} />
     </Routes>
@@ -201,4 +205,32 @@ describe('the sign-in lines', () => {
     expect(notices).toContain(tsec.notices.secret_unreadable)
     expect(notices).toContain('company')
   })
+
+  it.each(['verified', 'cancelled'])(
+    'ask the person to verify again before a sign-in setting is written: %s',
+    async (how) => {
+      await open({ data: (d) => void (d.auth.reverify = reverifyData()) })
+      await openOne('signin.perMinute')
+      await type(field('signin.perMinute'), '7')
+      await pressSave()
+      const dialog = () => q('[data-testid="reverify-dialog"]')
+      await settle(() => dialog() !== null, 'the verification')
+      if (how === 'verified') {
+        await type(dialog()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'right')
+        await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === tr.passwordSubmit))
+        // The refused request is made again by itself, and the row is clean.
+        await settle(() => saveBar() === null, 'saved')
+        expect(writes()).toEqual([
+          ['signin.perMinute', 7],
+          ['signin.perMinute', 7],
+        ])
+      } else {
+        await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === tr.cancel))
+        await settle(() => dialog() === null, 'closed')
+        expect(field('signin.perMinute').value).toBe('7')
+        expect(saveBar()).not.toBeNull()
+        expect(writes()).toHaveLength(1)
+      }
+    },
+  )
 })

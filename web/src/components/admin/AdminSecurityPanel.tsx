@@ -140,7 +140,7 @@ function CaptchaForm({ settings }: { settings: SecuritySettings }) {
   }
 
   return (
-    <div className="min-w-0" data-slot="security-form">
+    <div className="min-w-0" data-slot="security-form" data-edits="captcha.provider">
       <SettingsSection title={tsec.captcha.title} help={tsec.captcha.help} id="security-captcha">
         <ul className="-mx-3">
           <SecurityLine
