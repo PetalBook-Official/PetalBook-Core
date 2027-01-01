@@ -31,7 +31,7 @@ import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
 import { tm } from '@/i18n/mail'
-import { OrgGeneral, OrgPage, OrgSecrets, SettingsTab } from './settings/tabs'
+import { OrgGeneral, OrgPage, SiteForm, OrgSecrets, SettingsTab } from './settings/tabs'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
 import { SpacesPanel } from './SpacesPanel'
@@ -569,7 +569,7 @@ export const NAV: readonly NavSection[] = [
       {
         key: 'settings',
         label: tc.tabs.daily.settings,
-        render: () => later(DailySettings),
+        render: () => <SiteForm section="daily">{later(DailySettings)}</SiteForm>,
         preload: DailySettings.ahead,
       },
       {

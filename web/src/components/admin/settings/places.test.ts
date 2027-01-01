@@ -73,3 +73,17 @@ describe('the folding of a settings tab', () => {
     expect(folds).toEqual([{ id: 'repos', items: [] }])
   })
 })
+
+// The tabs that draw the lines of the site's settings: every placed line has to be on one of them.
+const LINE_TABS =
+  'users tenants spaces storage exports statistics security mail links audit reports feedback status daily'
+
+describe('a setting placed on a line', () => {
+  it('is on a section whose settings tab draws lines', () => {
+    const lost = KEYS.filter((k) => {
+      const place = sitePlace(k)
+      return place?.group && !LINE_TABS.split(' ').includes(place.section)
+    })
+    expect(lost).toEqual([])
+  })
+})

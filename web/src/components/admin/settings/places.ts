@@ -121,6 +121,14 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'storage.pinnedBytes',
       'storage.moveCooldownHours',
     ],
+    archive: [
+      'storage.advanced.evictDays',
+      'storage.advanced.evictDaysElevated',
+      'storage.advanced.archiveDays',
+      'storage.advanced.archiveDaysHigh',
+      'storage.advanced.prefetch.enabled',
+      'storage.advanced.prefetch.activeDays',
+    ],
   },
   exports: {
     first: [
@@ -170,7 +178,7 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
   },
   mail: { first: ['mail.useSite', 'mail.ownSender', 'todos.email'] },
   links: { first: ['legal.termsUrl', 'legal.privacyUrl', 'legal.contact', 'legal.version'] },
-  daily: { first: ['daily.own', 'daily.api', 'daily.languages', 'daily.default', 'daily.useSiteApis'] },
+  daily: { first: ['daily.own', 'daily.api', 'daily.default', 'daily.useSiteApis'] },
   audit: {
     first: [
       'audit.signins',
@@ -215,15 +223,10 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
 
 // Keys whose only editor is a page of their own (not a settings tab).
 export const SITE_OWN: Readonly<Record<string, SettingPlace>> = {
+  'daily.languages': { section: 'daily', tab: 'settings' },
   'welcome.space': { section: 'users', tab: 'welcome' },
-  'storage.siteBudget': { section: 'storage', tab: 'usage' },
-  'storage.advanced': { section: 'storage', tab: 'usage' },
-  'storage.advanced.evictDays': { section: 'storage', tab: 'usage' },
-  'storage.advanced.evictDaysElevated': { section: 'storage', tab: 'usage' },
-  'storage.advanced.archiveDays': { section: 'storage', tab: 'usage' },
-  'storage.advanced.archiveDaysHigh': { section: 'storage', tab: 'usage' },
-  'storage.advanced.prefetch.enabled': { section: 'storage', tab: 'usage' },
-  'storage.advanced.prefetch.activeDays': { section: 'storage', tab: 'usage' },
+  'storage.siteBudget': { section: 'storage', tab: 'budget' },
+  'storage.advanced': { section: 'storage', tab: 'budget' },
   'captcha.provider': { section: 'security', tab: 'captcha' },
   'thirdParty.apps': { section: 'security', tab: 'access' },
   'audit.places': { section: 'audit', tab: 'places' },
@@ -256,12 +259,6 @@ const ORG_MOVES: Readonly<Record<string, SettingPlace>> = {
   'daily.api': at('settings', 'daily', 'first'),
   'daily.default': at('settings', 'daily', 'first'),
   'daily.useSiteApis': at('settings', 'daily'),
-  'storage.advanced.evictDays': at('storage', 'settings', 'archive'),
-  'storage.advanced.evictDaysElevated': at('storage', 'settings', 'archive'),
-  'storage.advanced.archiveDays': at('storage', 'settings', 'archive'),
-  'storage.advanced.archiveDaysHigh': at('storage', 'settings', 'archive'),
-  'storage.advanced.prefetch.enabled': at('storage', 'settings', 'archive'),
-  'storage.advanced.prefetch.activeDays': at('storage', 'settings', 'archive'),
 }
 
 // An emergency session does not reach the pages below, so their keys are plain rows on a page it does reach.

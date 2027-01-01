@@ -46,7 +46,7 @@ export function SiteLines({ section }: { section: AdminSection }) {
   const items = siteRows(q.data.settings).filter((s) => {
     if (lockOff && (s.key === 'signin.lockout.minutes' || s.key === 'signin.lockout.scope')) return false
     const place = sitePlace(s.key)
-    return place ? place.section === section && place.tab === 'settings' : section === 'status'
+    return place ? place.section === section && place.tab === 'settings' && !!place.group : section === 'status'
   })
   const forced = siteForced(q.data.settings)
   const lines = (
