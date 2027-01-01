@@ -607,10 +607,18 @@ function setPin(c: Ctx, pinned: boolean) {
 
 // The last days a scene gave a space for a repository of one's own, as the list of spaces says them.
 function withNotices(d: FixtureData, info: SpaceInfo, at: number): SpaceInfo {
-  const { remote, assetsRemote } = noticesOf(d, info.id, at)
-  if (!remote && !assetsRemote) return info
+  const { remote, assetsRemote, assetsRequired } = noticesOf(d, info.id, at)
+  if (!remote && !assetsRemote && !assetsRequired) return info
   const storage = info.storage ?? { cache: 'full' as const, assets: 'space' as const, remote: null }
-  return { ...info, storage: { ...storage, ...(remote ? { remote } : {}), ...(assetsRemote ? { assetsRemote } : {}) } }
+  return {
+    ...info,
+    storage: {
+      ...storage,
+      ...(remote ? { remote } : {}),
+      ...(assetsRemote ? { assetsRemote } : {}),
+      ...(assetsRequired ? { assetsRequired } : {}),
+    },
+  }
 }
 
 export const fileRoutes: Route[] = [
