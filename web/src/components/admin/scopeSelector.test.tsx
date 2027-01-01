@@ -3,7 +3,6 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import { keys } from '@/api/hooks'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en-US'
@@ -381,10 +380,19 @@ describe("the console's scope selector", () => {
       })
     }
     const userButton = () => document.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]')
-    const scopesAnswered = () =>
+    // The menu has the answer, not only the cache: the page is told of it a moment later, and an open menu takes nothing
+    // in. What the menu was drawn with is what is remembered (lib/known).
+    const consoleTold = (offered: boolean) =>
       settle(
-        () => m!.qc.getQueriesData({ queryKey: keys.consoleScopes }).some(([, data]) => data !== undefined),
-        'the scope list answered',
+        () =>
+          Object.entries(localStorage).some(
+            ([key, said]) =>
+              key.startsWith('pb.known.') &&
+              Object.values(JSON.parse(said as string) as Record<string, Record<string, boolean>>).some(
+                (place) => place.console === offered,
+              ),
+          ),
+        'the menu knows of the console',
       )
 
     it('opens the console in the first tenant they administer, and only that one', async () => {
@@ -500,12 +508,12 @@ describe("the console's scope selector", () => {
         d.admin.scopeTenants.push(ids.acme)
       })
       await settle(() => userButton() !== null, 'the user menu')
-      await scopesAnswered() // an open menu takes nothing in
+      await consoleTold(true)
       await click(userButton())
       await settle(() => adminItem() !== undefined, 'the console item')
 
       await openMenu('/admin', memberOf)
-      await scopesAnswered()
+      await consoleTold(false)
       await settle(() => userButton() !== null, 'the user menu')
       await click(userButton())
       await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
