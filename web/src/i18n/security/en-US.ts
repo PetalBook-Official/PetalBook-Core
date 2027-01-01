@@ -423,7 +423,7 @@ export const securityEn: SecurityMessages = {
   },
   audit: {
     title: 'Audit log',
-    help: 'Sign-ins, refused sign-ins, changes to settings and people, deleted and exported spaces, and more, newest first. Core categories are always recorded; the optional ones are switched on in the "Audit" group of the settings, where how long each category is kept is set too.',
+    help: 'Sign-ins, refused sign-ins, changes to settings and people, deleted and exported spaces, and more, newest first. Core categories are always recorded; the optional ones are switched on under Audit log → Settings, where how long each category is kept is set too.',
     categoriesLabel: 'Categories',
     category: 'Category',
     allCategories: 'All',

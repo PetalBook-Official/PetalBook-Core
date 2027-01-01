@@ -324,7 +324,7 @@ export const adminZhCN = {
       contact_missing: (why: string) => `未设置联系方式${why ? `，而本站${why}` : ''}。用户需要能够联系管理员。`,
       terms_missing: (why: string) => `未设置服务条款链接${why ? `，而本站${why}` : ''}。注册时仅列出内容规则。`,
       version_missing: () => '已设置条款链接但没有条款版本，通过邀请或单点登录加入的用户不会被要求同意。',
-      change: '在「设置 → 法律」中更改',
+      change: '在「链接 → 设置」中更改',
     },
     title: '系统状态',
     loadFailed: '无法读取系统状态',

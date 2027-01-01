@@ -33,9 +33,9 @@ export const ownRepoZhTW: OwnRepoMessages = {
     inHistory: '已有版本中的附件仍佔用網站空間。',
     refused: {
       noPlatform: '尚未設定任何平台。請先在「連線」中設定。',
-      noOwnPlace: '「設定」中的存放位置不允許使用自己的儲存庫。請先放開。',
-      bucketLocked: '附件位置已鎖定為網站的儲存貯體。請先在「設定」中放開。',
-      spaceLocked: '附件位置已鎖定為隨筆記存放。請先在「設定」中放開。',
+      noOwnPlace: '「儲存與同步 → 設定」中的存放位置不允許使用自己的儲存庫。請先放開。',
+      bucketLocked: '附件位置已鎖定為網站的儲存貯體。請先在「儲存與同步 → 設定」中放開。',
+      spaceLocked: '附件位置已鎖定為隨筆記存放。請先在「儲存與同步 → 設定」中放開。',
       noBucket: '網站沒有儲存貯體，附件無處統一存放。請先設定儲存貯體。',
     },
     affectedAssets: (inGrace, overdue) => `附件：${inGrace} 個在寬限期內，${overdue} 個已過期限。`,

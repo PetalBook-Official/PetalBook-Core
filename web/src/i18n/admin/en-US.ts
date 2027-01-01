@@ -332,7 +332,7 @@ export const adminEn: AdminMessages = {
         `No terms of service are linked, although ${why || 'people can reach this server'}. Sign-up names only the content rules.`,
       version_missing: () =>
         'A terms link has no terms version, so people who join by invitation or single sign-on are never asked to agree.',
-      change: 'Change this in Settings → Legal',
+      change: 'Change this in Links → Settings',
     },
     title: 'System status',
     loadFailed: 'Could not load the system status',

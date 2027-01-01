@@ -353,7 +353,7 @@ export const mailEn: MailMessages = {
   orgCaptcha: {
     tab: 'Captcha',
     title: "The organization's own captcha",
-    help: "Where only this organization asks for a captcha on its sign-in, password reset and registration forms (set under Settings), they use the provider set here. Where the site asks one too, the site's provider is used, whatever is set here. Without one here, the site's provider is used.",
+    help: "Where only this organization asks for a captcha on its sign-in, password reset and registration forms (set under Sign-in & security → Settings), they use the provider set here. Where the site asks one too, the site's provider is used, whatever is set here. Without one here, the site's provider is used.",
     notAllowed: 'The site has not turned on a captcha of its own for this organization, so it cannot be set up here.',
     loadFailed: 'Could not load the captcha settings',
     saveFailed: 'Could not save the captcha settings',

@@ -326,7 +326,7 @@ export const adminZhTW = {
       contact_missing: (why: string) => `未設定聯絡方式${why ? `，而本站${why}` : ''}。使用者需要能夠聯絡管理員。`,
       terms_missing: (why: string) => `未設定服務條款連結${why ? `，而本站${why}` : ''}。註冊時僅列出內容規則。`,
       version_missing: () => '已設定條款連結但沒有條款版本，透過邀請或單一登入加入的使用者不會被要求同意。',
-      change: '在「設定 → 法律」中變更',
+      change: '在「連結 → 設定」中變更',
     },
     title: '系統狀態',
     loadFailed: '無法讀取系統狀態',

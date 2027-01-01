@@ -31,9 +31,9 @@ export const ownRepoZhCN: OwnRepoMessages = {
     inHistory: '已有版本中的附件仍占用站点空间。',
     refused: {
       noPlatform: '尚未配置任何平台。请先在「连接」中配置。',
-      noOwnPlace: '「设置」中的存放位置不允许使用自己的仓库。请先放开。',
-      bucketLocked: '附件位置已锁定为站点的存储桶。请先在「设置」中放开。',
-      spaceLocked: '附件位置已锁定为随笔记存放。请先在「设置」中放开。',
+      noOwnPlace: '「存储与同步 → 设置」中的存放位置不允许使用自己的仓库。请先放开。',
+      bucketLocked: '附件位置已锁定为站点的存储桶。请先在「存储与同步 → 设置」中放开。',
+      spaceLocked: '附件位置已锁定为随笔记存放。请先在「存储与同步 → 设置」中放开。',
       noBucket: '站点没有存储桶，附件无处统一存放。请先配置存储桶。',
     },
     affectedAssets: (inGrace, overdue) => `附件：${inGrace} 个在宽限期内，${overdue} 个已过期限。`,
