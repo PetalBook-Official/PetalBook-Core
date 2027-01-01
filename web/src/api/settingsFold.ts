@@ -1,5 +1,5 @@
 // The server's policy is the layered settings (GET /api/admin/settings, PUT /api/admin/settings/{key}); the pages that
-// were once made of their own endpoints (security, storage, the daily text, machine access, tenancy) read and write
+// were once made of their own endpoints (security, storage, the daily text, tenancy) read and write
 // those keys. This module is the one place that knows which key is which: it puts the settings and what is derived
 // into the shape a page shows, and turns what a page changes into the writes, one key each.
 
@@ -22,9 +22,7 @@ import type {
 } from './types'
 
 export const K = {
-  tokens: 'features.tokens',
   assetsOwnExempt: 'storage.assets.ownStorageExempt',
-  mcp: 'features.mcp',
   tenancy: 'features.tenancy',
   passkeys: 'features.passkeys',
   mode: 'signin.mode',
@@ -74,13 +72,6 @@ type Lookup = ReturnType<typeof lookup>
 
 const asNumber = (v: unknown, or: number): number => (typeof v === 'number' ? v : or)
 const asNullable = (v: unknown): number | null => (typeof v === 'number' ? v : null)
-
-// --- machine access and tenancy ---
-
-export const machineOf = (list: readonly SiteSetting[]) => {
-  const l = lookup(list)
-  return { tokens: l.value(K.tokens) !== false, mcp: l.value(K.mcp) !== false }
-}
 
 // --- the security page ---
 

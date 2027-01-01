@@ -785,15 +785,12 @@ function makeSender(put: ReturnType<typeof usePutSetting>, setMessage: (m: RowMe
 const hasRule = (s: SiteSetting) => !s.serverWide || s.site.lower.mode !== 'allow'
 
 // One setting at the site layer: its value and the rule for everything below. Another page may show one with its own
-// words (title, help, the label of the value); with lockWhenOff, switching a feature off makes the rule a lock (off for
-// every organization) until the administrator picks another rule. Under a SettingsDraft the page saves the row; alone it
-// has a Save button.
+// words (title, help, the label of the value). Under a SettingsDraft the page saves the row; alone it has a Save button.
 export function SiteRow({
   s,
   title,
   help,
   label,
-  lockWhenOff = false,
   forced,
 }: {
   s: SiteSetting
@@ -802,23 +799,17 @@ export function SiteRow({
   title?: string
   help?: string
   label?: string
-  lockWhenOff?: boolean
 }) {
   const put = usePutSetting()
   const rowId = `site:${s.key}`
-  // What is typed, as far as it differs from the server's: the value, the rule, autoLock (the lock is the one switching
-  // off proposed), ruleChosen (the administrator picked the rule themselves) and whether to tell a new terms version.
+  // What is typed, as far as it differs from the server's: the value, the rule, and whether to tell a new terms version.
   const { edit, update, message, setMessage, clear } = useRowEdit<{
     value?: unknown
     lower?: SettingLower
-    autoLock?: boolean
-    ruleChosen?: boolean
     notify?: boolean
   }>(rowId)
   const value = 'value' in edit ? edit.value : s.site.value
   const lower = edit.lower ?? s.site.lower
-  const autoLock = edit.autoLock === true
-  const ruleChosen = edit.ruleChosen === true
   const notify = edit.notify === true
   // A value or a rule that is the server's again is not kept: the row then follows the server.
   const write = (patch: Partial<typeof edit>) =>
@@ -838,13 +829,8 @@ export function SiteRow({
   const id = useId()
   const name = title ?? nameOf(s.key)
   const choices = useAssetsChoices(s.key, s.choices, s.site.value)
-  const changeValue = (v: unknown) => {
-    if (!lockWhenOff || s.kind !== 'boolean' || ruleChosen) write({ value: v })
-    else if (v === false && lower.mode === 'allow') write({ value: v, lower: { mode: 'lock' }, autoLock: true })
-    else if (v === true && autoLock) write({ value: v, lower: undefined, autoLock: false })
-    else write({ value: v })
-  }
-  const changeLower = (l: SettingLower) => write({ lower: l, autoLock: false, ruleChosen: true })
+  const changeValue = (v: unknown) => write({ value: v })
+  const changeLower = (l: SettingLower) => write({ lower: l })
   const doc = s.kind === 'doc'
   const onLine = s.kind === 'boolean'
   const dirtyValue = !doc && !s.site.fromFlag && !same(value, s.site.value)

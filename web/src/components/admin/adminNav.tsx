@@ -448,22 +448,24 @@ export const NAV: readonly NavSection[] = [
     label: tc.sections.security,
     group: 'settings',
     Icon: Shield,
-    siteOnly: true,
     tabs: [
       {
         key: 'signin',
+        siteOnly: true,
         label: tc.tabs.security.signin,
         render: () => later(SecurityPanel),
         preload: SecurityPanel.ahead,
       },
       {
         key: 'providers',
+        siteOnly: true,
         label: tc.tabs.security.providers,
         render: () => later(ProvidersSection),
         preload: ProvidersSection.ahead,
       },
       {
         key: 'access',
+        needs: 'tenant.tokens.read',
         label: tc.tabs.security.access,
         render: () => later(AccessPanel),
         preload: AccessPanel.ahead,

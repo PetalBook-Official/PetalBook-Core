@@ -8,8 +8,8 @@ import { featureNamesZhCN } from './featureNames/zh-CN.ts'
 import { zhTW } from './zhTW.ts'
 
 const en: Record<FeatureKey, string> = {
-  'features.tokens': 'API tokens',
-  'features.mcp': 'MCP',
+  'tokens.access': 'API tokens',
+  'thirdParty.access': 'Third-party apps',
   'features.tenancy': 'several organizations',
   'features.passkeys': 'passkeys',
   'features.adminView': 'administrators viewing space contents',

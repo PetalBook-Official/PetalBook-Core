@@ -2,7 +2,9 @@ import type { ReactNode } from 'react'
 import type { ApiToken } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { SpaceNames } from './SpaceNames'
-import { absoluteTime } from '@/lib/time'
+import { shortDate } from '@/lib/time'
+import { usedText } from '@/components/thirdParty/words'
+import { Pieces } from '@/components/thirdParty/Lists'
 import { tk } from '@/i18n/tokens'
 import { CARD_EDGE } from '@/lib/density'
 
@@ -10,7 +12,7 @@ import { CARD_EDGE } from '@/lib/density'
 // and the action. Everything that can be long wraps (names and prefixes are
 // whatever a person typed or a random string), so nothing pushes a phone's
 // screen sideways.
-export function TokenItem({ token, owner, action }: { token: ApiToken; owner?: string; action?: ReactNode }) {
+export function TokenItem({ token, action }: { token: ApiToken; action?: ReactNode }) {
   const ended = token.state !== 'active'
   return (
     <li
@@ -33,16 +35,15 @@ export function TokenItem({ token, owner, action }: { token: ApiToken; owner?: s
         <code className="min-w-0 text-xs break-all text-muted-foreground" aria-label={tk.prefix}>
           {token.prefix}…
         </code>
-        {owner !== undefined && (
-          <p className="min-w-0 text-xs break-words text-muted-foreground">{`${tk.admin.owner}: ${owner}`}</p>
-        )}
         <SpaceNames spaces={token.spaces} gone={tk.gone} />
-        <p className="min-w-0 text-xs break-words text-muted-foreground">
-          {[
-            tk.createdOn(absoluteTime(token.created)),
-            token.expires ? tk.expiresOn(absoluteTime(token.expires)) : tk.neverExpires,
-            token.lastUsed ? tk.lastUsed(absoluteTime(token.lastUsed)) : tk.neverUsed,
-          ].join(' · ')}
+        <p className="min-w-0 text-xs text-muted-foreground">
+          <Pieces
+            pieces={[
+              tk.createdOn(shortDate(new Date(token.created))),
+              token.expires ? tk.expiresOn(shortDate(new Date(token.expires))) : tk.neverExpires,
+              usedText(token.lastUsed),
+            ]}
+          />
         </p>
       </div>
       {action && <div className="@xl:justify-self-end">{action}</div>}

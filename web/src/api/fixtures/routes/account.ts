@@ -10,7 +10,6 @@ import type {
   UsageSpaces,
   ApiToken,
   CreatedToken,
-  Grant,
   Link,
   Passkey,
 } from '../../types.ts'
@@ -467,16 +466,6 @@ export const accountRoutes: Route[] = [
     }),
   ],
 
-  // connected apps
-  [
-    'GET',
-    '/api/account/grants',
-    (c): { grants: Grant[] } => {
-      const g = c.data.area.account.grants
-      if (!g) throw new Refusal(404, 'not_found', 'no such endpoint')
-      return { grants: g }
-    },
-  ],
   // What the server publishes about /mcp, outside /api (docs/api.md, "Discovery"): the protected-resource document, there
   // only while there is an authorization server (which needs the public address), and the answer of /mcp to a GET, which
   // is 405 whenever /mcp is served.
@@ -494,14 +483,6 @@ export const accountRoutes: Route[] = [
     },
   ],
   ['GET', '/mcp', () => reply(405, { error: 'method_not_allowed' }, { Allow: 'POST' })],
-  [
-    'DELETE',
-    '/api/account/grants/:id',
-    (c) => {
-      const a = c.data.area.account
-      a.grants = (a.grants ?? []).filter((g) => g.id !== c.params.id)
-    },
-  ],
 ]
 
 // 43 characters of base 62 that depend only on the id: a secret that is repeatable.

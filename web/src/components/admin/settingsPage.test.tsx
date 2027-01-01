@@ -172,12 +172,12 @@ describe('a page that saves as one', () => {
       '/admin/settings/features',
     )
     await click(row('features.domains').querySelector('[role="switch"]'))
-    await click(row('features.tokens').querySelector('[role="switch"]'))
+    await click(row('features.feedback').querySelector('[role="switch"]'))
     await pressSave()
     const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
     await settle(() => dlg()?.querySelector('[data-slot="plan-line"]') != null, 'the preview')
     // The row without a question was sent first.
-    expect(puts().map((r) => r.url.slice('/api/admin/settings/'.length))).toContain('features.tokens')
+    expect(puts().map((r) => r.url.slice('/api/admin/settings/'.length))).toContain('features.feedback')
     const cancel = [...dlg()!.querySelectorAll('button')].find((b) => b.textContent === tdom.capability.cancel)!
     await click(cancel)
     await settle(() => !saveBar()?.querySelector<HTMLButtonElement>('[data-slot="save-bar-save"]')!.disabled, 'saved')
@@ -394,7 +394,7 @@ describe('the groups', () => {
       expect(sections(layer)).toContain('registration')
       for (const id of sections(layer)) expect(groupOfCategory(id!)).toBe('people')
     }
-    expect(row('features.tokens')).toBeUndefined()
+    expect(row('features.feedback')).toBeUndefined()
     for (const g of document.querySelectorAll<HTMLElement>('[data-slot="setting-group"]'))
       expect(g.querySelector('h4')!.textContent).toBe(ts.groups[g.dataset.group!])
   })
@@ -506,20 +506,20 @@ describe("the settings on a tenant's own page", () => {
 
   it('shows the same groups as a strip, one at a time, and the group in the address', async () => {
     m = await here('/admin/tenants/@/settings')
-    await ready('features.tokens')
+    await ready('features.feedback')
     expect([...strip().querySelectorAll('a')].map((a) => a.textContent)).toEqual(GROUP_IDS.map((g) => ts.groupTabs[g]))
     expect(row('registration.approval')).toBeUndefined()
     await click(stripLink('people'))
     await ready('registration.approval')
     expect(locationText()).toContain('group=people')
-    expect(row('features.tokens')).toBeUndefined()
+    expect(row('features.feedback')).toBeUndefined()
   })
 
   it('asks before another group with a change, stays on no, goes on yes, and nothing changed just goes', async () => {
     m = await here('/admin/tenants/@/settings?group=people')
     await ready('registration.approval')
     await click(stripLink('features'))
-    await ready('features.tokens')
+    await ready('features.feedback')
     await click(stripLink('people'))
     await ready('registration.approval')
     await click(followSwitch())
@@ -530,7 +530,7 @@ describe("the settings on a tenant's own page", () => {
     expect(saveBar()).not.toBeNull()
     await click(stripLink('features'))
     await answer(LEAVE, 'discard')
-    await ready('features.tokens')
+    await ready('features.feedback')
     expect(locationText()).toContain('group=features')
     // What was changed is given up, not kept out of sight.
     expect(saveBar()).toBeNull()
@@ -543,7 +543,7 @@ describe("the settings on a tenant's own page", () => {
     m = await here('/admin/tenants/@/settings?group=people', '/admin/tenants/@/settings?group=features')
     await ready('registration.approval')
     await click(stripLink('features'))
-    await ready('features.tokens')
+    await ready('features.feedback')
     await click(stripLink('limits'))
     await settle(() => locationText().includes('group=limits'), 'the limits group')
     await click(stripLink('people'))
@@ -582,7 +582,7 @@ describe("the settings on a tenant's own page", () => {
     await settle(() => document.querySelector('[data-slot="secrets"]') !== null, 'the secrets')
     expect(document.querySelector('[data-slot="tenant-logo"]')).toBeNull()
     await click(stripLink('features'))
-    await ready('features.tokens')
+    await ready('features.feedback')
     expect(document.querySelector('[data-slot="secrets"]')).toBeNull()
     expect(document.querySelector('[data-slot="tenant-logo"]')).toBeNull()
   })

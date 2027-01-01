@@ -399,6 +399,8 @@ describe('the built-in welcome pages', () => {
       await click(dialogButton(tw.builtin.confirm))
       await settle(() => dialog() === null, 'the dialog closes')
       await settle(() => document.body.textContent!.includes(word), word)
+      // The form starts again from what was set; a dialog opened before that goes with the old one.
+      await settle(() => folders().length === 2, 'the status')
     }
     expect(builtinWrites()).toHaveLength(2)
   })

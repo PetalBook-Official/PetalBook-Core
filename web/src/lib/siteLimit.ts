@@ -27,9 +27,11 @@ export const isLocked = (s: Held): boolean => !!s.locked || s.reason?.mode === '
 
 /**
  * Of `all`, what can still be chosen: the value in effect alone where the setting is locked. `within` says whether a
- * value is as strict as the floor of a `tighten` rule, or stricter.
+ * value is as strict as the floor of a `tighten` rule, or stricter: what that means is the setting's own. `all` is the
+ * caller's too: where a value such as null is written to follow the layer above, it belongs in it only where the layer
+ * above has that value.
  */
-export function openChoices<T>(all: readonly T[], s: Held, within: (value: T, floor: T) => boolean = () => true): T[] {
+export function openChoices<T>(all: readonly T[], s: Held, within: (value: T, floor: T) => boolean): T[] {
   if (isLocked(s)) return all.filter((v) => v === s.effective)
   const rule = s.reason
   if (!rule) return [...all]
