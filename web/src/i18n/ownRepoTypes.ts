@@ -9,7 +9,9 @@ export type OwnRepoMessages = {
     separate: string
     separateOn: string
     separateOff: string
+    assetsGrace: string
     assetsDays: string
+    assetsCounts: (counts: string) => string
     assetsDaysHelp: string
     preview: string
     noChange: string

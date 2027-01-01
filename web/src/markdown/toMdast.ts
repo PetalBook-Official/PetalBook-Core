@@ -46,7 +46,28 @@ function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
           .join('') + linkEnd(nodes[nodes.length - 1])
       : '',
   }))
-  return writeAddresses(nest(items))
+  return wholeBoldItalic(writeAddresses(nest(items)))
+}
+
+// Bold and italic over the same text, which starts and ends with a letter: `***` opens and closes it whatever stands
+// next to it. The writer itself looks at each of the two alone, and would write a letter before or after them as a
+// character reference (`&#x61;***b***`). With struck-out text within, it may write the letters inside as such, which
+// `***` does not open or close, and has to choose the marks itself.
+function wholeBoldItalic(nodes: MdNode[]): MdNode[] {
+  return nodes.map((node) => {
+    if (!node.children) return node
+    const inner: MdNode[] = node.children.length === 1 ? (node.children[0].children ?? []) : []
+    const [first, last] = [inner[0], inner[inner.length - 1]]
+    const whole =
+      node.type === 'emphasis' &&
+      node.children[0].type === 'strong' &&
+      first?.type === 'text' &&
+      /^[\p{L}\p{N}]/u.test(first.value) &&
+      last.type === 'text' &&
+      /[\p{L}\p{N}]$/u.test(last.value) &&
+      !inner.some((n) => n.type === 'delete')
+    return whole ? { type: 'boldItalic', children: inner } : { ...node, children: wholeBoldItalic(node.children) }
+  })
 }
 
 // What is written after a node where a link ends: its address could close a formula that opens in its text.
@@ -69,6 +90,11 @@ function roughly(node: DocJSON): string {
   return node.type === 'hardBreak' ? '\\\n' : 'x'
 }
 
+// Which of two marks over the same text stands outside. A link, so that it never gets split by emphasis; then italic,
+// with bold in it: `***so***` is read that way round, and the writer has to take underscores for the other one, which
+// open nothing next to a letter or a Chinese character wherever the rules of CommonMark alone hold.
+const outermost = (mark: Mark) => ['link', 'italic', 'bold', 'strike'].indexOf(mark.type)
+
 function nest(items: Item[]): MdNode[] {
   const out: MdNode[] = []
   let i = 0
@@ -83,8 +109,7 @@ function nest(items: Item[]): MdNode[] {
     for (const mark of item.marks) {
       let j = i
       while (j < items.length && items[j].marks.some((m) => sameMark(m, mark))) j++
-      // Links go outermost when tied so a link never gets split by emphasis.
-      if (!best || j > best.end || (j === best.end && mark.type === 'link')) best = { mark, end: j }
+      if (!best || j > best.end || (j === best.end && outermost(mark) < outermost(best.mark))) best = { mark, end: j }
     }
     const chosen = best!
     const inner = items

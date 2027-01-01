@@ -12,6 +12,7 @@ import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
 import { tt } from '@/i18n/tenants'
 import { addTenant } from '@/testing/adminScene'
+import { openLine } from '@/testing/settingsPage'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { answer, asked, question } from '@/testing/question'
 
@@ -264,7 +265,7 @@ describe('unsaved values on the page behind', () => {
 
   async function typed(hosts: Record<string, string>) {
     const fx = await boot(() => '/o/acme/admin/security', hosts)
-    await settle(() => !!field(), 'the field')
+    await openLine('security:maxFailures')
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
       set.call(field(), '12')

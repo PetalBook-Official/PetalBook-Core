@@ -37,12 +37,9 @@ export const forgeZhTW: ForgeMessages = {
       `這些空間的建立中途失敗，但它們在 ${name} 上的位置已建立，目前為空，未刪除任何內容。請將空間同步到其中一個位置並重試，或標記為你已將其刪除。`,
   },
   admin: {
-    title: '主機',
     intro:
       '已設定 OAuth 應用程式的主機：每個使用者連接一次自己的帳號後，空間即以該使用者的身分同步。每台主機對應一個應用程式，需先在主機上建立，再將它的資訊填寫在此處。',
     loadFailed: '無法讀取主機清單',
-    none: '尚未設定主機。',
-    add: '新增主機',
     addTitle: '新增主機',
     addHelp:
       '先在主機上建立一個 OAuth 應用程式，回呼網址使用下方顯示的地址（填寫 id 後出現），再將它的 client id 和 secret 填寫在此處。儲存之前，伺服器會先檢查這台主機。',
@@ -83,7 +80,6 @@ export const forgeZhTW: ForgeMessages = {
     saving: '正在儲存…',
     saved: '主機已儲存',
     cancel: '取消',
-    edit: '編輯',
     remove: '移除',
     removeTitle: (name: string) => `移除 ${name}？`,
     removeDescription: '它的設定將從伺服器上刪除。主機上不會刪除任何內容。',
