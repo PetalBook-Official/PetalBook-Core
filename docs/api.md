@@ -2167,7 +2167,7 @@ decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `view_as_requested`, `publishing_taken_down`, `report_closed`, `profile_cleared`, `approval_decided`,
 `role_created`, `role_changed`, `role_deleted`, `role_granted`, `role_revoked`,
 `scim_token_created`, `scim_token_revoked`, `offline_copy_removal_requested`,
-`emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
+`guest_texts_deleted`, `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
 `provider_created`, `provider_changed`, `provider_deleted`,
 `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`,
 `provider_saml_key`, `tenant_provider_saml_key`,
