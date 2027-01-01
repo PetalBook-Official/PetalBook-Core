@@ -201,7 +201,7 @@ export const githubZhCN: GitHubMessages = {
     filter: '筛选已显示的位置',
     reposFailed: '无法读取同步位置',
     noRepos:
-      '没有可选的位置（或没有符合条件的位置）。GitHub 不支持按名称搜索：可加载更多，或直接在上方填写「所有者/名称」。',
+      '没有可选的位置（或没有符合条件的位置）。平台不支持按名称搜索：可加载更多，或直接在上方填写「所有者/名称」。',
     private: '私有',
     public: '公开',
     readOnly: '只读',

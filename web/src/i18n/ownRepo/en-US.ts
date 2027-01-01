@@ -154,6 +154,8 @@ export const ownRepoEn: OwnRepoMessages = {
       attachment_too_large: 'The repository refused an attachment as too large. Remove or replace it, then retry.',
       attachment_missing: 'An attachment is missing or damaged. Upload it again or remove it, then retry.',
       attachments_differ: 'Some attachments differ between the two places.',
+      attachments_unreachable:
+        'The attachment repository in use cannot be read. Open this space’s sync settings and change it there.',
       not_connected: 'The account’s authorization no longer works.',
       connection_expired: 'The account’s authorization no longer works.',
       connection_missing: 'The account’s authorization no longer works.',
@@ -175,6 +177,18 @@ export const ownRepoEn: OwnRepoMessages = {
   assets: {
     address: 'Repository address',
     token: 'Token',
+    way: 'How to connect',
+    byAccount: 'Through an account',
+    byAddress: 'Address and token',
+    platform: 'Platform',
+    repository: 'Repository (owner/name)',
+    onlyOn: (p) => `Attachments have to be in a repository on ${p}, connected through an account.`,
+    noPlatform: 'The platform that is required is not available now. Ask an administrator.',
+    needAccount: (p) => `Connect your ${p} account first.`,
+    openAccounts: 'Open Connections',
+    wrongRepository: (p) => `Type owner/name, or the address of the repository on ${p}.`,
+    sameRepository: 'This is the repository in use: only the way it is connected changes, and no file moves.',
+    atTarget: 'This space is kept at a storage target, so an attachment repository cannot be connected by itself.',
     another: 'Change repository',
     anotherHelp:
       'The new repository must be empty. The space switches only after every file is copied and checked; the old one is not touched.',

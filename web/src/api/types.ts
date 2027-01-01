@@ -298,6 +298,8 @@ export interface SharedItem {
   access: PageLevel
   // Who added them by name; '' for a page they opened by its link.
   by: string
+  // Of a space that has one; an older server does not say it.
+  icon?: SpaceIcon
 }
 export interface SharedList {
   items: SharedItem[]
@@ -367,6 +369,9 @@ export interface SpaceStorage {
   remote: RemoteNotice | null
   // The same for the attachments: null when they are asked nothing or meet it. A server before them says nothing.
   assetsRemote?: RemoteNotice | null
+  // What an attachment repository of the space has to be, `any` or a provider's id, also while it has none or meets it;
+  // absent while nothing is asked.
+  assetsRequired?: string
   // The space's measured size on the server. Only a caller with `manage` is told it, and not while the space was never
   // measured.
   bytes?: number | null
