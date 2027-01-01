@@ -6,7 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, setSite, tenancyOn } from '@/testing/adminScene'
-import { pickRule, saveBar, savePage, openRows } from '@/testing/settingsPage'
+import { openSetting, pickRule, saveBar, savePage, settingAddress } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // A size is a number and a unit (KB, MB, GB, TB, base 1024), never raw bytes; what is saved is still the bytes.
@@ -29,23 +29,21 @@ const routes = (
     </Routes>
   </SidebarProvider>
 )
-const row = (key: string, layer = 0) =>
-  document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)[layer]
-const num = (key: string, layer = 0) =>
-  row(key, layer).querySelector<HTMLInputElement>(`input[aria-label="${ts.names[key]}"]`)!
-const unit = (key: string, layer = 0) =>
-  row(key, layer).querySelector<HTMLSelectElement>(`select[aria-label="${ts.sizeUnit(ts.names[key])}"]`)!
+const row = (key: string) => document.querySelector<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)!
+const num = (key: string) => row(key).querySelector<HTMLInputElement>(`input[aria-label="${ts.names[key]}"]`)!
+const unit = (key: string) =>
+  row(key).querySelector<HTMLSelectElement>(`select[aria-label="${ts.sizeUnit(ts.names[key])}"]`)!
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.startsWith('/api/admin/settings/'))
 const body = (i: number) => JSON.parse(puts()[i].body!)
 
-async function open(scene?: (d: FixtureData) => void, path = '/admin/settings/storage') {
+// The line of `key`, on the site's page or on the organization's.
+async function open(scene?: (d: FixtureData) => void, key = 'drop.maxBytes', org?: string) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => [path],
+    entries: () => [settingAddress(key, org)],
   })
-  await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 1, 'the layer')
-  await openRows()
+  await openSetting(key, org)
 }
 
 const SIZE_KEYS = [
@@ -90,7 +88,7 @@ describe('a size in the settings page', () => {
   })
 
   it('saves the size of a unit changed with the number kept', async () => {
-    await open()
+    await open(undefined, 'drop.maxFileBytes')
     await type(unit('drop.maxFileBytes'), 'GB')
     await savePage()
     // 100 MB was shown as 100 MB; the unit moved to GB, so it is 100 GB.
@@ -104,6 +102,7 @@ describe('a size in the settings page', () => {
     })
     expect(num('drop.maxBytes').value).toBe('1.5')
     expect(unit('drop.maxBytes').value).toBe('GB')
+    await openSetting('drop.maxFileBytes')
     expect(num('drop.maxFileBytes').value).toBe('1.4')
     expect(row('drop.maxFileBytes').hasAttribute('data-changed')).toBe(false)
     expect(saveBar()).toBeNull()
@@ -119,7 +118,7 @@ describe('a size in the settings page', () => {
   })
 
   it('has the limit it caps as a size too: the maximum of a restriction is a number and a unit', async () => {
-    await open()
+    await open(undefined, 'files.maxBytes')
     await pickRule(row('files.maxBytes'), 'restrict')
     const max = row('files.maxBytes').querySelector<HTMLInputElement>(
       `input[aria-label="${ts.names['files.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}"]`,
@@ -135,21 +134,21 @@ describe('a size in the settings page', () => {
   })
 
   it("shows a tenant's size the same way, and the site's limit over it in a unit", async () => {
-    await open((d) => {
-      tenancyOn(d)
-      addTenant(d, 'acme', 'Acme')
-    }, '/admin/settings/storage?tenant=01TNACMEXX')
-    await settle(() => row('files.maxBytes', 1) !== undefined, 'the tenant row')
-    await openRows()
-    expect(num('files.maxBytes', 1).value).toBe('10')
-    expect(unit('files.maxBytes', 1).value).toBe('MB')
-    expect(row('files.maxBytes', 1).textContent).toContain(ts.atMost('10 MB'))
-    await click(
-      row('files.maxBytes', 1).querySelector(
-        `[role="switch"][aria-label="${ts.names['files.maxBytes']}: ${ts.follow}"]`,
-      ),
+    await open(
+      (d) => {
+        tenancyOn(d)
+        addTenant(d, 'acme', 'Acme')
+      },
+      'files.maxBytes',
+      '01TNACMEXX',
     )
-    await type(num('files.maxBytes', 1), '5')
+    expect(num('files.maxBytes').value).toBe('10')
+    expect(unit('files.maxBytes').value).toBe('MB')
+    expect(row('files.maxBytes').textContent).toContain(ts.atMost('10 MB'))
+    await click(
+      row('files.maxBytes').querySelector(`[role="switch"][aria-label="${ts.names['files.maxBytes']}: ${ts.follow}"]`),
+    )
+    await type(num('files.maxBytes'), '5')
     await savePage()
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/settings/files.maxBytes'))!
     expect(JSON.parse(put.body!)).toMatchObject({ value: 5 * 1024 ** 2 })
@@ -171,7 +170,7 @@ describe('a size in the settings page', () => {
   })
 
   it('refuses to save a text that is no size, in the maximum of a restriction', async () => {
-    await open()
+    await open(undefined, 'files.maxBytes')
     await pickRule(row('files.maxBytes'), 'restrict')
     const max = () =>
       row('files.maxBytes').querySelector<HTMLInputElement>(
@@ -187,11 +186,7 @@ describe('a size in the settings page', () => {
 
 describe('the wording of a choice', () => {
   it('names the roles of the domain join in words, not by their keys', async () => {
-    await open((d) => {
-      tenancyOn(d)
-    }, '/admin/settings/people')
-    await settle(() => row('domains.joinRole') !== undefined, 'the row')
-    await openRows()
+    await open((d) => tenancyOn(d), 'domains.joinRole')
     const options = [...row('domains.joinRole').querySelectorAll('select option')].map((o) => o.textContent)
     expect(options).toEqual(expect.arrayContaining([ts.choices['domains.joinRole'].member]))
     expect(options).not.toContain('member')
