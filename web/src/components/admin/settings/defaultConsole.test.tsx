@@ -38,11 +38,11 @@ describe.each([
   ['a site administrator in its scope', scoped, (d: FixtureData) => tenancyOn(d)],
   ['its own administrator', '/admin', (d: FixtureData) => void (tenancyOn(d), asTenantAdmin(d))],
 ])('the default organization’s console, for %s', (_, base, data) => {
-  it.each(['users/welcome', 'reports/words', 'settings/welcome'])('has no %s', async (page) => {
+  it.each(['users/welcome', 'settings/welcome'])('has no %s', async (page) => {
     m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts', data }, entries: [`${base}/${page}`] })
     await settle(() => visited.at(-1) !== `${base}/${page}` && document.querySelector('h1') !== null, `leaving ${page}`)
     const links = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href'))
-    expect(links.filter((h) => /\/(welcome|words)$/.test(h ?? ''))).toEqual([])
+    expect(links.filter((h) => /\/welcome$/.test(h ?? ''))).toEqual([])
   })
 
   it('has the one page that says whose settings it follows', async () => {

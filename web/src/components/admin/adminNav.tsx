@@ -632,7 +632,6 @@ export const NAV: readonly NavSection[] = [
         key: 'words',
         label: tfl.words.tab,
         needs: 'tenant.settings.read',
-        ownLayer: true,
         render: () => later(WordsPanel),
         preload: WordsPanel.ahead,
       },
