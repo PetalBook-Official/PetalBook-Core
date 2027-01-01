@@ -209,7 +209,7 @@ function People({ group }: { group: MyGroup }) {
               {q ? ta.noPeopleMatch(q) : ta.noPeople}
             </p>
           )}
-          <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+          <Rows className="rounded-lg border empty:hidden">
             {items.map((p) => {
               const self = account?.user.id === p.userId
               const actions = []
@@ -305,7 +305,7 @@ function Spaces({ group }: { group: MyGroup }) {
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{ta.noSpaces}</p>
       ) : (
-        <Rows className="divide-y divide-border/60 rounded-lg border">
+        <Rows className="rounded-lg border">
           {items.map((s) => (
             <li key={s.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${CARD_EDGE}`}>
               <span className="min-w-0 truncate">{s.name}</span>

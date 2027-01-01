@@ -170,7 +170,7 @@ function AllGroups({
           />
         )}
         {found.length === 0 && <p className="text-sm text-muted-foreground">{tg.account.noMatch}</p>}
-        <ul className="divide-y divide-border/60">
+        <ul>
           {found.map((g) => (
             <li key={g.id} className="flex min-w-0 items-center gap-2 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate" title={g.name}>

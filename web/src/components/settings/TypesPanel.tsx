@@ -217,7 +217,7 @@ function BindingsSection({
           <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
         </div>
       )}
-      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+      <Rows className="rounded-lg border empty:hidden">
         {bindings.map((b) => (
           <li
             key={b.folder}
@@ -655,7 +655,7 @@ function TypeView({ type }: { type: PageType }) {
       {type.fields.length === 0 ? (
         <p className="text-xs text-muted-foreground">{tp.types.noFields}</p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
+        <ul className="rounded-lg border">
           {type.fields.map((f) => (
             <li key={f.key} data-field={f.key} className={`grid gap-0.5 px-3 py-2 text-sm ${CARD_EDGE}`}>
               <span className="flex flex-wrap items-baseline justify-between gap-2">

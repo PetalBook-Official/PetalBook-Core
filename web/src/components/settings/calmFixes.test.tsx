@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BoxRowsSkeleton } from '@/components/skeletons'
 import { Route, Routes } from 'react-router'
 import { toast } from 'sonner'
 import { githubApp, githubInstallations, githubProvider } from '@/api/fixtures/data/connections'
@@ -176,7 +178,8 @@ describe('automatic cleanup', () => {
   it('keeps what is typed into the days while they are saved', async () => {
     let done = () => {}
     const held = new Promise<void>((resolve) => (done = resolve))
-    await open('general', '#auto-cleanup-days', undefined, { delay: (method) => (method === 'PUT' ? held : 0) })
+    const on = (d: Data) => void (d.spaces[0].autoCleanup.rule.enabled = true)
+    await open('general', '#auto-cleanup-days', on, { delay: (method) => (method === 'PUT' ? held : 0) })
     const field = () => el('#auto-cleanup-days')!
     await type(field(), '31')
     await click(button(t.general.auto.save, field().closest('form')!))
@@ -192,6 +195,7 @@ describe('automatic cleanup', () => {
     await open('general', '#auto-cleanup-days', (d) => {
       const c = d.spaces[0].autoCleanup
       c.days = 400
+      c.rule.enabled = true
     })
     expect(el('#auto-cleanup-days')!.value).toBe('400')
     expect(button(t.general.auto.save, dialog())).toBeUndefined()
@@ -405,5 +409,33 @@ describe('members', () => {
     expect(head.tagName).toBe('H3')
     expect(head.textContent).toMatch(/\(\d+\)/)
     expect(head.parentElement!.querySelector('button')).not.toBeNull()
+  })
+})
+
+// The lists of the settings are told apart by their room, not by lines (lib/listRow; docs/design/editor-and-frontend.md).
+describe('the lists of the settings', () => {
+  const sources = import.meta.glob(
+    [
+      './**/*.tsx',
+      '!./**/*.test.tsx',
+      '../sessions/*.tsx',
+      '../people/{PickBody,csvImport}.tsx',
+      '../checks/AttachmentCleanup.tsx',
+    ],
+    { query: '?raw', import: 'default', eager: true },
+  ) as Record<string, string>
+
+  it('draw no rule between two rows', () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(40)
+    expect(Object.keys(sources).filter((f) => /divide-y|<(Separator|hr)\b/.test(sources[f]!))).toEqual([])
+  })
+
+  it('nor do the placeholders that stand for them', async () => {
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    await act(async () => root.render(<BoxRowsSkeleton rows={3} />))
+    expect(host.querySelectorAll('[data-skeleton-row]')).toHaveLength(3)
+    expect(host.innerHTML).not.toContain('divide-')
+    await act(async () => root.unmount())
   })
 })

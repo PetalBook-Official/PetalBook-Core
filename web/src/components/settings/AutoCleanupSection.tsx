@@ -78,6 +78,16 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
   const enabledWhyId = useId()
   const daysWhyId = useId()
   const daysLocked = v.daysLocked || !manage
+  // Off, there are no days to ask for, and nothing typed for them is kept.
+  const on = v.effective.enabled
+  const [wasOn, setWasOn] = useState(on)
+  if (on !== wasOn) {
+    setWasOn(on)
+    if (!on) {
+      setDays(from)
+      setError('')
+    }
+  }
   const field = useRef<HTMLInputElement>(null)
   const back = useCallback(() => field.current, [])
   return (
@@ -106,58 +116,60 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
           )}
         </div>
       </SettingsRow>
-      <form onSubmit={submit} noValidate>
-        <SettingsRow
-          title={a.days}
-          help={daysWhy}
-          helpId={daysWhyId}
-          more={
-            <div className="grid gap-2">
-              {!daysWhy && <p>{a.daysHelp(v.daysMin, v.daysMax)}</p>}
-              <p>{a.skipped}</p>
-            </div>
-          }
-          controlId="auto-cleanup-days"
-        >
-          <Input
-            ref={field}
-            id="auto-cleanup-days"
-            type="number"
-            inputMode="numeric"
-            min={v.daysMin}
-            max={v.daysMax}
-            className="w-24"
-            value={days}
-            disabled={daysLocked}
-            aria-invalid={error !== ''}
-            aria-describedby={daysWhy ? daysWhyId : undefined}
-            onChange={(e) => {
-              setDays(e.target.value)
-              setError('')
-            }}
-          />
-        </SettingsRow>
-        <div className="flex flex-col gap-2 empty:hidden">
-          <Reveal open={!!error}>
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          </Reveal>
-          {!daysLocked && (
-            <SettingsSave dirty={days !== from} back={back}>
-              <Button
-                type="submit"
-                variant="outline"
-                busy={put.isPending && put.variables?.days !== undefined && a.save}
-                disabled={put.isPending}
-              >
-                <Save aria-hidden="true" />
-                {a.save}
-              </Button>
-            </SettingsSave>
-          )}
-        </div>
-      </form>
+      <Reveal open={on}>
+        <form onSubmit={submit} noValidate>
+          <SettingsRow
+            title={a.days}
+            help={daysWhy}
+            helpId={daysWhyId}
+            more={
+              <div className="grid gap-2">
+                {!daysWhy && <p>{a.daysHelp(v.daysMin, v.daysMax)}</p>}
+                <p>{a.skipped}</p>
+              </div>
+            }
+            controlId="auto-cleanup-days"
+          >
+            <Input
+              ref={field}
+              id="auto-cleanup-days"
+              type="number"
+              inputMode="numeric"
+              min={v.daysMin}
+              max={v.daysMax}
+              className="w-24"
+              value={days}
+              disabled={daysLocked}
+              aria-invalid={error !== ''}
+              aria-describedby={daysWhy ? daysWhyId : undefined}
+              onChange={(e) => {
+                setDays(e.target.value)
+                setError('')
+              }}
+            />
+          </SettingsRow>
+          <div className="flex flex-col gap-2 empty:hidden">
+            <Reveal open={!!error}>
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            </Reveal>
+            {!daysLocked && (
+              <SettingsSave dirty={days !== from} back={back}>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  busy={put.isPending && put.variables?.days !== undefined && a.save}
+                  disabled={put.isPending}
+                >
+                  <Save aria-hidden="true" />
+                  {a.save}
+                </Button>
+              </SettingsSave>
+            )}
+          </div>
+        </form>
+      </Reveal>
     </SettingsRows>
   )
 }

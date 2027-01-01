@@ -714,7 +714,7 @@ function DefaultsSection({
         // With no template there is nothing to set, and nothing to say about it.
         templates.length > 0 && <SettingsNote>{tt.defaults.noFolders}</SettingsNote>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
+        <ul className="rounded-lg border">
           {folders.map(([path, name]) => (
             <li
               key={path}

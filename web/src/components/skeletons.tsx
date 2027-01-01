@@ -195,7 +195,7 @@ export function BoxRowsSkeleton({ rows = 1, lines = 2 }: { rows?: number; lines?
       {rows === 0 ? (
         <Line line="h-5" bar="h-4" w="w-2/5" />
       ) : (
-        <div className="divide-y divide-border/60 rounded-lg border">
+        <div className="rounded-lg border">
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} data-skeleton-row="" className={`flex items-center gap-3 px-3 py-2 ${CARD_EDGE}`}>
               <div className="min-w-0 flex-1">

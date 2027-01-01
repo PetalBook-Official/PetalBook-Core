@@ -614,7 +614,7 @@ function NeedsInstall({ provider, login }: { provider: string; login: string }) 
 function Leftovers({ provider, items, help }: { provider: string; items: ConnectionLeftover[]; help: string }) {
   return (
     <SettingsSection title={tg.account.leftoverTitle} id={`connection-${provider}-leftovers-title`} description={help}>
-      <Rows className="divide-y divide-border/60 rounded-lg border">
+      <Rows className="rounded-lg border">
         {items.map((l) => (
           <Leftover key={l.repoId} provider={provider} item={l} />
         ))}
