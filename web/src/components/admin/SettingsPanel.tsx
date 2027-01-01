@@ -879,6 +879,8 @@ export interface RowExtra {
   // Asked before the change is sent, and the entry of the page that has to be sent first.
   ask?: (value: unknown) => Question | null
   after?: () => string | undefined
+  // Another setting leaves this one nothing to do: its controls are greyed.
+  shut?: boolean
 }
 
 // One setting at the site layer: its value and the rule for everything below. Another page may show one with its own
@@ -967,15 +969,16 @@ export function SiteRow({
     else if (r.status === 'confirm')
       capability.ask({ key: change.key, send: (c) => put.mutateAsync({ ...change, confirm: c }) })
   }
+  const shut = !!s.site.fromFlag || busy || !!extra?.shut
   const editor = extra?.editor ? (
-    extra.editor(value, changeValue, !!s.site.fromFlag || busy)
+    extra.editor(value, changeValue, shut)
   ) : (
     <ValueControl
       settingKey={s.key}
       say={(v) => floorText(s, v)}
       kind={valueKind(s)}
       value={value}
-      disabled={!!s.site.fromFlag || busy}
+      disabled={shut}
       label={label ?? name}
       choices={choices}
       words={ts.choices[s.key]}

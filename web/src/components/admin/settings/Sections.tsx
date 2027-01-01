@@ -67,6 +67,10 @@ const SITE_FORMS: Partial<Record<AdminSection, Partial<Record<FoldId, FoldForm>>
 const merged = (signin: RowExtra | undefined, own: RowExtra | undefined) =>
   signin && own ? { ...signin, ...own } : (own ?? signin)
 
+// What says nothing while lockout is off.
+const LOCKOUT_PARTS: ReadonlySet<string> = new Set(['signin.lockout.minutes', 'signin.lockout.scope'])
+const offIn = (extra: RowExtra | undefined, shut: boolean): RowExtra | undefined => (shut ? { ...extra, shut } : extra)
+
 // The site's settings of one section. A key the server lists and no place names is on the system status's tab, so that a
 // newer server's setting is never out of reach.
 export function SiteLines({ section }: { section: AdminSection }) {
@@ -91,9 +95,8 @@ export function SiteLines({ section }: { section: AdminSection }) {
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = siteRows(q.data.settings).filter((s) => {
     if (s.key in SITE_FORM || Object.hasOwn(SITE_OWN, s.key)) return false
-    // (The one a search or a link asks for is there whether the lockout is on or not.)
-    if (lockOff && s.key !== asked && (s.key === 'signin.lockout.minutes' || s.key === 'signin.lockout.scope'))
-      return false
+    // (The one a search or a link asks for is there whether the lockout is on or not: greyed.)
+    if (lockOff && s.key !== asked && LOCKOUT_PARTS.has(s.key)) return false
     const place = sitePlace(s.key)
     return place ? place.section === section && place.tab === 'settings' && !!place.group : section === 'status'
   })
@@ -112,7 +115,7 @@ export function SiteLines({ section }: { section: AdminSection }) {
           key={`${s.key}:${JSON.stringify(s.site)}`}
           s={s}
           forced={forced}
-          extra={merged(signin(s), thirdPartyRow(s.key) ?? tenancy(s.key))}
+          extra={offIn(merged(signin(s), thirdPartyRow(s.key) ?? tenancy(s.key)), lockOff && LOCKOUT_PARTS.has(s.key))}
         />
       )}
     />
