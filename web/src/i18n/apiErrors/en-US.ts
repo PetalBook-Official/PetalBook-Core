@@ -286,7 +286,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   welcome_space_unknown:
     'There is no such space to use for the welcome pages. Pick a shared space of this organization.',
   welcome_too_large: 'That space is too large for welcome pages: at most 200 pages and 50 MB of attachments.',
-  needs_tenancy: 'This needs the "Multiple organizations" switch, which is off; switch it on first.',
+  needs_tenancy: 'This needs the "Allow multiple organizations" switch, which is off; switch it on first.',
   slug_reserved: 'That name is reserved. Choose another.',
   slug_taken: 'That address is taken. Choose another.',
   publishing_off: 'Public pages are off for this space. Turn them on in its publishing settings first.',

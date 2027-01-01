@@ -94,7 +94,7 @@ export function build(c: AdminIndexContext): Entry[] {
       to: `${at.to}?setting=${key}`,
       spot: { selector: `[data-key="${key}"], [data-edits~="${key}"]` },
       titles: [name],
-      words: [key],
+      words: [key, tfd.formerly[key] ?? ''],
       descriptions: [tt.settings.helps[key] ?? ''],
     })
   }

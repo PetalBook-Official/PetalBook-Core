@@ -242,7 +242,7 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   needs_mail: '尚未設定寄信，因此現在不能開啟。',
   welcome_space_unknown: '找不到這個可用作歡迎頁面的空間。請選擇本組織的一個共用空間。',
   welcome_too_large: '這個空間過大，不能用作歡迎頁面：最多 200 頁、50 MB 附件。',
-  needs_tenancy: '「多個組織」開關尚未開啟，因此暫時無法開啟此項。',
+  needs_tenancy: '「允許有多個組織」開關尚未開啟，因此暫時無法開啟此項。',
   slug_reserved: '這個名稱為保留名稱，請更換。',
   slug_taken: '這個地址已被佔用，請更換。',
   publishing_off: '這個空間未開啟公開頁面，請先到它的公開設定中開啟。',

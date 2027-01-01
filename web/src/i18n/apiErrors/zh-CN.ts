@@ -239,7 +239,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   needs_mail: '尚未配置发信，因此现在不能开启。',
   welcome_space_unknown: '找不到这个可用作欢迎页面的空间。请选择本组织的一个共享空间。',
   welcome_too_large: '这个空间过大，不能用作欢迎页面：最多 200 页、50 MB 附件。',
-  needs_tenancy: '「多个组织」开关尚未开启，因此暂时无法开启此项。',
+  needs_tenancy: '「允许有多个组织」开关尚未开启，因此暂时无法开启此项。',
   slug_reserved: '这个名称为保留名称，请更换。',
   slug_taken: '这个地址已被占用，请更换。',
   publishing_off: '这个空间未开启公开页面，请先到它的公开设置中开启。',
