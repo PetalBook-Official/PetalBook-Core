@@ -3266,7 +3266,9 @@ From milestone 3.1 a space also has `storage` (see "Server storage"):
 (they are in an attachment repository), `bucket` (see "Attachments in an S3-compatible
 bucket") or `disk` (see "Attachments on the server's disk"). `remote` is `null` unless the storage
 policy requires something of this space that it does not have yet; `assetsRemote` is the same for its
-attachments (see "Attachments on their own"). `bytes` is
+attachments (see "Attachments on their own"). `assetsRequired` is what an attachment repository of the space
+has to be, `any` or a provider's id, also while the space has none or meets it, so that a client offers only
+ways to connect one that count; absent while nothing is asked, and for a caller without `manage`. `bytes` is
 the space's measured size on the server (what the administrators' list calls
 `sizeBytes`: the last stored measurement); it is there only for a caller with
 `manage` on the space, and absent otherwise, while the space was never
@@ -7006,8 +7008,9 @@ The spaces that could move, by name, 50 at a time (at most 200):
  "total": 12, "next": ""}
 ```
 
-`missing` here is what is not in a repository of one's own, whether it is asked or not;
-`due=1` keeps what has a last day, `what=notes|assets` what lacks that. `name` and
+`missing` here is what is not in a repository of one's own, whether it is asked or not, and what is in one
+that the requirement does not accept: what has a last day is always listed here. `due=1` keeps what has a
+last day, `what=notes|assets` what lacks that. `name` and
 `assetsName` are proposals for the repositories (see "Names of repositories"), different for
 all spaces of the person. A client sends back only a name the person changed. `summary` is over all
 spaces, `total` over those that match.
@@ -7034,6 +7037,12 @@ without a name; `name` and `assetsName` of a space are optional. `202`:
   others. They take turns with other people's, at most two of one person at once together with that
   person's connections (`remote.connect`), and go on after a restart. While one runs or waits, the space's other moves and
   connections are `409 busy`.
+- Attachments in a repository that the requirement does not accept go to the new one as in "Another attachment
+  repository"; the old one is not changed. When the platform says that it is gone or refuses its
+  credential, or files are lacking in it, the job fails as `attachments_unreachable` before anything is
+  made, and the space keeps it: to go on without the files nothing has a copy of, connect another with
+  `startAgain` (`PUT /api/spaces/{space}/remote/assets`). One that cannot be reached for the moment is
+  tried again, and the job ends as `stalled` when that does not help.
 - With `["notes"]` alone, attachments on the server's disk or in the bucket stay there, and
   attachments in the space's own files go with the notes. With both, a space without attachments also gets
   an attachment repository, for later ones.
@@ -7071,7 +7080,7 @@ How far they are, the same on every device. Kept until 30 days after the last on
 - A failed one has `code` and `retryable`, as a connection has, and also `name_taken`,
   `attachments_too_large` (with `limit`, `count`, `files`), `attachment_too_large` and `attachment_missing` (with
   `attachment`, the file's path and size, as in `move`),
-  `attachments_differ`, `not_connected` and `insufficient_storage` (the server's disk is full for the
+  `attachments_differ`, `attachments_unreachable`, `not_connected` and `insufficient_storage` (the server's disk is full for the
   moment; `retryable`). When a repository that was made for the space is gone, the code is
   `remote_unavailable`, `repo` or `assetsRepo` names it, and sending the space again makes another.
 - `bytesTotal` is measured before the upload and never falls; `null` for a space until it is
@@ -17684,8 +17693,9 @@ after it was made, also one that never expires (`401 token_expired`). `POST /api
 answers `400 invalid` with `maxDays` for `expiresInDays: 0` or more than that, and the
 default is the lower of 90 and it. A token that has passed the limit does not count toward the
 most a person may have. `expires` in every answer is the day that counts now.
-A grant or token that has only passed such a limit works again when the limit is
-loosened, within the 90 days that ended ones are kept.
+A grant or token that has only passed such a limit works again when the limit is loosened. A
+token does so at any time, until its own `expires` or until it is revoked. A grant is deleted
+90 days after it was last renewed, and the app then has to be connected again.
 
 On another server of the same site, ending or narrowing a connection, taking a space out of
 it, revoking a token, and a space's own value hold within a minute, as every setting does.
@@ -22501,11 +22511,7 @@ that stores on a target of its own (its own organization or host connection,
 `storage.modes` `tenant`, 3.6) is not bound by the site's value or lock for
 `storage.assets`, including a lock the site made for that one tenant; it chooses
 freely, and its own layers (its value and its rule for owners) still apply. Off:
-such a tenant is bound like any other. **Status:** the setting is stored, read
-and edited now, and `settings.AssetsRule` honors the exemption, but no tenant
-has a target of its own until 3.6, so nothing is exempt yet; 3.6 passes
-`OwnStorage` when it makes `tenant` spaces (and `RepositoryOff` from the limits
-table). The `GET /api/admin/settings` and tenant settings answers give a choice
+such a tenant is bound like any other. The `GET /api/admin/settings` and tenant settings answers give a choice
 setting's `choices` (loosest first).
 
 ### What stays the site's

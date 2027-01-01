@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
-import { AddGitHubProvider, GitHubCard } from './ConnectionsSection'
+import { SettingsSection } from '@/components/settings/SettingsParts'
+import { AddGitHubProvider } from './ConnectionsSection'
+import { GitHubLine } from './GitHubLine'
+import { OpenRowsProvider } from './SettingsPanel'
 import { useAdminPaths } from './TenantScope'
 import { SECTION_STACK_Y } from '@/lib/density'
 
@@ -44,37 +47,35 @@ function OrgGitHubProviders() {
   if (own.length === 0 && !list.data.own) return null
   const o = tg.providers.org
   return (
-    <section
-      aria-labelledby="org-github-providers-title"
-      className="flex flex-col gap-4"
-      data-testid="org-github-providers"
-    >
-      <div className="space-y-1">
-        <h3 id="org-github-providers-title" className="text-sm font-medium">
-          {o.title}
-        </h3>
-        <p className="text-sm text-muted-foreground">{o.intro}</p>
-      </div>
-      {site.length > 0 && (
-        <p className="text-xs text-muted-foreground">{o.siteProviders(site.map((p) => `${p.label} (${p.host})`))}</p>
-      )}
-      {own.map((p) => (
-        <GitHubCard key={p.id} of={{ id: p.id, org: true }} />
-      ))}
-      {!list.data.own && <p className="text-xs text-muted-foreground">{o.ownOff}</p>}
-      <Reveal open={list.data.own && adding}>
-        {list.data.own && adding && <AddGitHubProvider org onDone={() => setAdding(false)} />}
-      </Reveal>
-      <Reveal open={list.data.own && !adding}>
-        {list.data.own && !adding && (
-          <div>
-            <Button type="button" variant="outline" onClick={() => setAdding(true)}>
-              <Plus aria-hidden="true" />
-              {tg.providers.add}
-            </Button>
-          </div>
+    <div data-testid="org-github-providers">
+      <SettingsSection id="org-github-providers-title" title={o.title} help={<p>{o.intro}</p>}>
+        {site.length > 0 && (
+          <p className="text-xs text-muted-foreground">{o.siteProviders(site.map((p) => `${p.label} (${p.host})`))}</p>
         )}
-      </Reveal>
-    </section>
+        {own.length > 0 && (
+          <OpenRowsProvider single>
+            <ul className="-mx-3">
+              {own.map((p) => (
+                <GitHubLine key={p.id} of={{ id: p.id, org: true }} />
+              ))}
+            </ul>
+          </OpenRowsProvider>
+        )}
+        {!list.data.own && <p className="text-xs text-muted-foreground">{o.ownOff}</p>}
+        <Reveal open={list.data.own && adding}>
+          {list.data.own && adding && <AddGitHubProvider org onDone={() => setAdding(false)} />}
+        </Reveal>
+        <Reveal open={list.data.own && !adding}>
+          {list.data.own && !adding && (
+            <div>
+              <Button type="button" variant="outline" onClick={() => setAdding(true)}>
+                <Plus aria-hidden="true" />
+                {tg.providers.add}
+              </Button>
+            </div>
+          )}
+        </Reveal>
+      </SettingsSection>
+    </div>
   )
 }

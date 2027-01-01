@@ -5,15 +5,18 @@ import { toast } from 'sonner'
 import { Route, Routes } from 'react-router'
 import { keys } from '@/api/hooks'
 import { sceneOfMove } from '@/api/fixtures/data/moves'
+import { githubProvider } from '@/api/fixtures/data/connections'
 import { adminOf } from '@/api/fixtures/data/scenes'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tm } from '@/i18n/moves'
 import { ts } from '@/i18n/storage'
 import { scrollFadeDownClass } from '@/components/ui/scroll-fade'
+import { tg } from '@/i18n/github'
 import { tor } from '@/i18n/ownRepo'
 import { momentText } from '@/lib/time'
 import { formatBytes } from '@/lib/bytes'
+import { repositoryOn } from './AssetsRepositoryFields'
 import SettingsRoute from './SettingsRoute'
 
 // The attachment repository in a space's sync settings, against the fixture server.
@@ -46,6 +49,9 @@ type Scene = {
   bucket?: boolean
   // The attachment repository it already has.
   repository?: string
+  // The platform an attachment repository has to be on, with a last day; and how the person's GitHub stands.
+  required?: string
+  github?: 'connected' | 'app'
 }
 async function open(follow: boolean, scene: Scene = {}) {
   m = await mount(routes, {
@@ -84,6 +90,11 @@ async function open(follow: boolean, scene: Scene = {}) {
           url: scene.repository,
           credential: { type: 'token', token: 'x' },
         })
+      if (scene.github) githubProvider(server.data, scene.github)
+      if (scene.required) {
+        server.data.area.own.spaces[space] = { assetsDeadline: '2099-01-29T00:00:00Z' }
+        server.data.admin.settings.find((x) => x.key === 'storage.remotes.require')!.site.value = scene.required
+      }
       return ['/settings/sync']
     },
   })
@@ -544,5 +555,156 @@ describe('another attachment repository', () => {
     expect(files.className).toContain(scrollFadeDownClass)
     expect(text()).toContain(tor.assets.changeFailed)
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  })
+})
+
+describe('a repository through an account', () => {
+  const sent = () =>
+    m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/remote/assets')).map((r) => JSON.parse(r.body!))
+  const fields = () => panel()!.querySelector('[data-slot="assets-repository"]')
+  const repository = () => fields()?.querySelector<HTMLInputElement>('input[placeholder="owner/notes-assets"]')
+  const ways = () => [...(fields()?.querySelectorAll('[role="radio"]') ?? [])].map((x) => x.textContent)
+  const through = (owner: string, name: string) => ({ sync: { provider: 'github', owner, name, create: false } })
+
+  it('is one of two ways where any repository counts', async () => {
+    await open(true, { github: 'connected' })
+    await settle(() => !!repository(), 'the field')
+    expect(ways()).toEqual([tor.assets.byAccount, tor.assets.byAddress])
+    await type(repository()!, 'https://gitlab.com/kazuhahub/wiki-assets')
+    expect(text()).toContain(tor.assets.wrongRepository('GitHub'))
+    expect(button(ts.assets.connect)!.disabled).toBe(true)
+    await type(repository()!, 'https://github.com/kazuhahub/wiki-assets.git')
+    await click(button(ts.assets.connect)!)
+    await settle(() => sent().length === 1, 'the PUT')
+    expect(sent()).toEqual([through('kazuhahub', 'wiki-assets')])
+  })
+
+  it('is the only way where a platform is asked for, chosen from the list', async () => {
+    await open(true, { github: 'connected', required: 'github' })
+    await settle(() => !!repository(), 'the field')
+    expect(ways()).toEqual([])
+    expect(panel()!.querySelector('input[type="password"]')).toBeNull()
+    expect(text()).toContain(tor.assets.onlyOn('GitHub'))
+    await click(button(tg.sync.showPicker)!)
+    await settle(() => text().includes('journal') || text().includes('kazuhahub/'), 'the list')
+    await click([...fields()!.querySelectorAll('button')].find((b) => b.textContent?.includes('tang-gh/journal'))!)
+    expect(repository()!.value).toBe('tang-gh/journal')
+    await click(button(ts.assets.connect)!)
+    await settle(() => sent().length === 1, 'the PUT')
+    expect(sent()).toEqual([through('tang-gh', 'journal')])
+  })
+
+  it('keeps the repository a space has on that platform, and says that no file moves', async () => {
+    await open(true, {
+      github: 'connected',
+      required: 'github',
+      repository: 'https://github.com/kazuhahub/wiki-assets.git',
+    })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await click(button(tor.assets.another)!)
+    await settle(() => !!repository(), 'the field')
+    expect(repository()!.value).toBe('kazuhahub/wiki-assets')
+    expect(text()).toContain(tor.assets.sameRepository)
+    await click(button(tor.assets.change)!)
+    await settle(() => sent().length === 1, 'the PUT')
+    expect(sent()).toEqual([through('kazuhahub', 'wiki-assets')])
+  })
+
+  it('asks for the account first when none is connected', async () => {
+    await open(true, { github: 'app', required: 'github' })
+    await settle(() => text().includes(tor.assets.needAccount('GitHub')), 'what is missing')
+    expect(repository()).toBeFalsy()
+    expect(fields()!.querySelector('a')!.getAttribute('href')).toBe('/settings/connections')
+    expect(button(ts.assets.connect)!.disabled).toBe(true)
+  })
+
+  it('offers nothing else when the platform asked for is not there', async () => {
+    await open(true, { required: 'gitlab-acme' })
+    await settle(() => text().includes(tor.assets.noPlatform), 'that it is not there')
+    expect(fields()!.querySelector('input')).toBeNull()
+  })
+
+  it('is not offered to a space kept at a storage target, which has its own', async () => {
+    await open(true, { github: 'connected' })
+    const space = localStorage.getItem('pb.space')!
+    m!.fx.data.area.remotes[space].remote!.credential = {
+      type: 'connection',
+      provider: 'github',
+      via: 'tenant',
+      target: '01TARGET01',
+      installationId: 5001,
+      account: 'kazuhahub',
+      repoId: 880_000_002,
+    }
+    await m!.qc.invalidateQueries()
+    await settle(() => text().includes(tor.assets.atTarget), 'why')
+    expect(panel()!.querySelector('input')).toBeNull()
+    expect(button(ts.assets.connect)).toBeUndefined()
+  })
+
+  it('asks again where to, when what was sent before is not what the rule takes now', async () => {
+    await open(true, { github: 'connected', repository: 'https://github.com/kazuhahub/old-assets.git' })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await click(button(tor.assets.another)!)
+    await settle(() => !!fields(), 'the fields')
+    await click([...fields()!.querySelectorAll<HTMLElement>('[role="radio"]')][1]!)
+    await type(fields()!.querySelector('input')!, 'https://github.com/kazuhahub/new-assets.git')
+    await click(button(tor.assets.change)!)
+    await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the move')
+    const space = localStorage.getItem('pb.space')!
+    const at = m!.fx.data.area.remotes[space].assets!
+    at.move = { ...at.move!, state: 'failed', code: 'internal', error: 'raw words' }
+    m!.fx.data.area.own.spaces[space] = { assetsDeadline: '2099-01-29T00:00:00Z' }
+    m!.fx.data.admin.settings.find((x) => x.key === 'storage.remotes.require')!.site.value = 'github'
+    await m!.qc.invalidateQueries()
+    await settle(() => !!button(tor.move.retry), 'the retry')
+    await click(button(tor.move.retry)!)
+    await settle(() => !!repository(), 'the form')
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('keeps what was typed with its token when the dialog closes, and drops both when canceled', async () => {
+    await open(true, { github: 'connected', repository: 'https://github.com/kazuhahub/wiki-assets.git' })
+    const start = async () => {
+      await settle(() => !!button(tor.assets.another), 'the offer')
+      await click(button(tor.assets.another)!)
+      await settle(() => !!fields(), 'the fields')
+    }
+    const typed = () => [...fields()!.querySelectorAll('input')].map((i) => i.value)
+    await start()
+    await click([...fields()!.querySelectorAll<HTMLElement>('[role="radio"]')][1]!)
+    const [url, token] = fields()!.querySelectorAll('input')
+    await type(url!, 'https://github.com/kazuhahub/next.git')
+    await type(token!, 'secret')
+    await click(document.querySelector('[data-slot="dialog-close"], [data-slot="drawer-close"]')!)
+    await settle(() => panel() === null, 'closed')
+    await click(row()!.querySelector('button')!)
+    await start()
+    expect(typed()).toEqual(['https://github.com/kazuhahub/next.git', 'secret'])
+    await click(button(tor.assets.cancel)!)
+    await start()
+    expect(typed()).toEqual([''])
+    await click([...fields()!.querySelectorAll<HTMLElement>('[role="radio"]')][1]!)
+    expect(typed()).toEqual(['', ''])
+  })
+})
+
+describe('repositoryOn', () => {
+  it('takes the forms an address is written in, on that host alone', () => {
+    const on = (typed: string, host = 'github.com') => {
+      const r = repositoryOn(host, typed)
+      return r && `${r.owner}/${r.name}`
+    }
+    for (const typed of [
+      'a/b',
+      'https://github.com/a/b.git',
+      'git@github.com:a/b.git',
+      'github.com/a/b',
+      'https://github.com/a/b/',
+    ])
+      expect(on(typed), typed).toBe('a/b')
+    expect(on('https://git.example.com:3000/a/b.git', 'git.example.com:3000')).toBe('a/b')
+    expect(on('https://gitlab.com/a/group/b', 'gitlab.com')).toBe('a/group/b')
+    for (const typed of ['', 'a', '../b', 'https://gitlab.com/a/b', 'a b/c']) expect(on(typed), typed).toBeNull()
   })
 })

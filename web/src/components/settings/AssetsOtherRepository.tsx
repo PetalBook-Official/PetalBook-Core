@@ -5,8 +5,8 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useConnectAssets, useMissingAssets, useRemoveMissingAssets } from '@/api/hooks'
-import type { AssetsRemote, ConnectRemoteInput } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import type { AssetsRemote, ConnectAssetsInput } from '@/api/types'
+import { FormMessage } from '@/components/auth/Field'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,10 +23,11 @@ import { ScrollDown } from '@/components/ui/scroll-down'
 import { formatBytes } from '@/lib/bytes'
 import { CARD_EDGE } from '@/lib/density'
 import { tor } from '@/i18n/ownRepo'
+import { AssetsRepositoryFields, useAssetsRepository } from './AssetsRepositoryFields'
 
 // What is asked before the new repository is taken without the files nothing has a copy of.
 interface Ask {
-  input: ConnectRemoteInput
+  input: ConnectAssetsInput
   title: string
   words: string
   // What becomes of the files; not said when the server has a copy of every one.
@@ -58,36 +59,42 @@ export function AnotherRepository({
   onSent,
   leading,
   bound,
+  token,
+  setToken,
 }: {
   space: string
   v: AssetsRemote
-  last: ConnectRemoteInput | null
-  onSent: (input: ConnectRemoteInput) => void
+  last: ConnectAssetsInput | null
+  onSent: (input: ConnectAssetsInput) => void
   leading: ReactNode
   bound: boolean
+  token: string
+  setToken: (token: string) => void
 }) {
   const a = tor.assets
   const connect = useConnectAssets(space)
   const [open, setOpen] = useState(false)
-  const [url, setUrl] = useState('')
-  const [token, setToken] = useState('')
+  const form = `assets:${space}:another:`
+  const f = useAssetsRepository({ space, form, token, current: v })
   const [error, setError] = useState('')
   const [files, setFiles] = useState<string[]>([])
   const [ask, setAsk] = useState<Ask | null>(null)
+  // What was sent before, while the rule still takes it.
+  const again = last && (!f.named || ('sync' in last && last.sync.provider === f.platform?.id)) ? last : null
   const stopped = v.move?.direction === 'across' && v.move.state === 'failed'
 
   // `startAgain` is only ever sent from the question below, right after the person said yes to it.
-  const send = async (input: ConnectRemoteInput) => {
+  const send = async (input: ConnectAssetsInput) => {
     setError('')
     setFiles([])
     try {
       const now = await connect.mutateAsync(input)
       setAsk(null)
       setOpen(false)
-      setUrl('')
+      f.reset()
       setToken('')
       const moving = now.move?.direction === 'across' && ['copying', 'switching'].includes(now.move.state)
-      toast.success(moving ? a.changed : input.url === v.url ? a.saved : a.switched)
+      toast.success(moving ? a.changed : now.url === v.url ? a.saved : a.switched)
     } catch (e) {
       const body = (e instanceof ApiError ? e.body : undefined) as
         { files?: unknown; bytes?: number | null } | undefined
@@ -115,14 +122,14 @@ export function AnotherRepository({
       setError(reason(e))
     }
   }
-  const start = (input: ConnectRemoteInput) => {
+  const start = (input: ConnectAssetsInput) => {
     onSent(input)
     void send(input)
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (connect.isPending || url.trim() === '') return
-    start({ url: url.trim(), credential: { type: 'token', ...(token ? { token } : {}) } })
+    if (connect.isPending || !f.input) return
+    start(f.input)
   }
   return (
     <div data-slot="assets-another">
@@ -139,7 +146,7 @@ export function AnotherRepository({
               <Button
                 type="button"
                 busy={connect.isPending && a.changing}
-                onClick={() => (last ? start(last) : setOpen(true))}
+                onClick={() => (again ? start(again) : setOpen(true))}
               >
                 {tor.move.retry}
               </Button>
@@ -152,32 +159,22 @@ export function AnotherRepository({
           <form className={`grid gap-3 rounded-lg border p-3 ${CARD_EDGE}`} onSubmit={submit} noValidate>
             <div>
               <h3 className="text-sm font-medium">{a.another}</h3>
-              <p className="text-xs text-muted-foreground">{a.anotherHelp}</p>
+              {!f.same && <p className="text-xs text-muted-foreground">{a.anotherHelp}</p>}
             </div>
-            <Field
-              label={tor.assets.address}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://github.com/owner/notes-assets.git"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <Field
-              label={tor.assets.token}
-              type="password"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              autoComplete="off"
-            />
+            <AssetsRepositoryFields f={f} token={token} setToken={setToken} />
             <Reveal open={!!error}>
               <FormMessage>{error}</FormMessage>
               <FileNames paths={files} />
             </Reveal>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => (setOpen(false), setError(''), setFiles([]))}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => (setOpen(false), setError(''), setFiles([]), f.reset(), setToken(''))}
+              >
                 {a.cancel}
               </Button>
-              <Button type="submit" disabled={url.trim() === ''} busy={connect.isPending && a.changing}>
+              <Button type="submit" disabled={!f.input} busy={connect.isPending && a.changing}>
                 {a.change}
               </Button>
             </div>

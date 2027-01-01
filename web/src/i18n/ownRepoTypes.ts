@@ -9,7 +9,9 @@ export type OwnRepoMessages = {
     separate: string
     separateOn: string
     separateOff: string
+    assetsGrace: string
     assetsDays: string
+    assetsCounts: (counts: string) => string
     assetsDaysHelp: string
     preview: string
     noChange: string
@@ -124,6 +126,18 @@ export type OwnRepoMessages = {
   assets: {
     address: string
     token: string
+    way: string
+    byAccount: string
+    byAddress: string
+    platform: string
+    repository: string
+    onlyOn: (platform: string) => string
+    noPlatform: string
+    needAccount: (platform: string) => string
+    openAccounts: string
+    wrongRepository: (platform: string) => string
+    sameRepository: string
+    atTarget: string
     another: string
     anotherHelp: string
     change: string
