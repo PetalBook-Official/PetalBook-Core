@@ -16,7 +16,7 @@ import { addPerson, setSite } from '@/testing/adminScene'
 import { at, boot, closeApp, member, signInAs, text, wait } from '@/testing/appScene'
 import { badWire } from '@/testing/badWire'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { byText, click, installDomShims, press, settle, type } from '@/testing/harness'
+import { openLines, byText, click, installDomShims, press, settle, type } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
 import { answer, answerSignOut, question, signOutButton, signOutQuestion } from '@/testing/question'
 
@@ -636,11 +636,14 @@ describe('every way out', () => {
   it('the settings ask, and the question goes with them', async () => {
     await start(() => void keep('甲'))
     await goTo('/settings/security')
-    const end = () =>
-      [...document.querySelectorAll('[data-slot="devices"] button')].find((b) =>
-        b.closest('[data-session], li, [id]')?.textContent?.includes(tcl.devices.current),
+    const mine = () =>
+      [...document.querySelectorAll('[data-slot="devices"] li')].find((li) =>
+        li.textContent.includes(tcl.devices.current),
       )
-    await settle(() => end() !== undefined, 'this device')
+    await settle(() => mine() !== undefined, 'this device')
+    await openLines(mine()!)
+    const end = () => mine()!.querySelector('button[aria-label]')
+    await settle(() => end() !== null, 'its way out')
     await click(end())
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'whether to end it')
     await click(byText('[role="alertdialog"] button', tcl.devices.end))

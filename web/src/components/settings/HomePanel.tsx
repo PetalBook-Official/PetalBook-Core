@@ -31,10 +31,9 @@ import {
   type Mode,
 } from '@/lib/dailySettings'
 import { th } from '@/i18n/home'
-import { SettingsField, SettingsNote, SettingsSave, SettingsSection } from './SettingsParts'
+import { SettingsBlock, SettingsLine, SettingsNote, SettingsRow, SettingsSave } from './SettingsParts'
 import { SourceFields, type SourceChoices } from './SourceFields'
 import { SourceList } from './SourceList'
-import { SECTION_STACK } from '@/lib/density'
 import { Radio } from '@/components/ui/radio'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { Reveal, Rows, Swap, useOpening } from '@/components/ui/motion'
@@ -181,114 +180,122 @@ function Editor({
     .filter(([, why]) => why === 'gone')
     .map(([id]) => id)
   return (
-    <div ref={root} data-slot="home-text" className={`flex flex-col ${SECTION_STACK}`}>
-      <SettingsSection
-        title={th.title}
-        id="home-heading"
-        help={
-          <div className="grid gap-2">
-            <p>{th.settings.help}</p>
-            <p>{th.settings.ownHelp}</p>
-            {prefs && <p>{th.settings.apisHelp}</p>}
-            {prefs && <p>{th.settings.apisOrderHelp}</p>}
-          </div>
-        }
-      >
-        <Rows
-          as="div"
-          role="tablist"
-          aria-label={th.settings.tabs}
-          className="flex flex-wrap gap-1 pointer-coarse:mt-2"
-        >
-          {tabs.map((code) => (
-            <button
-              key={code || 'all'}
-              type="button"
-              role="tab"
-              aria-selected={tab === code}
-              data-lang={code}
-              onClick={() => setTab(code)}
-              className={`touch-hit-y inline-flex h-8 items-center rounded-full px-3 text-sm pointer-coarse:h-9 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${tab === code ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
-            >
-              {tabName(code)}
-              {(drafts[code]?.mode ?? 'default') !== 'default' && (
-                <span aria-hidden="true" className="ml-1.5 size-1.5 rounded-full bg-brand" />
-              )}
-            </button>
-          ))}
-        </Rows>
-
-        <Reveal open={gone.length > 0}>
-          <div data-slot="source-gone">
-            <FormMessage tone="info">{th.settings.srcGone(gone.join(', '))}</FormMessage>
-          </div>
-        </Reveal>
-        <div ref={panel} role="tabpanel" aria-label={tabName(tab)} className="grid gap-4">
-          <div role="radiogroup" aria-label={th.settings.sourceLabel} className="grid gap-2 pointer-coarse:gap-0">
-            {modes.map((m) => (
-              <label key={m} className="flex items-center gap-2 text-sm">
-                <Radio
-                  name="daily-mode"
-                  checked={draft.mode === m}
-                  onChange={() => set({ mode: m })}
-                  disabled={busy || locked(m)}
-                />
-                {th.settings.modes[m]}
-                {locked(m) && <span className="text-xs text-muted-foreground">{th.settings.lockedByAdmin}</span>}
-              </label>
-            ))}
-          </div>
-          {/* The fields under the choice are another set with each. */}
-          <Swap on={draft.mode} className="space-y-4 empty:hidden">
-            {draft.mode === 'own' && (
-              <SourceFields draft={draft} onChange={(d) => set(d)} choices={choices} disabled={busy} />
-            )}
-            {draft.mode === 'api' && (
-              <div className="grid gap-2" data-slot="daily-apis">
-                {tabApis.length === 0 && <p className="text-sm text-muted-foreground">{th.settings.noApis}</p>}
-                <SourceList
-                  items={lists[tab] ?? []}
-                  onItems={(next) => setLists((all) => ({ ...all, [tab]: next }))}
-                  available={tabApis}
-                  options={options}
-                  onOptions={setOptions}
-                  choices={choices}
-                  canOwn={prefs?.allowed?.own !== false}
-                  apiLocked={prefs?.allowed?.api === false}
-                  unavailable={prefs?.unavailable}
-                  disabled={busy}
-                  owner={tab || 'all'}
-                />
+    <div ref={root} data-slot="home-text">
+      <SettingsBlock>
+        <SettingsLine
+          title={th.title}
+          headingId="home-heading"
+          help={
+            <div className="grid gap-2">
+              <p>{th.settings.help}</p>
+              <p>{th.settings.ownHelp}</p>
+              {prefs && <p>{th.settings.apisHelp}</p>}
+              {prefs && <p>{th.settings.apisOrderHelp}</p>}
+            </div>
+          }
+          value={th.settings.modes[drafts['']?.mode ?? 'default']}
+          // An interface the space chose is gone: said without a press.
+          below={
+            <Reveal open={gone.length > 0}>
+              <div className="px-3 pb-2" data-slot="source-gone">
+                <FormMessage tone="info">{th.settings.srcGone(gone.join(', '))}</FormMessage>
               </div>
-            )}
-          </Swap>
-        </div>
-      </SettingsSection>
+            </Reveal>
+          }
+          panel={
+            <>
+              <Rows
+                as="div"
+                role="tablist"
+                aria-label={th.settings.tabs}
+                className="flex flex-wrap gap-1 pointer-coarse:mt-2"
+              >
+                {tabs.map((code) => (
+                  <button
+                    key={code || 'all'}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === code}
+                    data-lang={code}
+                    onClick={() => setTab(code)}
+                    className={`touch-hit-y inline-flex h-8 items-center rounded-full px-3 text-sm pointer-coarse:h-9 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${tab === code ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+                  >
+                    {tabName(code)}
+                    {(drafts[code]?.mode ?? 'default') !== 'default' && (
+                      <span aria-hidden="true" className="ml-1.5 size-1.5 rounded-full bg-brand" />
+                    )}
+                  </button>
+                ))}
+              </Rows>
 
-      {prefs && (
-        <SettingsField
-          inline
-          title={th.settings.inherit}
-          id="daily-inherit-title"
-          controlId="daily-inherit"
-          help={prefs.default ? undefined : th.settings.noDefault}
-          more={prefs.default ? th.settings.inheritHelp : undefined}
-        >
-          <Switch id="daily-inherit" checked={inherit} disabled={busy} onCheckedChange={setInherit} />
-        </SettingsField>
-      )}
+              <div ref={panel} role="tabpanel" aria-label={tabName(tab)} className="grid gap-4">
+                <div role="radiogroup" aria-label={th.settings.sourceLabel} className="grid gap-2 pointer-coarse:gap-0">
+                  {modes.map((m) => (
+                    <label key={m} className="flex items-center gap-2 text-sm">
+                      <Radio
+                        name="daily-mode"
+                        checked={draft.mode === m}
+                        onChange={() => set({ mode: m })}
+                        disabled={busy || locked(m)}
+                      />
+                      {th.settings.modes[m]}
+                      {locked(m) && <span className="text-xs text-muted-foreground">{th.settings.lockedByAdmin}</span>}
+                    </label>
+                  ))}
+                </div>
+                {/* The fields under the choice are another set with each. */}
+                <Swap on={draft.mode} className="space-y-4 empty:hidden">
+                  {draft.mode === 'own' && (
+                    <SourceFields draft={draft} onChange={(d) => set(d)} choices={choices} disabled={busy} />
+                  )}
+                  {draft.mode === 'api' && (
+                    <div className="grid gap-2" data-slot="daily-apis">
+                      {tabApis.length === 0 && <p className="text-sm text-muted-foreground">{th.settings.noApis}</p>}
+                      <SourceList
+                        items={lists[tab] ?? []}
+                        onItems={(next) => setLists((all) => ({ ...all, [tab]: next }))}
+                        available={tabApis}
+                        options={options}
+                        onOptions={setOptions}
+                        choices={choices}
+                        canOwn={prefs?.allowed?.own !== false}
+                        apiLocked={prefs?.allowed?.api === false}
+                        unavailable={prefs?.unavailable}
+                        disabled={busy}
+                        owner={tab || 'all'}
+                      />
+                    </div>
+                  )}
+                </Swap>
+              </div>
 
-      <div className="flex flex-col gap-3 empty:hidden">
-        <Reveal open={!!error}>
-          <FormMessage>{error}</FormMessage>
-        </Reveal>
-        <SettingsSave dirty={dirty} back={back}>
-          <Button onClick={() => void save()} busy={busy && th.settings.saving}>
-            <Save aria-hidden="true" />
-            {th.settings.save}
-          </Button>
-        </SettingsSave>
-      </div>
+              {prefs && (
+                <SettingsRow
+                  inline
+                  title={th.settings.inherit}
+                  controlId="daily-inherit"
+                  help={prefs.default ? undefined : th.settings.noDefault}
+                  more={prefs.default ? th.settings.inheritHelp : undefined}
+                >
+                  <Switch id="daily-inherit" checked={inherit} disabled={busy} onCheckedChange={setInherit} />
+                </SettingsRow>
+              )}
+
+              <div className="flex flex-col gap-3 empty:hidden">
+                <Reveal open={!!error}>
+                  <FormMessage>{error}</FormMessage>
+                </Reveal>
+                <SettingsSave dirty={dirty} back={back}>
+                  <Button onClick={() => void save()} busy={busy && th.settings.saving}>
+                    <Save aria-hidden="true" />
+                    {th.settings.save}
+                  </Button>
+                </SettingsSave>
+              </div>
+            </>
+          }
+        />
+      </SettingsBlock>
     </div>
   )
 }

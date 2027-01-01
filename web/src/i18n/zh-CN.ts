@@ -1229,7 +1229,6 @@ export const zhCN = {
     nameReadOnly: '单人模式下空间名称不能在这里更改。',
     noManage: '只有所有者可以更改空间的名称和收件箱。',
     checkTitle: '问题',
-    checkLink: '查看问题',
     checkCount: (n: number) => `现在有 ${n} 个问题。`,
     checkNone: '现在没有发现问题。',
     checkDot: '有问题',
@@ -1239,7 +1238,6 @@ export const zhCN = {
         '每天一次，清理没有被任何页面和草稿引用、且存放时间足够长的附件。清理作为一次提交记录，30 天内可在「问题」页恢复。',
       descriptionGone:
         '每天一次，清理没有被任何页面和草稿引用、且存放时间足够长的附件。30 天内可在「问题」页恢复；之后将永久删除，页面的旧版本中也不再显示。',
-      enabled: '每天自动清理',
       days: '存放满多少天后清理',
       skipped: '超出额度、已归档、已停用或远端需要处理的空间不会被每天的清理处理。',
       daysHelp: (min: number, max: number) => `${min} 到 ${max} 天，从附件进入空间起算。`,

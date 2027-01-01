@@ -1247,7 +1247,6 @@ export const en: Messages = {
     nameReadOnly: 'In single-user mode the space name cannot be changed here.',
     noManage: 'Only an owner can change the name and the inbox of the space.',
     checkTitle: 'Problems',
-    checkLink: 'See the problems',
     checkCount: (n) => (n === 1 ? 'There is 1 problem now.' : `There are ${n} problems now.`),
     checkNone: 'No problems found now.',
     checkDot: 'Has problems',
@@ -1257,7 +1256,6 @@ export const en: Messages = {
         'Once a day, remove the attachments that no page or draft refers to and that are old enough. A cleanup is one commit, and can be undone for 30 days on the problems page.',
       descriptionGone:
         'Once a day, remove the attachments that no page or draft refers to and that are old enough. For 30 days they can be restored on the problems page; after that they are deleted permanently and are missing from old versions of pages too.',
-      enabled: 'Clean up every day',
       days: 'Days before a file is removed',
       daysHelp: (min, max) => `${min} to ${max} days, counted from when the file came into the space.`,
       save: 'Save days',

@@ -9,7 +9,7 @@ import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { useSignOut } from '@/components/layout/useSignOut'
 import { SessionList } from '@/components/sessions/SessionList'
-import { sessionName, SessionRow } from '@/components/sessions/SessionRow'
+import { sessionName } from '@/components/sessions/SessionRow'
 import { PanelSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -21,12 +21,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
-import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
-import { SettingsSection } from './SettingsParts'
+import { absoluteTime, relativeTime } from '@/lib/time'
+import { SettingsBlock, SettingsLine, SettingsSection } from './SettingsParts'
 
 const words = tcl.devices
 
@@ -83,35 +82,46 @@ export function SignedInDevices() {
           onRetry={() => void list.refetch()}
         />
       ) : (
-        <SessionList
-          items={sessions}
-          textOf={(s) => `${nameOf(s)} ${s.userAgent}`}
-          slot="devices"
-          className="rounded-lg border"
-          render={(s) => (
-            <SessionRow
-              key={s.id}
-              id={s.id}
-              name={nameOf(s)}
-              badges={s.current && <Badge>{words.current}</Badge>}
-              compact
-              detail={
-                // Short, with the moments in full under the pointer.
-                <span
-                  title={`${words.signedIn} ${absoluteTime(s.created)} · ${words.lastUsed} ${absoluteTime(s.lastUsed)}`}
-                >
-                  {words.signedIn} {shortDate(new Date(s.created))} · {words.lastUsed} {relativeTime(s.lastUsed)}
-                </span>
-              }
-              endLabel={words.end}
-              endFor={words.endFor(nameOf(s))}
-              onEnd={() => {
-                setError('')
-                setEnding(s)
-              }}
-            />
-          )}
-        />
+        <SettingsBlock>
+          <SessionList
+            items={sessions}
+            textOf={(s) => `${nameOf(s)} ${s.userAgent}`}
+            slot="devices"
+            // (The list's own spacing is for a box of the administration.)
+            className="min-w-0"
+            render={(s) => (
+              <li key={s.id} data-session={s.id}>
+                <SettingsLine
+                  wide="title"
+                  title={nameOf(s)}
+                  value={s.current ? words.current : relativeTime(s.lastUsed)}
+                  panel={
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        {words.signedIn} {absoluteTime(s.created)}
+                        <br />
+                        {words.lastUsed} {absoluteTime(s.lastUsed)}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="self-start"
+                        aria-label={words.endFor(nameOf(s))}
+                        onClick={() => {
+                          setError('')
+                          setEnding(s)
+                        }}
+                      >
+                        <LogOut aria-hidden="true" />
+                        {words.end}
+                      </Button>
+                    </>
+                  }
+                />
+              </li>
+            )}
+          />
+        </SettingsBlock>
       )}
       {others > 0 && (
         <Button

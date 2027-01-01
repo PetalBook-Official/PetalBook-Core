@@ -13,7 +13,7 @@ import { tcl } from '@/i18n/clients'
 import { tt } from '@/i18n/tenants'
 import { addTenant } from '@/testing/adminScene'
 import { openLine } from '@/testing/settingsPage'
-import { click, installDomShims, settle } from '@/testing/harness'
+import { click, installDomShims, openLines, settle } from '@/testing/harness'
 import { answer, asked, question } from '@/testing/question'
 
 // A link into the settings of a space names the space only: the tab goes to the organization it is in. The app is
@@ -95,7 +95,9 @@ async function boot(at: (fx: FixtureServer) => string, hosts: Record<string, str
 }
 
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
-const named = (name: string) => () => [...(dialog()?.querySelectorAll('input') ?? [])].some((i) => i.value === name)
+// The name on General, as its row shows it.
+const named = (name: string) => () =>
+  !!dialog()?.querySelector('[aria-labelledby="space-name-title"]')?.textContent?.includes(name)
 const text = () => document.body.textContent ?? ''
 const wait = (ms = 300) => act(async () => void (await new Promise((r) => setTimeout(r, ms))))
 const handoffs = (fx: FixtureServer) =>
@@ -334,6 +336,8 @@ describe('unsaved values on the page behind', () => {
   it('are no longer asked about for signing out once the settings that began it are closed', async () => {
     const fx = await typed({})
     // This device is the first of the list.
+    await settle(() => !!dialog()?.querySelector('[data-slot="devices"] [data-spot-opens]'), 'the list')
+    await openLines(dialog()!.querySelector('[data-slot="devices"] li')!)
     const end = () =>
       [...(dialog()?.querySelectorAll('[data-slot="settings-page"] button') ?? [])].find(
         (b) => b.textContent === tcl.devices.end,
