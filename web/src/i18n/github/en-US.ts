@@ -218,7 +218,8 @@ export const githubEn = {
     pickOwner: 'Account',
     filter: 'Filter the locations shown',
     reposFailed: 'Could not load the sync locations',
-    noRepos: 'No locations here (or none match). GitHub cannot search by name: load more, or type owner/name above.',
+    noRepos:
+      'No locations here (or none match). The platform cannot search by name: load more, or type owner/name above.',
     private: 'private',
     public: 'public',
     readOnly: 'read only',

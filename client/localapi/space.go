@@ -91,6 +91,9 @@ type SpaceStorage struct {
 	Remote *RemoteNote `json:"remote"`
 	// AssetsRemote is Remote for the attachments.
 	AssetsRemote *RemoteNote `json:"assetsRemote"`
+	// AssetsRequired is what an attachment repository of the space has to be, "any" or a provider's id, whether the
+	// space has one yet or not; left out while nothing is asked, and told like Bytes.
+	AssetsRequired string `json:"assetsRequired,omitempty"`
 	// Bytes is the space's measured size on the server, left out when it was
 	// never measured; only a caller with manage is told it. The local engine leaves
 	// it unset.

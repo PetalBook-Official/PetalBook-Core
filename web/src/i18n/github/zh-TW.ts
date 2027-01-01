@@ -203,7 +203,7 @@ export const githubZhTW: GitHubMessages = {
     filter: '篩選已顯示的位置',
     reposFailed: '無法讀取同步位置',
     noRepos:
-      '沒有可選的位置（或沒有符合條件的位置）。GitHub 不支援依名稱搜尋：可載入更多，或直接在上方填寫「擁有者/名稱」。',
+      '沒有可選的位置（或沒有符合條件的位置）。平台不支援依名稱搜尋：可載入更多，或直接在上方填寫「擁有者/名稱」。',
     private: '私人',
     public: '公開',
     readOnly: '唯讀',
