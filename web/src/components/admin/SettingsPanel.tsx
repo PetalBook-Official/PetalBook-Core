@@ -766,7 +766,7 @@ export function SettingLine({
               >
                 {held && <Lock className="size-3.5 shrink-0" aria-hidden="true" />}
                 {valueIcon}
-                <span className="line-clamp-3 min-w-0">{value}</span>
+                <span className="line-clamp-3 min-w-0">{typeof value === 'string' ? breakable(value) : value}</span>
               </span>
             )}
             {arrow}
@@ -1083,6 +1083,19 @@ function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   if (typeof v === 'number' && isSizeKey(s.key)) return formatBytes(v)
   if (typeof v === 'number') return amount(UNITS[s.key], v)
   return ts.choices[s.key]?.[String(v)] ?? String(v)
+}
+
+// An address too long for its line is broken before its "@" rather than in the middle of a word.
+function breakable(value: string): ReactNode {
+  const at = value.indexOf('@')
+  if (at < 1) return value
+  return (
+    <>
+      {value.slice(0, at)}
+      <wbr />
+      {value.slice(at)}
+    </>
+  )
 }
 
 // The value a line shows: the same words, and what is empty said as such.
