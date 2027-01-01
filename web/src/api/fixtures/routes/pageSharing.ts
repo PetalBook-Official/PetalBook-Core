@@ -507,6 +507,7 @@ export const pageSharingRoutes: Route[] = [
               ? 'edit'
               : 'read',
           by: x.by,
+          ...(!x.page && x.s.info.icon ? { icon: x.s.info.icon } : {}),
         })),
         next,
         ...(c.query.get('cursor') ? {} : { invited: invitations(c) }),

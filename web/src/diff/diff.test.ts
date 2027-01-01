@@ -337,6 +337,22 @@ describe('blockquotes', () => {
     expect(q.type).toBe('blockquote')
     expect(runs(q.content![0]).some((x) => x[0] === 'ins')).toBe(true)
   })
+  it('a callout of another kind is a format change of the quote, with what it was', () => {
+    const r = compare('> [!NOTE]\n> Read this.', '> [!WARNING]\n> Read this.')
+    expect(kinds(r)).toEqual(['blockquote:fmt'])
+    expect(JSON.parse(String(blocks(r)[0].attrs!.diffOld))).toEqual({ type: 'blockquote', attrs: { alert: 'NOTE' } })
+  })
+
+  it('a quote made a callout, and a callout made a quote', () => {
+    expect(kinds(compare('> Read this.', '> [!TIP]\n> Read this.'))).toEqual(['blockquote:fmt'])
+    expect(kinds(compare('> [!TIP]\n> Read this.', '> Read this.'))).toEqual(['blockquote:fmt'])
+  })
+
+  it('a callout that is only written another way is of the same kind', () => {
+    const r = diffVersions({ meta: {}, body: '> [!note]\n> Read this.' }, { meta: {}, body: '> [!NOTE]\n> Read this.' })
+    expect(r.doc.content![0].attrs).not.toHaveProperty('diff')
+  })
+
   it('a paragraph put into a quote', () => {
     const r = compare('这是一段话，写得足够长了。\n', '> 这是一段话，写得足够长了。\n')
     expect(kinds(r)).toEqual(['paragraph:del', 'blockquote:ins'])

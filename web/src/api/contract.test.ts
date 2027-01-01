@@ -2185,6 +2185,7 @@ function suite(target: Target) {
               expect((await call(admin, 'GET', two)).json.draft).toBeUndefined()
 
               // In nobody's list; the organization's people open it by its address.
+              expect((await call(owner, 'PUT', `${at}/icon`, { emoji: '🌸' })).status).toBe(200)
               expect((await call(mate, 'GET', '/api/spaces/open')).json.spaces).toEqual([])
               expect((await call(mate, 'GET', at)).json.space).toMatchObject({ viaOrganization: true, viaLink: false })
               const items = async () => (await call(admin, 'GET', '/api/shared')).json.items as { space: string }[]
