@@ -23,7 +23,6 @@ export const forgeEn = {
         `You sign in with the ${name} account linked to you, and it is your only way in. Set a password or link another sign-in method first, or authorize with that same account.`,
       unknown: () => 'Something went wrong.',
     },
-    accountHelp: (name: string) => `The ${name} account connected to you.`,
     usedByHelp: 'Spaces that sync through your connection.',
     expiredBody: (name: string) =>
       `${name} no longer accepts it (it expired or was revoked). Spaces that sync through it can still be read; changes wait, and drafts are kept, until you connect again.`,

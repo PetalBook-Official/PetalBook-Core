@@ -12,7 +12,7 @@ import { tmx } from '@/i18n/myExports'
 import { myExportsEn } from '@/i18n/myExports/en-US'
 import { myExportsZhCN } from '@/i18n/myExports/zh-CN'
 import { formatBytes } from '@/lib/bytes'
-import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type FxMounted, openHelp } from '@/testing/harness'
 import { expectTapArea } from '@/testing/touch'
 import { ACCOUNT_DATA_PATH } from './sections'
 import SettingsRoute from './SettingsRoute'
@@ -349,11 +349,11 @@ describe('the export of the space', () => {
   it('is one line and one ordinary button: nothing is picked or asked for on the page', async () => {
     await start()
     const section = q('#space-export-title')!.closest('section')!
-    expect(section.textContent).toContain(t.exporting.spaceHelp)
+    expect(await openHelp(section)).toContain(t.exporting.spaceHelp)
     expect(opener().textContent).toContain(t.exporting.spaceOpen)
     expect(opener().className).not.toContain('bg-primary')
     expectTapArea(opener())
-    expect(section.querySelectorAll('button')).toHaveLength(1)
+    expect(section.querySelectorAll('button:not([data-slot="help-popover"])')).toHaveLength(1)
     expect(q('[data-choice]')).toBeNull()
     expect(box()).toBeNull()
     expect(plans()).toEqual([])

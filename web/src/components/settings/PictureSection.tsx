@@ -60,6 +60,7 @@ export function PictureActions({ user, children }: { user: User; children?: Reac
         has={has}
         send={upload}
         disabled={busy !== null}
+        terse
         row={(open, picking) => (
           <>
             <button
@@ -123,10 +124,6 @@ export function PictureActions({ user, children }: { user: User; children?: Reac
           </>
         )}
       />
-      <p className="-mt-1 text-xs text-muted-foreground" data-slot="picture-hint">
-        {w.hint}
-      </p>
-      {github && <p className="-mt-1 text-xs text-muted-foreground">{w.githubHelp}</p>}
       <Reveal open={!!problem}>
         <FormMessage>{problem}</FormMessage>
       </Reveal>

@@ -14,7 +14,7 @@ import { currentPersonId } from '@/lib/currentPerson'
 import { ModeControl } from '@/components/layout/ModeControl'
 import { OpenSourceLicenses } from '@/components/licenses/OpenSourceLicenses'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { SECTION_STACK } from '@/lib/density'
 
 // Per-browser preferences: how the app looks, the language, and two choices
 // the editor reads. Nothing here goes to the server.
@@ -74,21 +74,16 @@ export function PreferencesPanel() {
   // Kept with the person's other preferences, so it follows them to their other devices (docs/api.md, "Page width").
   const pageWidth = useDefaultWidth()
   return (
-    <div className={SECTION_STACK_Y}>
+    <div className={`flex flex-col ${SECTION_STACK}`}>
       <SettingsSection title={t.prefs.appearance}>
         <SettingsRows>
-          <SettingsRow title={t.prefs.mode} help={t.prefs.modeHelp}>
+          <SettingsRow title={t.prefs.mode}>
             <ModeControl />
           </SettingsRow>
-          <SettingsRow title={t.prefs.palette} help={t.prefs.paletteHelp}>
+          <SettingsRow title={t.prefs.palette}>
             <PaletteControl />
           </SettingsRow>
-        </SettingsRows>
-      </SettingsSection>
-
-      <SettingsSection title={t.prefs.languageTitle}>
-        <SettingsRows>
-          <SettingsRow title={t.prefs.language} help={t.prefs.languageHelp} controlId="pref-language">
+          <SettingsRow title={t.prefs.language} controlId="pref-language">
             <div className="w-44 @max-xl:w-full">
               <NativeSelect
                 id="pref-language"
@@ -114,7 +109,7 @@ export function PreferencesPanel() {
           <SettingsRow
             inline
             title={t.prefs.uploadOriginal}
-            help={t.prefs.uploadOriginalHelp}
+            more={t.prefs.uploadOriginalHelp}
             controlId="pref-original"
           >
             <Switch
@@ -126,7 +121,7 @@ export function PreferencesPanel() {
               }}
             />
           </SettingsRow>
-          <SettingsRow title={t.peek.clickTitle} help={t.peek.clickHelp} controlId="pref-peek-click">
+          <SettingsRow title={t.peek.clickTitle} controlId="pref-peek-click">
             <div className="w-44 @max-xl:w-full">
               <NativeSelect
                 id="pref-peek-click"
@@ -142,7 +137,7 @@ export function PreferencesPanel() {
               </NativeSelect>
             </div>
           </SettingsRow>
-          <SettingsRow title={t.prefs.pageWidth} help={t.prefs.pageWidthHelp} controlId="pref-page-width">
+          <SettingsRow title={t.prefs.pageWidth} controlId="pref-page-width">
             <div className="w-44 @max-xl:w-full">
               <NativeSelect
                 id="pref-page-width"
@@ -157,7 +152,7 @@ export function PreferencesPanel() {
               </NativeSelect>
             </div>
           </SettingsRow>
-          <SettingsRow title={t.prefs.editMode} help={t.prefs.editModeHelp} controlId="pref-edit-mode">
+          <SettingsRow title={t.prefs.editMode} controlId="pref-edit-mode">
             <div className="w-44 @max-xl:w-full">
               <NativeSelect
                 id="pref-edit-mode"
@@ -181,7 +176,7 @@ export function PreferencesPanel() {
 
       <SettingsSection title={t.prefs.homeTitle}>
         <SettingsRows>
-          <SettingsRow inline title={t.prefs.variety} help={t.prefs.varietyHelp} controlId="pref-variety">
+          <SettingsRow inline title={t.prefs.variety} controlId="pref-variety">
             <Switch
               id="pref-variety"
               checked={variety}

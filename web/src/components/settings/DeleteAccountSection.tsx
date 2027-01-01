@@ -78,7 +78,6 @@ export function DeleteAccountSection({ username }: { username: string }) {
             blocked && <Blockers blockers={p!.blockers} />
           )}
         </Reveal>
-        <p className="text-muted-foreground">{tda.exportHelp}</p>
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"

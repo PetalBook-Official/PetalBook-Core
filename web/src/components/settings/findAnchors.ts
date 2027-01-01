@@ -4,7 +4,16 @@
 
 import type { Anchor } from '@/components/find/types'
 import { inShell, noticesByShell, pushesByShell } from '@/lib/shell'
-import { CLOUD, hasSpaceParts, hasStorageParts, STORAGE_PART, type SectionId, type Visibility } from './sections'
+import {
+  CLOUD,
+  hasGroupsPart,
+  hasHomePart,
+  hasSpaceParts,
+  hasStorageParts,
+  STORAGE_PART,
+  type SectionId,
+  type Visibility,
+} from './sections'
 
 export interface SettingsContext extends Visibility {
   // The account's page lists several addresses (features `accounts.multipleEmails`).
@@ -24,22 +33,22 @@ export const SETTINGS_ANCHORS: Record<SectionId, readonly Anchor<SettingsContext
     { at: (w) => w.people.profile.username },
     { at: (w) => w.people.profile.email },
     { at: (w) => w.mail.emails.title, when: (c) => c.multipleEmails },
-    { at: (w) => w.groups.account.title, help: (w) => w.groups.account.help },
+    { at: (w) => w.groups.account.title },
     { at: (w) => w.myExports.account.copyTitle, help: (w) => w.myExports.account.copyHelp, when: account },
     { at: (w) => w.deleteAccount.title, when: account },
   ],
   preferences: [
     { at: (w) => w.t.prefs.appearance },
-    { at: (w) => w.t.prefs.mode, help: (w) => w.t.prefs.modeHelp },
+    { at: (w) => w.t.prefs.mode },
     { at: (w) => w.t.prefs.palette, help: (w) => w.t.prefs.paletteHelp },
     { at: (w) => w.t.prefs.language, help: (w) => w.t.prefs.languageHelp },
     { at: (w) => w.t.prefs.editorTitle },
     { at: (w) => w.t.prefs.uploadOriginal, help: (w) => w.t.prefs.uploadOriginalHelp },
-    { at: (w) => w.t.peek.clickTitle, help: (w) => w.t.peek.clickHelp },
-    { at: (w) => w.t.prefs.pageWidth, help: (w) => w.t.prefs.pageWidthHelp },
-    { at: (w) => w.t.prefs.editMode, help: (w) => w.t.prefs.editModeHelp },
+    { at: (w) => w.t.peek.clickTitle },
+    { at: (w) => w.t.prefs.pageWidth },
+    { at: (w) => w.t.prefs.editMode },
     { at: (w) => w.t.prefs.homeTitle },
-    { at: (w) => w.t.prefs.variety, help: (w) => w.t.prefs.varietyHelp },
+    { at: (w) => w.t.prefs.variety },
     { at: (w) => w.licenses.title },
   ],
   notifications: [
@@ -50,18 +59,22 @@ export const SETTINGS_ANCHORS: Record<SectionId, readonly Anchor<SettingsContext
   security: [
     { at: (w) => w.signin.methods.title, help: (w) => w.signin.methods.help },
     { at: (w) => w.clients.devices.title },
+    { at: (w) => w.blocking.section.title, words: 'blocked' },
   ],
-  blocked: [{ at: (w) => w.blocking.section.title }],
   tokens: [{ at: (w) => w.tokens.yours, when: (c) => c.tokensListed !== false }],
   connections: [],
-  organizations: [{ at: (w) => w.orgs.mine }, { at: (w) => w.orgs.joinHeading, help: (w) => w.orgs.joinHelp }],
-  groups: [{ at: (w) => w.groups.mine.title, help: (w) => w.groups.mine.help }],
+  organizations: [
+    { at: (w) => w.orgs.mine },
+    { at: (w) => w.orgs.joinHeading },
+    { at: (w) => w.groups.mine.title, when: hasGroupsPart, words: 'groups' },
+  ],
   general: [
-    { at: (w) => w.t.general.nameTitle },
-    { at: (w) => w.people.spaceIcon.title, help: (w) => w.people.spaceIcon.help },
+    { at: (w) => w.t.spaces.nameLabel },
+    { at: (w) => w.people.spaceIcon.title },
     { at: (w) => w.t.inboxSetting.title },
-    { at: (w) => w.t.general.checkTitle, help: (w) => w.t.general.checkHelp },
+    { at: (w) => w.t.general.checkTitle },
     { at: (w) => w.t.general.auto.title, help: (w) => w.t.general.auto.description },
+    { at: (w) => w.home.title, help: (w) => w.home.settings.help, when: hasHomePart, words: 'home' },
   ],
   types: [
     { at: (w) => w.props.types.title, help: (w) => w.props.types.help },
@@ -71,7 +84,6 @@ export const SETTINGS_ANCHORS: Record<SectionId, readonly Anchor<SettingsContext
     { at: (w) => w.templates.settings.title },
     { at: (w) => w.templates.defaults.title, help: (w) => w.templates.defaults.help },
   ],
-  home: [{ at: (w) => w.home.title, help: (w) => w.home.settings.help }],
   members: [{ at: (w) => w.t.members.title, help: (w) => w.t.members.intro }],
   sync: [{ at: (w) => w.moves.card.title }],
   publishing: [{ at: (w) => w.publish.panel.title }],

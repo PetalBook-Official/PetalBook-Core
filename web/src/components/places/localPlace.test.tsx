@@ -395,11 +395,12 @@ describe('the menus of the local place', () => {
       'general',
       'types',
       'templates',
-      'home',
       'import',
       'storage',
       'about',
     ])
+    // The home page's text is a part of General.
+    await waitFor(() => expect(document.getElementById('home-heading')).toBeTruthy())
   })
 })
 

@@ -12,6 +12,7 @@ import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../ki
 import { deviceOf } from './appSignIn.ts'
 import { APP_PLACES, linksFor, PUBLIC_PLACES } from '../siteLinks.ts'
 import { siteUsable } from '../data/siteStorage.ts'
+import { storageDueOf } from '../data/ownMoves.ts'
 import { byLink, choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
 import { refuseName } from '../data/words.ts'
@@ -143,11 +144,19 @@ export const authRoutes: Route[] = [
       const device = deviceOf(c)
       const user = device ? a.users.find((u) => u.id === device.user) : current(a)
       if (user) giveLanguage(user, c.headers)
+      // Only a whole session of the account itself is told.
+      const whole = !a.scoped && !a.restricted && !a.hold && (device || a.client !== 'signin')
+      const storageDue = a.mode === 'accounts' && user?.id === a.signedIn && whole ? storageDueOf(c.data) : undefined
       return {
         mode: a.mode,
         defaultLanguage: 'en-US',
         ...(a.local ? { local: a.local } : {}),
-        user: user ? sessionView(c.data, user, c.headers?.get('x-petalbook-tenant')) : null,
+        user: user
+          ? {
+              ...sessionView(c.data, user, c.headers?.get('x-petalbook-tenant')),
+              ...(storageDue ? { storageDue } : {}),
+            }
+          : null,
         setup: a.setup,
         hold: user ? a.hold : null,
         ...(user && a.restricted ? { restricted: true } : {}),

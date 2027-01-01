@@ -256,6 +256,24 @@ here). The UI supports Chinese and English from the first phase.
 - **Middle**: folder view or the editor.
 - **Right column** (expanded on demand): properties, outline, backlinks, version
   history.
+- **A page of settings** (`components/settings/SettingsParts`) is headings and
+  rows of "name, then the control", grouped by the room between them: no rule
+  under a heading and none between rows. A section of one field has no heading
+  of its own, and on a phone the list the bar is named after shows only how many
+  it lists. A line in view under a name or a heading is for what can lose data,
+  touch other people or cannot be undone, and for how things stand now (why a
+  control is locked); what else the name and the value do not say is in a "?"
+  beside the name, and what they do say is not written. A "?" is for what a
+  person could not guess and would get wrong, so that a phone's screen has no
+  more than about three of them. What is off shows its
+  switch and nothing of what it would set. The Save of a field or a form is there
+  only with a change (motion.md). An account that is not connected is its name
+  and "Connect"; what connecting takes is in the dialog that opens. What is long
+  and for few (how to connect an MCP client) is folded away behind its name.
+  Blocked people are a part of Security, the groups one administers of
+  Organizations, and the home page's text of General: each is there for who may
+  have it, and its old address (`/settings/blocked`, `/settings/groups`,
+  `/settings/home`) leads to it.
 - **What depends on a switch, a role or an ability** (a feature of the site or an
   organization, a permission, what the server or the shell can do, the state of the
   account) has three states: unknown, on, off (`lib/known.ts`, `lib/features.tsx`).

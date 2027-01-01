@@ -1,13 +1,10 @@
-import { Rows } from '@/components/ui/motion'
-import { createContext, useContext, useId, type ReactNode } from 'react'
+import { createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   ArrowDownUp,
-  Ban,
   Bell,
   Building2,
   Globe,
   HardDrive,
-  House,
   Info,
   KeyRound,
   LayoutTemplate,
@@ -25,10 +22,16 @@ import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ChangedMark } from '@/components/admin/settings/Changed'
 import { RepositoryIcon } from '@/lib/placeIcons'
 import { CARD_EDGE, SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_STACKED } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
+import { t } from '@/i18n'
 
 // The building blocks every settings section is made of, so spacing and rows
-// look the same everywhere: a heading with a rule under it, then rows of
-// "name + one line of help + the control on the right".
+// look the same everywhere: a heading, then rows of "name + the control on the
+// right", grouped by the room between them and no lines. What explains more than
+// the name and the value do stands in a "?" beside the name; a line under the
+// name is for what can lose data, touch other people or not be undone, and for
+// how things stand now. A section of one field has no heading of its own
+// (SettingsField). The Save of a field comes only with a change (SettingsSave).
 
 // The name in the bar over a page (null: the page has no such bar). A section of the same name does not
 // say it again under it.
@@ -42,21 +45,28 @@ export function SettingsSection({
   icon,
   help,
   actions,
+  count,
+  countWords,
 }: {
   title: string
+  // How many the section lists, beside the heading.
+  count?: number
+  // The count alone, in words: under a page's own name this takes the heading's place.
+  countWords?: string
   children: ReactNode
   id?: string
   description?: ReactNode
   icon?: ReactNode
-  // What is too long for the line under the heading: in a "?" beside it.
+  // What the heading does not say by itself: in a "?" beside it.
   help?: ReactNode
   // What can be done to the whole section (a "⋯" menu with what removes it), at the end of the heading's line.
   actions?: ReactNode
 }) {
   const auto = useId()
   const headingId = id ?? auto
-  const said = useContext(PageName) === title
-  const line = !said || !!help || !!actions
+  // With a count, the page's name stands for the heading only where the count has words of its own.
+  const said = useContext(PageName) === title && (count === undefined || countWords !== undefined)
+  const line = !said || !!help || !!actions || countWords !== undefined
   return (
     <section
       id={said ? headingId : undefined}
@@ -65,9 +75,12 @@ export function SettingsSection({
       className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}
     >
       {(line || description) && (
-        <div className={`grid grid-cols-1 ${said && actions ? 'gap-2' : 'gap-0.5'} ${said ? '' : 'border-b pb-2'}`}>
+        <div className={`grid grid-cols-1 ${said && actions ? 'gap-2' : 'gap-0.5'}`}>
           {line && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {said && countWords !== undefined && (
+                <p className="min-w-0 text-sm text-muted-foreground tabular-nums">{countWords}</p>
+              )}
               {!said && (
                 <h3
                   id={headingId}
@@ -75,15 +88,19 @@ export function SettingsSection({
                 >
                   {icon}
                   {title}
+                  {count !== undefined && (
+                    <span className="font-normal text-muted-foreground tabular-nums">({count})</span>
+                  )}
                 </h3>
               )}
               {help && (
-                // The "?" adds no height to the heading's line, and at its end the picture ends where the rows'
-                // controls do: the button's room round it (8 px; 10 on a touch screen) hangs out.
+                // The "?" adds no height to the heading's line. Where the page's name stands for the heading, it is at
+                // the end of the line, and its picture ends where the rows' controls do: the button's room round it
+                // (8 px; 10 on a touch screen) hangs out.
                 <div
-                  className={`-my-1.5 shrink-0 pointer-coarse:-my-2 ${said || actions ? '' : '-mr-2 pointer-coarse:-mr-2.5'}`}
+                  className={`relative z-10 -my-1.5 shrink-0 pointer-coarse:-my-2 ${said ? `ml-auto ${actions ? '' : '-mr-2 pointer-coarse:-mr-2.5'}` : ''}`}
                 >
-                  <HelpPopover>{help}</HelpPopover>
+                  <HelpPopover label={t.settingsUi.about(title)}>{help}</HelpPopover>
                 </div>
               )}
               {actions && <div className="ml-auto shrink-0">{actions}</div>}
@@ -103,11 +120,10 @@ export function SettingsNote({ children }: { children: ReactNode }) {
   return <p className={`rounded-lg border p-4 text-sm text-muted-foreground ${CARD_EDGE}`}>{children}</p>
 }
 
-// Rows are divided by a hairline; a section's own form sits below its heading
-// without that.
+// Rows are held apart by their own room.
 export function SettingsRows({ children }: { children: ReactNode }) {
   return (
-    <Rows as="div" className="divide-y divide-border/60 empty:hidden">
+    <Rows as="div" className="empty:hidden">
       {children}
     </Rows>
   )
@@ -125,9 +141,12 @@ export function SettingsRow({
   required,
   changed = false,
   inline = false,
+  more,
+  headingId,
+  helpId: given,
 }: {
   title: string
-  help?: string
+  help?: ReactNode
   children: ReactNode
   controlId?: string
   required?: boolean
@@ -135,11 +154,20 @@ export function SettingsRow({
   // The control is small (a switch, a badge, one short button): on a touch screen it stays beside the name however
   // narrow the page is. (In large text a button of words would leave the name no room: there it stands below.)
   inline?: boolean
+  // What the name and the value do not say by themselves: in a "?" beside the name.
+  more?: ReactNode
+  // The row is a section of its own (SettingsField): its name is the section's heading.
+  headingId?: string
+  // The id of the line under the name, for a control that names it as its description.
+  helpId?: string
 }) {
-  const helpId = useId()
+  const own = useId()
+  const helpId = given ?? own
+  const Name = headingId ? 'h3' : 'div'
+  const named = `text-sm ${headingId ? 'font-semibold [overflow-wrap:anywhere]' : 'font-medium'}`
   return (
     <div
-      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} @max-[14rem]:has-[[data-slot=button]]:flex-col @max-[14rem]:has-[[data-slot=button]]:items-stretch @max-[14rem]:has-[[data-slot=button]]:gap-2.5 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
+      className={`flex items-center justify-between gap-6 py-3 pointer-coarse:min-h-11 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} @max-[14rem]:has-[[data-slot=button]]:flex-col @max-[14rem]:has-[[data-slot=button]]:items-stretch @max-[14rem]:has-[[data-slot=button]]:gap-2.5 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-slot="settings-row"
       data-changed={changed ? '' : undefined}
     >
@@ -147,14 +175,21 @@ export function SettingsRow({
         {/* The mark shares the title's line: under it, the row grew and moved the switch just pressed. */}
         <div className="flex flex-wrap items-center gap-x-2" data-slot="settings-title">
           {controlId ? (
-            <label htmlFor={controlId} className="block min-w-0 text-sm font-medium">
-              {title}
-              {required && <RequiredMark />}
-            </label>
+            <Name id={headingId} className={`min-w-0 ${named}`}>
+              <label htmlFor={controlId} className="block">
+                {title}
+                {required && <RequiredMark />}
+              </label>
+            </Name>
           ) : (
-            <div className="min-w-0 text-sm font-medium">
+            <Name id={headingId} className={`min-w-0 ${named}`}>
               {title}
               {required && <RequiredMark />}
+            </Name>
+          )}
+          {more && (
+            <div className="relative z-10 -my-1.5 -ml-1 shrink-0 pointer-coarse:-my-2">
+              <HelpPopover label={t.settingsUi.about(title)}>{more}</HelpPopover>
             </div>
           )}
           {changed && <ChangedMark className="pb-fade" />}
@@ -192,15 +227,12 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   preferences: SlidersHorizontal,
   notifications: Bell,
   security: ShieldCheck,
-  blocked: Ban,
   tokens: KeyRound,
   connections: Link2,
   organizations: Building2,
-  groups: Users,
   general: Settings,
   types: Shapes,
   templates: LayoutTemplate,
-  home: House,
   sync: RepositoryIcon,
   publishing: Globe,
   import: ArrowDownUp,
@@ -231,5 +263,64 @@ export function SectionIcon({ id, name }: { id: SectionId; name?: string }) {
       className="size-4 shrink-0 text-muted-foreground"
       strokeWidth={1.75}
     />
+  )
+}
+
+// A section of one field: the name and the control on one line (the control under the name in a narrow box), with no
+// heading over them to say the name again. `children` of the row is the control; `below` is what goes with it (a
+// refusal, a button that comes with a change).
+export function SettingsField({
+  id,
+  below,
+  ...row
+}: Omit<Parameters<typeof SettingsRow>[0], 'headingId' | 'changed' | 'required'> & { id: string; below?: ReactNode }) {
+  const said = useContext(PageName) === row.title
+  return (
+    <section
+      id={said ? id : undefined}
+      aria-label={said ? row.title : undefined}
+      aria-labelledby={said ? undefined : id}
+      // The row has its own room above and below: the section takes it back, so it stands as far from the others as
+      // one with a heading does.
+      className="-my-3 flex min-w-0 flex-col phone:-my-2.5"
+    >
+      <SettingsRow {...row} headingId={said ? undefined : id} />
+      {below}
+    </section>
+  )
+}
+
+// The Save of a field or a form. It is there only while something differs from what is kept, under what was typed, so
+// that it moves nothing that is typed in; the keyboard reaches it after the fields, and a screen reader hears that there
+// is something to save. As it goes, a keyboard that was on it goes back to the field (`back`).
+export function SettingsSave({
+  dirty,
+  back,
+  children,
+}: {
+  dirty: boolean
+  back?: () => HTMLElement | null
+  children: ReactNode
+}) {
+  const held = useRef(false)
+  useLayoutEffect(() => {
+    if (dirty || !held.current) return
+    held.current = false
+    back?.()?.focus({ preventScroll: true })
+  }, [dirty, back])
+  return (
+    <>
+      <Reveal open={dirty}>
+        <div
+          onFocus={(e) => (held.current = e.target.matches(':focus-visible'))}
+          onBlur={(e) => e.relatedTarget && (held.current = false)}
+        >
+          {children}
+        </div>
+      </Reveal>
+      <p role="status" className="sr-only">
+        {dirty ? t.settingsUi.unsaved : ''}
+      </p>
+    </>
   )
 }

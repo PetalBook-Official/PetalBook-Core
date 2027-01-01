@@ -506,7 +506,6 @@ export const en: Messages = {
     resize: 'Resize the side peek',
     openBeside: 'Open beside',
     clickTitle: 'A click on a page in a list opens',
-    clickHelp: 'The full page, or a side peek beside the list. On a phone the full page always opens.',
     clickPage: 'The page',
     clickPeek: 'A side peek',
   },
@@ -1202,6 +1201,8 @@ export const en: Messages = {
     notSaved: (space: string) => `Changes to “${space}” were not saved`,
     close: 'Close settings',
     back: 'Back',
+    about: (name: string) => `About “${name}”`,
+    unsaved: 'You have unsaved changes',
     nav: 'Settings sections',
     groups: { account: 'Account', space: 'Space', app: 'PetalBook' },
     sections: {
@@ -1211,15 +1212,12 @@ export const en: Messages = {
       preferences: 'Preferences',
       notifications: 'Notifications',
       security: 'Security',
-      blocked: 'Blocked people',
       tokens: 'Third-party apps and tokens',
       connections: 'Connected accounts',
       organizations: 'Organizations',
-      groups: 'Groups',
       general: 'General',
       types: 'Types',
       templates: 'Templates',
-      home: 'Home',
       members: 'Members',
       sync: 'Sync',
       offline: 'Offline',
@@ -1230,11 +1228,9 @@ export const en: Messages = {
   prefs: {
     appearance: 'Appearance',
     mode: 'Light or dark',
-    modeHelp: 'Light, dark, or follow the system.',
     palette: 'Color theme',
     paletteHelp: 'Pick a set of colors; each has a light and a dark form.',
     paletteDefault: 'Default',
-    languageTitle: 'Language',
     language: 'Interface language',
     languageHelp: 'The page reloads after you switch.',
     editorTitle: 'Editor',
@@ -1242,23 +1238,15 @@ export const en: Messages = {
     uploadOriginalHelp:
       'Upload pictures as they are, without compressing them. Remembered in PetalBook on this device only.',
     editMode: 'Default edit mode',
-    editModeHelp: 'How a page opens for editing; changing the mode in the editor is remembered too.',
     pageWidth: 'Default page width',
-    pageWidthHelp:
-      'How wide the text of a page is, unless the page sets its own. A page can change this in its ⋯ menu.',
     homeTitle: 'Home',
     variety: 'Varied greetings',
-    varietyHelp:
-      'The greeting on the home page changes with the time, the festivals and how you have been using it; switched off, it only says good morning, good afternoon or good evening. Kept in PetalBook on this device only.',
   },
   general: {
-    nameTitle: 'Name',
     nameSaved: 'Space name changed',
     nameReadOnly: 'In single-user mode the space name cannot be changed here.',
     noManage: 'Only an owner can change the name and the inbox of the space.',
     checkTitle: 'Problems',
-    checkHelp:
-      'Files with a problem: no or repeated ids, headers that cannot be read, fields that do not fit, broken links, missing attachments and titles that repeat.',
     checkLink: 'See the problems',
     checkCount: (n) => (n === 1 ? 'There is 1 problem now.' : `There are ${n} problems now.`),
     checkNone: 'No problems found now.',
@@ -1270,11 +1258,11 @@ export const en: Messages = {
       descriptionGone:
         'Once a day, remove the attachments that no page or draft refers to and that are old enough. For 30 days they can be restored on the problems page; after that they are deleted permanently and are missing from old versions of pages too.',
       enabled: 'Clean up every day',
-      enabledHelp:
-        'Off, nothing is removed on its own. A space over a quota, archived, disabled or with a remote that needs attention is skipped.',
       days: 'Days before a file is removed',
       daysHelp: (min, max) => `${min} to ${max} days, counted from when the file came into the space.`,
       save: 'Save days',
+      skipped:
+        'A space over a quota, archived, disabled or with a remote that needs attention is skipped by the daily cleanup.',
       saved: 'Saved',
       useDefault: 'Use the default above',
       lockedBy: (layer) =>
@@ -1664,6 +1652,7 @@ export const en: Messages = {
   // The members section of the space settings.
   members: {
     title: 'Members',
+    count: (n: number) => (n === 1 ? '1 person' : `${n} people`),
     intro: 'The people of this space, and what each of them can do here.',
     loadFailed: 'Could not load the members',
     you: '(you)',
@@ -2040,7 +2029,6 @@ export const en: Messages = {
     title: 'Import Markdown',
     pageTitle: (space) => `${space} · Import Markdown`,
     settingsTitle: 'Import',
-    settingsHelp: 'Bring existing Markdown files (single files, or one .zip) in as pages.',
     settingsLink: 'Import Markdown',
     intro:
       'Pick one or more .md or .markdown files, or one .zip (Markdown files and folders inside). Pages that already exist are not replaced.',

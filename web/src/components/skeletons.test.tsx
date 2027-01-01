@@ -48,7 +48,6 @@ import {
 import { CARD_PAIRS, columns } from './admin/home/tileColumns'
 import { PAGE_WIDTHS } from '@/lib/pageWidth'
 import { SettingsRow, SettingsRows, SettingsSection } from './settings/SettingsParts'
-import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './admin/settings/rowLayout'
 
 // The loading shapes stand where the real page will be: the same container, width and padding, taken from the one
 // constant the real component also uses, so they cannot drift apart.
@@ -427,17 +426,18 @@ describe('the page of one person or one tenant', () => {
 describe('the section of settings', () => {
   const rowsOf = (h: HTMLElement) => [...h.querySelectorAll('[data-skeleton-row]')]
 
-  it('is a heading with its line of help over a rule, then the divided rows, as many as asked', () => {
+  it('is a heading with its line of help, then the rows, as many as asked, with no lines between', () => {
     const h = draw(createElement(SectionSkeleton, { rows: 4 }))
     const sections = h.querySelectorAll('[data-skeleton="settings-section"]')
     expect(sections).toHaveLength(1)
-    // The heading: a title line and a line of help over a rule.
+    // The heading: a title line and a line of help.
     const head = sections[0].firstElementChild!
-    has(head, 'grid gap-0.5 border-b pb-2')
+    has(head, 'grid gap-0.5')
+    expect(head.getAttribute('class')).not.toContain('border-b')
     expect(head.children).toHaveLength(2)
-    // The rows: divided, each with the name and its line on the left and the control on the right.
+    // The rows: each with the name and its line on the left and the control on the right.
     expect(rowsOf(h)).toHaveLength(4)
-    has(rowsOf(h)[0].parentElement, 'divide-y')
+    expect(rowsOf(h)[0].parentElement!.getAttribute('class')).not.toContain('divide-y')
     for (const r of rowsOf(h)) {
       expect(r.children).toHaveLength(2)
       expect(r.firstElementChild!.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(2)
@@ -452,13 +452,13 @@ describe('the section of settings', () => {
     has(slot(h, 'section'), 'gap-8')
   })
 
-  it('has a "?" beside the heading where the real one has, and then the button’s own height', () => {
+  it('has a "?" beside the heading where the real one has, on the title’s own line', () => {
     const plain = draw(createElement(SectionSkeleton))
-    expect(plain.querySelector('.h-10')).toBeNull()
+    expect(plain.querySelector('[data-skeleton="settings-section"] > div:first-child .rounded-full')).toBeNull()
     act(() => root?.unmount())
     plain.remove()
     const h = draw(createElement(SectionSkeleton, { help: true }))
-    expect(h.querySelector('[data-skeleton="settings-section"] .h-10')).not.toBeNull()
+    expect(h.querySelector('[data-skeleton="settings-section"] > div:first-child .h-5 .rounded-full')).not.toBeNull()
   })
 
   it('has the real rows’ own classes: the padding, the gap and the line heights of SettingsRow', () => {
@@ -497,32 +497,25 @@ describe('the section of settings', () => {
     expect(h.querySelector('.border-b')).toBeNull()
   })
 
-  it('the rows alone are the divided rows', () => {
+  it('the rows alone are the rows', () => {
     const h = draw(createElement(SettingsRowsSkeleton, { rows: 5 }))
     expect(rowsOf(h)).toHaveLength(5)
   })
 })
 
 describe('the table of settings', () => {
-  it('is the layer’s heading with a "?", then each group’s name and count over a table with its head and rows', () => {
+  it('is the layer’s heading with a "?", then each group’s name over its rows', () => {
     const h = draw(createElement(SettingsTableSkeleton, { groups: [4, 2] }))
     const top = slot(h, 'settings-table')!
     expect(top.getAttribute('aria-busy')).toBe('true')
-    expect(top.querySelector('.h-10')).not.toBeNull()
+    expect(top.querySelector('.h-5 .rounded-full')).not.toBeNull()
     const groups = h.querySelectorAll('[data-skeleton="setting-group"]')
     expect(groups).toHaveLength(2)
     expect(groups[0].querySelectorAll('[data-skeleton-row]')).toHaveLength(4)
     expect(groups[1].querySelectorAll('[data-skeleton-row]')).toHaveLength(2)
-    // The head of the columns (three of them) is the real one's class, and so are the rows' columns and heights.
-    const head = groups[0].querySelector('.border-b.bg-muted\\/40')!
-    has(head, SETTING_HEAD)
-    has(head, SETTING_COLS)
-    expect(head.children).toHaveLength(3)
-    const row = groups[0].querySelector('[data-skeleton-row]')!
-    has(row, SETTING_COLS)
-    has(row, SETTING_CTL)
-    has(row, SETTING_ROW_SPACE)
-    expect(row.children).toHaveLength(3)
+    // No table: no head and no frame, a name and a value in each row.
+    expect(groups[0].querySelector('.border, .border-b')).toBeNull()
+    expect(groups[0].querySelector('[data-skeleton-row]')!.children).toHaveLength(2)
   })
 })
 

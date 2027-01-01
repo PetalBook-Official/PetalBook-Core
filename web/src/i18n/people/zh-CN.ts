@@ -145,7 +145,6 @@ export const peopleZhCN = {
   picture: {
     menu: '头像选项',
     title: '头像',
-    hint: '显示在成员列表和账号菜单中；图片会从中心裁剪为正方形。',
     choose: '选择图片',
     change: '更换图片',
     accept: 'PNG、JPEG、WebP 或 GIF，最大 1 MB。',
@@ -156,7 +155,6 @@ export const peopleZhCN = {
     saving: '正在保存……',
     saved: '头像已更新。',
     github: '使用 GitHub 头像',
-    githubHelp: '仅读取一次，之后不会再从 GitHub 读取。',
     remove: '恢复为首字母',
     removing: '正在恢复……',
     removed: '已恢复为默认头像。',
@@ -183,7 +181,6 @@ export const peopleZhCN = {
   },
   spaceIcon: {
     title: '图标',
-    help: '显示在空间列表、切换器和侧栏中。图标与空间的文件存放在一起，同步、导出和迁移时都会随空间一并保留。',
     none: '尚未设置图标。',
     emojiNow: '当前使用的是表情。',
     iconNow: '当前使用的是图标。',

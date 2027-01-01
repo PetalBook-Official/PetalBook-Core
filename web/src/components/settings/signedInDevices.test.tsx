@@ -76,8 +76,12 @@ describe('the signed-in devices of one’s own account', () => {
 
   it('says everything that is kept of a sign-in', async () => {
     await open()
-    const text = document.querySelector('[data-slot="devices"]')!.closest('section')!.textContent!
-    expect(text).toContain(words.help)
+    // In the "?" of the heading.
+    await click(
+      document.querySelector('[data-slot="devices"]')!.closest('section')!.querySelector('[data-slot="help-popover"]')!,
+    )
+    await settle(() => document.querySelector('[data-slot="popover-content"]') !== null, 'the help')
+    expect(document.querySelector('[data-slot="popover-content"]')!.textContent).toBe(words.help)
     expect(words.help).toContain('User-Agent')
     expect(words.help).toMatch(/interface build|界面版本/)
     expect(words.help).toMatch(/name of the web client|网页端名称/)

@@ -6,7 +6,6 @@ import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
 import { useBackInBar } from '@/components/admin/listBack'
 import { CARD_PAIRS, columns, HOME_GAP } from '@/components/admin/home/tileColumns'
 import { PANEL } from '@/components/admin/Panel'
-import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from '@/components/admin/settings/rowLayout'
 import { t } from '@/i18n'
 import {
   ADMIN_MAIN,
@@ -37,12 +36,6 @@ import {
   SETTING_ROW,
   SETTING_ROW_INLINE,
   SETTING_ROW_STACKED,
-  SITE_RULE_LINES,
-  SITE_SETTING_ROW,
-  SITE_SWITCH,
-  SITE_SWITCH_LINE,
-  SITE_SWITCH_ROW,
-  SITE_SWITCH_WIDE,
 } from '@/lib/density'
 import { ROW_LIST, ROW_LIST_OUT, ROW_ONE } from '@/lib/listRow'
 import { AdminWindowButtons, WindowButtons } from '@/components/layout/WindowButtons'
@@ -110,16 +103,16 @@ function Line({
   )
 }
 
-// The heading of a section of settings (SettingsSection): its title and, under it, one line of help, over a rule. The two
+// The heading of a section of settings (SettingsSection): its title and, under it, one line of help. The two
 // lines have the text's own heights (20 and 16 px), so the bars stand where the words will.
 function SectionHead({ description = true, help }: { description?: boolean; help?: boolean }) {
   return (
-    <div className="grid grid-cols-1 gap-0.5 border-b pb-2">
+    <div className="grid grid-cols-1 gap-0.5">
       {/* With a "?" beside it the title's row is the button's own height (40 px). */}
       {help ? (
-        <div className="flex h-10 items-center justify-between gap-2">
+        <div className="flex h-5 items-center gap-3">
           <Skeleton className="h-4 w-40 min-w-0" />
-          <Skeleton className="mr-3 size-4 shrink-0 rounded-full" />
+          <Skeleton className="size-4 shrink-0 rounded-full" />
         </div>
       ) : (
         <Line line="h-5" bar="h-4" w="w-40" />
@@ -149,10 +142,10 @@ function SettingRow({ toggle, help = true }: { toggle?: boolean; help?: boolean 
   )
 }
 
-// The rows of a section of settings, divided by hairlines (SettingsRows). Every third row is a switch.
+// The rows of a section of settings (SettingsRows). Every third row is a switch.
 export function SettingsRowsSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="relative divide-y divide-border/60 empty:hidden">
+    <div className="relative empty:hidden">
       {Array.from({ length: rows }, (_, i) => (
         <SettingRow key={i} toggle={i % 3 === 1} />
       ))}
@@ -195,7 +188,7 @@ export function BoxRowsSkeleton({ rows = 1, lines = 2 }: { rows?: number; lines?
       {rows === 0 ? (
         <Line line="h-5" bar="h-4" w="w-2/5" />
       ) : (
-        <div className="divide-y divide-border/60 rounded-lg border">
+        <div className="rounded-lg border">
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} data-skeleton-row="" className={`flex items-center gap-3 px-3 py-2 ${CARD_EDGE}`}>
               <div className="min-w-0 flex-1">
@@ -245,7 +238,7 @@ export function PanelSkeleton({ rows = 3, quiet }: { rows?: number; quiet?: bool
 }
 
 // A page or a section of the settings or of the console loading as a whole: for each section its heading, its line of
-// help and its rule, then its rows (SettingsSection and SettingsRows), as many sections as the page has, 32 px apart
+// help, then its rows (SettingsSection and SettingsRows), as many sections as the page has, 32 px apart
 // as in the real form.
 export function SectionSkeleton({
   rows = 3,
@@ -300,41 +293,22 @@ export function StackSkeleton({ children }: { children: ReactNode }) {
 }
 
 // The settings of the console in groups (SettingsPanel): the layer's heading with its "?" and its line of help, then for
-// each group of settings its name and count over a bordered table: the head of the columns and the rows, each a name, a
-// value and a rule (a switch and a segmented control). `groups` is the number of rows of each.
+// each group of settings its name over its rows, each a name and a value. `groups` is the number of rows of each.
 export function SettingsTableSkeleton({ groups = [6, 3] }: { groups?: number[] }) {
   return (
     <Busy slot="settings-table" className="grid w-full grid-cols-1 gap-3">
       <SectionHead help />
-      <div className="@container grid min-w-0 gap-6">
+      <div className={`@container grid min-w-0 ${SECTION_STACK}`}>
         {groups.map((rows, g) => (
-          <div key={g} data-skeleton="setting-group" className="grid min-w-0 gap-2">
-            <div className="flex h-5 items-center gap-2">
-              <Skeleton className="h-4 w-16" />
-              <Skeleton className="h-3 w-8" />
-            </div>
-            <div className="overflow-hidden rounded-lg border">
-              <div className={`${SETTING_HEAD} ${SETTING_COLS} @min-[46rem]:grid`}>
-                {[0, 1, 2].map((i) => (
-                  <Line key={i} line="h-4" bar="h-3" w="w-16" />
-                ))}
-              </div>
-              <div className="relative divide-y divide-border/60">
-                {Array.from({ length: rows }, (_, i) => (
-                  <div
-                    key={i}
-                    data-skeleton-row=""
-                    className={`grid items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SITE_SETTING_ROW} ${SITE_SWITCH_ROW} ${SETTING_COLS}`}
-                  >
-                    <Line line={`h-(--ctl) ${SITE_SWITCH_LINE}`} bar="h-4" w="w-3/5 max-w-60" />
-                    <div className={`flex h-(--ctl) items-center ${SITE_SWITCH}`}>
-                      <Skeleton className="h-5 w-9 rounded-full" />
-                    </div>
-                    {/* The rule: on a phone its label over it. */}
-                    <Skeleton className={`h-(--ctl) w-full ${SITE_RULE_LINES} ${SITE_SWITCH_WIDE}`} />
-                  </div>
-                ))}
-              </div>
+          <div key={g} data-skeleton="setting-group" className="grid min-w-0 gap-1">
+            <Line line="h-5" bar="h-4" w="w-16" />
+            <div>
+              {Array.from({ length: rows }, (_, i) => (
+                <div key={i} data-skeleton-row="" className="flex min-h-11 items-center justify-between gap-3">
+                  <Skeleton className="h-4 w-3/5 max-w-60" />
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
             </div>
           </div>
         ))}

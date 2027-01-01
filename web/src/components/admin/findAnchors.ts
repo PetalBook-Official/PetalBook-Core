@@ -20,7 +20,6 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext
   'storage/usage': [{ at: (w) => w.usage.admin.people, help: (w) => w.usage.admin.peopleHelp }],
   'storage/rules': [
     { at: (w) => w.storage.admin.remotes.title, help: (w) => w.storage.admin.remotes.help },
-    { at: (w) => w.storage.admin.remotes.scope },
     { at: (w) => w.storage.admin.remotes.require, help: (w) => w.storage.admin.remotes.requireHelp },
     { at: (w) => w.storage.admin.hosts.title, help: (w) => w.storage.admin.hosts.help },
     { at: (w) => w.storage.admin.local.title, help: (w) => w.storage.admin.local.help },

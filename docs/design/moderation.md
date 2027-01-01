@@ -847,7 +847,7 @@ are bottom sheets on phones, as the feedback dialog is.
 | **Report dialog.** From the page's "…" menu, a member's row menu and the space's menu | Sheet; categories as full-width rows; button fixed at the bottom | Dialog, 512 px | Dialog, 512 px |
 | **`/report?page=…`** on the app's host. Signed in: the page or its publisher. Signed out: the captcha form, or the contact address and signing in | One column, 16 px margins | Centered, 480 px | Centered, 480 px |
 | **Block dialog** (opened from the places in section 6.1) and the list of shared spaces after it | Sheet; a space per row, its button below the name | Dialog | Dialog |
-| **Settings → Blocked people** | "Block someone", rows with "Unblock" | The same | The same |
+| **Settings → Security → Blocked people** | "Block someone", rows with "Unblock" | The same | The same |
 | **Invitation**, in the notification and above the list of spaces | Name, who invites, two buttons in a row; "Block" and "Report" in "…" | The same | The same |
 | **Administration → Reports**, after Feedback, with the number overdue beside the entry | List with checkboxes, then the report as its own page; the close button fixed at the bottom | List, then page | List left, report right |
 | **Publishing panel** | "Not shown" group with the reason | The same | The same |

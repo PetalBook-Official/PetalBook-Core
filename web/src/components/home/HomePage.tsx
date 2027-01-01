@@ -5,6 +5,7 @@ import { byLinkOnly } from '@/lib/permissions'
 import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
 import { ArrowRight, FileText } from 'lucide-react'
+import { OwnMovesCard } from '@/components/ownmoves/OwnMovesCard'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -172,6 +173,8 @@ export default function HomePage() {
           />
           {!byLinkOnly(current) && <DailyBlock now={now} />}
         </header>
+
+        <OwnMovesCard />
 
         <HomePlaces />
 

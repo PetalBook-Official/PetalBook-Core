@@ -22,13 +22,14 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { HelpPopover } from '@/components/ui/list-toolbar'
 import { NativeSelect } from '@/components/ui/native-select'
 import { spaceRoleName } from '@/lib/roleNames'
 import { useDebounced } from '@/lib/useDebounced'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
-import { SettingsNote, SettingsSection } from './SettingsParts'
+import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows, useOpening } from '@/components/ui/motion'
 
@@ -67,16 +68,16 @@ export function MyGroupsPanel() {
   const q = find.trim().toLocaleLowerCase()
   const offered = mine.filter((g) => g.id === id || g.name.toLocaleLowerCase().includes(q))
   return (
-    <SettingsSection title={tm.title} id="my-admin-groups-heading" description={tm.help}>
+    <SettingsSection title={tm.title} id="my-admin-groups-heading">
       {account.isPending ? (
         <PanelSkeleton />
-      ) : mine.length === 0 ? (
-        <SettingsNote>{tm.none}</SettingsNote>
-      ) : (
+      ) : mine.length === 0 ? null : (
         <>
           {mine.length > 1 && (
             <div className="grid max-w-sm gap-1.5">
-              <Label htmlFor="my-group-pick">{tm.pick}</Label>
+              <Label htmlFor="my-group-pick" className="sr-only">
+                {tm.pick}
+              </Label>
               {mine.length >= 10 && (
                 <Input
                   type="search"
@@ -102,7 +103,7 @@ export function MyGroupsPanel() {
               </NativeSelect>
             </div>
           )}
-          <Picked id={id} />
+          <Picked id={id} chosen={mine.length > 1} />
         </>
       )}
     </SettingsSection>
@@ -110,16 +111,17 @@ export function MyGroupsPanel() {
 }
 
 // Another group takes the place of the one before, also when it was read before.
-function Picked({ id }: { id: string }) {
+function Picked({ id, chosen }: { id: string; chosen: boolean }) {
   const body = useOpening<HTMLDivElement>(id)
   return (
     <div ref={body}>
-      <OneGroup key={id} id={id} />
+      <OneGroup key={id} id={id} chosen={chosen} />
     </div>
   )
 }
 
-function OneGroup({ id }: { id: string }) {
+// `chosen`: the choice above already says which group it is.
+function OneGroup({ id, chosen }: { id: string; chosen: boolean }) {
   const group = useMyGroup(id)
   if (group.isPending) return <SectionSkeleton />
   if (group.isError && !group.data)
@@ -135,11 +137,12 @@ function OneGroup({ id }: { id: string }) {
     <div className="grid gap-5">
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h4 className="min-w-0 text-base font-semibold break-words">{g.name}</h4>
+          <h4 className={chosen ? 'sr-only' : 'min-w-0 text-base font-semibold break-words'}>{g.name}</h4>
           <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>
         </div>
         {g.description && <p className="text-sm text-muted-foreground">{g.description}</p>}
-        <p className="text-xs text-muted-foreground">{g.appoint ? tm.appointOn : tm.appointOff}</p>
+        {/* Why nobody can be made an administrator here; where one can, the person's menu offers it. */}
+        {!g.appoint && <p className="text-xs text-muted-foreground">{tm.appointOff}</p>}
         {g.source === 'synced' && <p className="text-xs text-muted-foreground">{tm.syncedNote}</p>}
       </div>
       <People group={g} />
@@ -206,7 +209,7 @@ function People({ group }: { group: MyGroup }) {
               {q ? ta.noPeopleMatch(q) : ta.noPeople}
             </p>
           )}
-          <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+          <Rows className="rounded-lg border empty:hidden">
             {items.map((p) => {
               const self = account?.user.id === p.userId
               const actions = []
@@ -286,10 +289,15 @@ function Spaces({ group }: { group: MyGroup }) {
   const items = spaces.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <section className="flex flex-col gap-2" aria-labelledby="my-group-spaces-heading">
-      <h4 id="my-group-spaces-heading" className="text-sm font-semibold">
-        {ta.spacesTitle} <span className="font-normal text-muted-foreground tabular-nums">({group.spaces})</span>
-      </h4>
-      <p className="text-xs text-muted-foreground">{tm.readOnlySpaces}</p>
+      <div className="flex items-center gap-1">
+        <h4 id="my-group-spaces-heading" className="text-sm font-semibold">
+          {ta.spacesTitle} <span className="font-normal text-muted-foreground tabular-nums">({group.spaces})</span>
+        </h4>
+        {/* Why nothing here can be changed. */}
+        <div className="relative z-10 -my-1.5 pointer-coarse:-my-2">
+          <HelpPopover label={t.settingsUi.about(ta.spacesTitle)}>{tm.readOnlySpaces}</HelpPopover>
+        </div>
+      </div>
       {spaces.isPending ? (
         <BoxRowsSkeleton rows={Math.min(group.spaces, 8)} lines={1} />
       ) : spaces.isError && !spaces.data ? (
@@ -297,7 +305,7 @@ function Spaces({ group }: { group: MyGroup }) {
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{ta.noSpaces}</p>
       ) : (
-        <Rows className="divide-y divide-border/60 rounded-lg border">
+        <Rows className="rounded-lg border">
           {items.map((s) => (
             <li key={s.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${CARD_EDGE}`}>
               <span className="min-w-0 truncate">{s.name}</span>

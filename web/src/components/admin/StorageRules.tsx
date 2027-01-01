@@ -1,19 +1,25 @@
-import { useSaveAdminStorage, useSiteSettings, useStoragePolicy } from '@/api/admin'
+import { useSaveAdminStorage, useSiteSettings, useStoragePolicy, useStoragePreview } from '@/api/admin'
 import { asksForRepositories, K } from '@/api/settingsFold'
 import { useConnections } from '@/api/hooks'
 import { ApiError } from '@/api/client'
-import type { AdminStorage, OwnLevel, PutAdminStorage } from '@/api/types'
+import { useSiteBucket } from '@/api/siteBucket'
+import type { AdminStorage, OwnLevel, PutAdminStorage, StoragePreviewParams } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { useState } from 'react'
 import { ParagraphSkeleton, SectionSkeleton, StackSkeleton } from '@/components/skeletons'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { Reveal } from '@/components/ui/motion'
 import { absoluteTime } from '@/lib/time'
-import { SiteRow } from './SettingsPanel'
+import { OpenRowsProvider, SiteRow } from './SettingsPanel'
+import { LevelChoice, PreviewBox } from './StorageLevels'
 import { BlockError, BlockPart, ChangedMark } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { t } from '@/i18n'
+import { tor } from '@/i18n/ownRepo'
 import { ts } from '@/i18n/storage'
 import { SECTION_STACK } from '@/lib/density'
 
@@ -50,6 +56,9 @@ interface Values {
   require: string
   scope: OwnLevel
   grace: string
+  separate: boolean
+  assetsScope: OwnLevel
+  assetsGrace: string
   hosts: string
   maxMiB: string
 }
@@ -77,15 +86,17 @@ function OwnExemptRow() {
   if (!s) return null
   const a = ts.admin.assets
   return (
-    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border">
-      <SiteRow
-        key={JSON.stringify(s.site)}
-        s={s}
-        title={a.ownExemptTitle}
-        help={a.ownExemptHelp}
-        label={a.ownExemptLabel}
-      />
-    </ul>
+    <OpenRowsProvider>
+      <ul className="-mx-3">
+        <SiteRow
+          key={JSON.stringify(s.site)}
+          s={s}
+          title={a.ownExemptTitle}
+          help={a.ownExemptHelp}
+          label={a.ownExemptLabel}
+        />
+      </ul>
+    </OpenRowsProvider>
   )
 }
 
@@ -95,6 +106,9 @@ const PART_OF_FIELD: Record<keyof Values, Part> = {
   require: 'remotes',
   scope: 'remotes',
   grace: 'remotes',
+  separate: 'remotes',
+  assetsScope: 'remotes',
+  assetsGrace: 'remotes',
   hosts: 'hosts',
   maxMiB: 'local',
 }
@@ -113,19 +127,30 @@ function StorageForm({ data }: { data: AdminStorage }) {
   const platforms =
     stored !== 'any' && !listed.some((p) => p.id === stored) ? [...listed, { id: stored, name: stored }] : listed
   const a = ts.admin
+  // Joined, the attachments' own values are not read: they stand as the notes' do.
+  const own = data.assets.separate
   const base: Values = {
     require: data.remotes.require,
     scope: data.remotes.scope,
     grace: String(data.remotes.graceDays),
+    separate: own,
+    assetsScope: own ? data.assets.scope : data.remotes.scope,
+    assetsGrace: String(own ? data.assets.graceDays : data.remotes.graceDays),
     hosts: data.hosts.allowed.join('\n'),
     maxMiB: text(data.localSpaces.maxBytes, MIB),
   }
   const form = useFormValues<Values>(base)
-  const { require, scope, grace, hosts, maxMiB } = form.values
-  const set = form.set
+  const { require, scope, grace, separate, assetsScope, assetsGrace, hosts, maxMiB } = form.values
   const isChanged = (k: keyof Values) => form.changed.includes(k)
+  // A refusal of the last save, shown beside the level it is about until something else is chosen.
+  const [refusedSave, setRefusedSave] = useState<{ part: 'notes' | 'assets'; code: string } | null>(null)
+  const set = (patch: Partial<Values>) => {
+    setRefusedSave(null)
+    form.set(patch)
+  }
   // The platform and the days are chosen only with a level that asks for repositories.
   const asks = asksForRepositories(scope)
+  const assetsAsk = separate && asksForRepositories(assetsScope)
   const chooseLevel = (next: OwnLevel) =>
     // Where neither the stored level nor the chosen one asks, what was typed for a level only tried is dropped.
     set(
@@ -133,8 +158,62 @@ function StorageForm({ data }: { data: AdminStorage }) {
         ? { scope: next }
         : { scope: next, require: base.require, grace: base.grace },
     )
-  // `all` is not offered yet: it is listed where it is what is stored.
-  const levels: OwnLevel[] = ['off', 'suggest', 'new', ...(data.remotes.scope === 'all' ? (['all'] as const) : [])]
+  const chooseAssetsLevel = (next: OwnLevel) =>
+    set(
+      asksForRepositories(next) || (own && asksForRepositories(data.assets.scope))
+        ? { assetsScope: next }
+        : { assetsScope: next, assetsGrace: base.assetsGrace },
+    )
+  // Turned on, the attachments begin as the notes are; turned off, nothing of theirs stays changed.
+  const chooseSeparate = (on: boolean) =>
+    set(
+      on
+        ? {
+            separate: on,
+            assetsScope: own ? data.assets.scope : scope,
+            assetsGrace: own ? String(data.assets.graceDays) : grace,
+          }
+        : { separate: on, assetsScope: base.assetsScope, assetsGrace: base.assetsGrace },
+    )
+
+  // Why a choice is refused: the server says only that it is, so which of its rules is worked out from the settings.
+  const settings = useSiteSettings().data?.settings
+  const bucket = useSiteBucket().data
+  const places = settings?.find((x) => x.key === 'storage.assets')?.site
+  const locked = places?.lower.mode === 'lock' ? places.value : undefined
+  const why = (code: string, part: 'notes' | 'assets'): string => {
+    const r = tor.rules.refused
+    if (code === 'provider_not_configured') return r.noPlatform
+    if (code !== 'conflict') return ''
+    const level = part === 'assets' ? assetsScope : scope
+    const assetsAsked = asksForRepositories(separate ? assetsScope : scope)
+    if ((part === 'assets' || !separate) && assetsAsked && locked === 'bucket') return r.bucketLocked
+    if ((part === 'assets' || !separate) && assetsAsked && locked === 'space' && !asks) return r.spaceLocked
+    if (part === 'assets' && level === 'off' && asks && !bucket?.bucket) return r.noBucket
+    return r.noOwnPlace
+  }
+  const days = (v: string) => (/^\d+$/.test(v.trim()) && Number(v) <= 365 ? Number(v) : undefined)
+  const levelsChanged = (['require', 'scope', 'grace', 'separate', 'assetsScope', 'assetsGrace'] as const).some(
+    isChanged,
+  )
+  const params: StoragePreviewParams = {
+    level: scope,
+    require,
+    graceDays: days(grace),
+    assetsSeparate: separate,
+    ...(separate ? { assetsLevel: assetsScope, assetsGraceDays: days(assetsGrace) } : {}),
+  }
+  const preview = useStoragePreview(levelsChanged ? params : null).data
+  const refusal = levelsChanged && preview?.refused ? preview.refused : ''
+  // A lock of where attachments go, or a missing bucket, is about the attachments when they have a level of their own.
+  const refusedPart: 'notes' | 'assets' =
+    separate &&
+    ((asksForRepositories(assetsScope) && (!asks || locked === 'bucket')) ||
+      (assetsScope === 'off' && asks && !!bucket && !bucket.bucket))
+      ? 'assets'
+      : 'notes'
+  const refusedAt = (part: 'notes' | 'assets') =>
+    refusal && refusedPart === part ? why(refusal, part) : refusedSave?.part === part ? why(refusedSave.code, part) : ''
 
   // Save writes what differs from the server, one setting after the other; a number out of its range is refused here,
   // before the server is asked, and the first refusal stops the rest. What was written before it stays written.
@@ -146,8 +225,10 @@ function StorageForm({ data }: { data: AdminStorage }) {
       const body: PutAdminStorage = {}
       const problems: [Part, string][] = []
       const g = parse(v.grace, 1, 0, false)
+      const ag = v.separate ? parse(v.assetsGrace, 1, 0, false) : 0
       const max = parse(v.maxMiB, MIB, MIB, true)
-      if (g === undefined || g === null || g > 365) problems.push(['remotes', a.cache.invalid])
+      if (g === undefined || g === null || g > 365 || ag === undefined || ag === null || ag > 365)
+        problems.push(['remotes', a.cache.invalid])
       if (max === undefined) problems.push(['local', a.cache.invalid])
       const list = v.hosts
         .split('\n')
@@ -161,11 +242,21 @@ function StorageForm({ data }: { data: AdminStorage }) {
         if (data.remotes.scope !== v.scope) remotes.scope = v.scope
         if (data.remotes.graceDays !== g) remotes.graceDays = g!
         if (Object.keys(remotes).length > 0) body.remotes = remotes
+        const assets: NonNullable<PutAdminStorage['assets']> = {}
+        if (v.separate !== data.assets.separate) {
+          assets.separate = v.separate
+          if (v.separate) Object.assign(assets, { scope: v.assetsScope, graceDays: ag! })
+        } else if (v.separate) {
+          if (data.assets.scope !== v.assetsScope) assets.scope = v.assetsScope
+          if (data.assets.graceDays !== ag) assets.graceDays = ag!
+        }
+        if (Object.keys(assets).length > 0) body.assets = assets
         if (!data.hosts.fromFlag && list.join('\n') !== data.hosts.allowed.join('\n')) body.hosts = { allowed: list }
         if (data.localSpaces.maxBytes !== max) body.localSpaces = { maxBytes: max! }
       }
       return async () => {
         for (const p of ['remotes', 'hosts', 'local'] as const) store?.setMessage(partId(p), null)
+        setRefusedSave(null)
         if (problems.length > 0) {
           for (const [p, text] of problems) store?.setMessage(partId(p), { tone: 'error', text })
           return false
@@ -174,6 +265,12 @@ function StorageForm({ data }: { data: AdminStorage }) {
           try {
             await save.mutateAsync(body)
           } catch (err) {
+            // A rule that refuses the choice is told beside the choice; anything else above the part.
+            if (err instanceof ApiError && (err.code === 'conflict' || err.code === 'provider_not_configured')) {
+              // The answer is a code and no more: which part it is about is worked out, as before the save.
+              setRefusedSave({ part: refusedPart, code: err.code })
+              return false
+            }
             store?.setMessage(partId(parts[0]), { tone: 'error', text: explain(err) })
             return false
           }
@@ -183,7 +280,10 @@ function StorageForm({ data }: { data: AdminStorage }) {
         return true
       }
     },
-    form.reset,
+    () => {
+      setRefusedSave(null)
+      form.reset()
+    },
   )
 
   const aff = data.affected
@@ -193,26 +293,80 @@ function StorageForm({ data }: { data: AdminStorage }) {
       <p className="text-xs text-muted-foreground">{a.git(data.git.version ?? '', data.git.partialClone)}</p>
 
       <BlockPart id={partId('remotes')}>
-        <SettingsSection title={a.remotes.title} description={a.remotes.help}>
+        <SettingsSection title={separate ? tor.rules.notes : a.remotes.title} description={a.remotes.help}>
           <BlockError id={partId('remotes')} />
+          <LevelChoice
+            label={separate ? tor.rules.notes : a.remotes.title}
+            value={scope}
+            onChange={chooseLevel}
+            every={!separate}
+            refused={refusedAt('notes')}
+            disabled={saving}
+          />
           <SettingsRows>
-            <SettingsRow title={a.remotes.scope} help={a.remotes.scopeHelp[scope]} changed={isChanged('scope')}>
-              <NativeSelect
+            <SettingsRow
+              title={tor.rules.separate}
+              help={separate ? tor.rules.separateOn : tor.rules.separateOff}
+              changed={isChanged('separate')}
+              inline
+            >
+              <Switch
+                aria-label={tor.rules.separate}
+                checked={separate}
                 disabled={saving}
-                aria-label={a.remotes.scope}
-                value={scope}
-                onChange={(e) => chooseLevel(e.target.value as OwnLevel)}
-              >
-                {levels.map((level) => (
-                  <option key={level} value={level}>
-                    {a.remotes.scopeOptions[level]}
-                  </option>
-                ))}
-              </NativeSelect>
+                onCheckedChange={chooseSeparate}
+              />
             </SettingsRow>
+          </SettingsRows>
+          <Reveal open={separate}>
+            {separate && (
+              <div className="grid gap-2" data-slot="assets-levels">
+                <div>
+                  <h4 className="text-sm font-medium">{tor.rules.assets}</h4>
+                  <p className="text-xs text-muted-foreground">{tor.rules.assetsHelp}</p>
+                </div>
+                <LevelChoice
+                  label={tor.rules.assets}
+                  value={assetsScope}
+                  onChange={chooseAssetsLevel}
+                  every={false}
+                  refused={refusedAt('assets')}
+                  disabled={saving}
+                />
+              </div>
+            )}
+          </Reveal>
+          <PreviewBox preview={levelsChanged ? preview : undefined} separate={separate} />
+          <SettingsRows>
+            <SettingsRow title={a.remotes.graceDays} help={a.remotes.graceHelp} changed={isChanged('grace')}>
+              <Input
+                aria-label={a.remotes.graceDays}
+                inputMode="numeric"
+                value={grace}
+                onChange={(e) => set({ grace: e.target.value })}
+                className="w-28"
+                disabled={!asks || saving}
+              />
+            </SettingsRow>
+            {separate && (
+              <SettingsRow
+                title={tor.rules.assetsDays}
+                help={tor.rules.assetsDaysHelp}
+                changed={isChanged('assetsGrace')}
+              >
+                <Input
+                  aria-label={tor.rules.assetsDays}
+                  inputMode="numeric"
+                  value={assetsGrace}
+                  onChange={(e) => set({ assetsGrace: e.target.value })}
+                  className="w-28"
+                  disabled={!assetsAsk || saving}
+                />
+              </SettingsRow>
+            )}
             <SettingsRow title={a.remotes.require} help={a.remotes.requireHelp} changed={isChanged('require')}>
               <NativeSelect
-                disabled={!asks || saving}
+                disabled={(!asks && !assetsAsk) || saving}
                 aria-label={a.remotes.require}
                 value={require}
                 onChange={(e) => set({ require: e.target.value })}
@@ -225,22 +379,15 @@ function StorageForm({ data }: { data: AdminStorage }) {
                 ))}
               </NativeSelect>
             </SettingsRow>
-            <SettingsRow title={a.remotes.graceDays} help={a.remotes.graceHelp} changed={isChanged('grace')}>
-              <Input
-                aria-label={a.remotes.graceDays}
-                inputMode="numeric"
-                value={grace}
-                onChange={(e) => set({ grace: e.target.value })}
-                className="w-28"
-                disabled={!asks || saving}
-              />
-            </SettingsRow>
           </SettingsRows>
           {data.remotes.since && (
             <p className="text-xs text-muted-foreground">{a.remotes.since(absoluteTime(data.remotes.since))}</p>
           )}
           <p className="text-xs text-muted-foreground" data-slot="storage-affected">
             {a.remotes.affected(aff.inGrace, aff.overdue, aff.exempt ?? 0)}
+            {data.assets.separate &&
+              aff.assets &&
+              ` ${tor.rules.affectedAssets(aff.assets.inGrace, aff.assets.overdue)}`}
           </p>
         </SettingsSection>
       </BlockPart>

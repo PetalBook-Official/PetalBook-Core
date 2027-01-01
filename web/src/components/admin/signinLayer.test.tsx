@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { ruleModes, savePage } from '@/testing/settingsPage'
+import { ruleModes, savePage, openRows } from '@/testing/settingsPage'
 import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -50,6 +50,7 @@ async function open(scene?: (d: FixtureData) => unknown) {
     entries: () => [`/admin/settings/login?tenant=${ORG}`],
   })
   await settle(() => rows('sessions.maxDays').length === 2, 'both layers')
+  await openRows()
 }
 
 describe('the sign-in policy on the tenant page', () => {

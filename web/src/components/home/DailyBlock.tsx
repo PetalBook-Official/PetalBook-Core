@@ -1,3 +1,4 @@
+import { MOVED } from '@/components/settings/sections'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { RefreshCw } from 'lucide-react'
@@ -95,7 +96,7 @@ function useDailyText(now: Date): ReactNode {
           {th.daily.noMatch}{' '}
           <button
             type="button"
-            onClick={() => openSettings('home', space)}
+            onClick={() => openSettings('general', space, MOVED.home.hash)}
             {...settingsPreload}
             className="text-brand underline underline-offset-4"
           >

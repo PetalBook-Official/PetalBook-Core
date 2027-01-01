@@ -19,6 +19,7 @@ export function SessionRow({
   endLabel,
   endFor,
   onEnd,
+  compact = false,
 }: {
   id: string
   name: string
@@ -29,13 +30,15 @@ export function SessionRow({
   endLabel: string
   endFor: string
   onEnd: () => void
+  // The button stays beside the words however narrow the row, and on a narrow screen is its icon alone.
+  compact?: boolean
 }) {
   return (
     <li
-      className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 transition-colors hover:bg-muted/40 ${CARD_EDGE}`}
+      className={`flex min-w-0 ${compact ? '' : 'flex-wrap'} items-center gap-x-4 gap-y-2 px-4 py-2.5 transition-colors hover:bg-muted/40 ${CARD_EDGE}`}
       data-session={id}
     >
-      <div className="min-w-0 flex-1 basis-56">
+      <div className={`min-w-0 flex-1 ${compact ? '' : 'basis-56'}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="min-w-0 truncate text-sm font-medium" title={title || name}>
             {name}
@@ -44,9 +47,9 @@ export function SessionRow({
         </div>
         <div className="text-xs break-words text-muted-foreground">{detail}</div>
       </div>
-      <Button type="button" variant="outline" aria-label={endFor} onClick={onEnd}>
+      <Button type="button" variant="outline" className="shrink-0" aria-label={endFor} onClick={onEnd}>
         <LogOut aria-hidden="true" />
-        {endLabel}
+        <span className={compact ? 'max-md:sr-only' : ''}>{endLabel}</span>
       </Button>
     </li>
   )

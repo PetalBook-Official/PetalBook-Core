@@ -8,14 +8,11 @@ export const orgsEn: OrgsMessages = {
     signInFully: 'Sign in fully',
   },
   title: 'Organizations',
-  intro:
-    'Your account is yours. Joining or leaving an organization changes your place in it, and nothing about your account.',
   mine: 'Your organizations',
   none: 'You are not in any organization yet.',
   suspended: 'Suspended',
   leave: 'Leave',
   joinHeading: 'Organizations you can join',
-  joinHelp: 'These organizations know the domain of an email address you have verified.',
   joinNone: 'There is no organization to join.',
   via: {
     auto: 'Join directly with that address',

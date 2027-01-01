@@ -11,6 +11,7 @@ const files = Object.entries(sources)
 // With the reason.
 const EXCEPT: Record<string, string> = {
   'components/admin/announcements/LevelChoice.tsx': 'each level wears its own color',
+  'components/admin/StorageLevels.tsx': 'four levels, each with what it does',
   'components/admin/daily/DefaultEditor.tsx': 'a list of radio buttons, each with more under it',
   'components/files/MoveItemsDialog.tsx': 'a tree of folders',
   'components/icons/ColorSwatches.tsx': 'swatches of colors',

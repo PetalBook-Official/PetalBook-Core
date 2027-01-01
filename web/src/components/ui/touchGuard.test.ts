@@ -17,6 +17,10 @@ const BIG = new RegExp(BIG_PATTERN, 'g')
 const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/settings/storage/AutoSections.tsx': { max: 1, why: 'a row of a list: a kind and its time' },
   'components/settings/storage/KindRow.tsx': { max: 1, why: 'a row of a list, the label of its checkbox' },
+  'components/settings/SettingsParts.tsx': {
+    max: 1,
+    why: 'the row of one setting: rows that follow each other keep the tap areas of their switches apart',
+  },
   'components/editor/BubbleToolbar.tsx': { max: 1, why: 'the address field of the link bubble' },
   'components/layout/SpaceMenu.tsx': {
     max: 5,

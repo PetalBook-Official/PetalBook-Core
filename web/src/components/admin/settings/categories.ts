@@ -96,3 +96,33 @@ export function groupOfCategory(category: string): SettingGroupId {
 }
 export const groupOfKey = (key: string) => groupOfCategory(categoryOf(key))
 export const isGroupId = (id: string | undefined): id is SettingGroupId => GROUP_IDS.includes(id as SettingGroupId)
+
+// The switches of the features are many: they stand in three parts, by whom they are about. One that is named in none
+// goes with the last.
+export type FeaturePart = 'organizations' | 'administrators' | 'everyone'
+const FEATURE_PARTS: Record<string, FeaturePart> = {
+  'features.tenancy': 'organizations',
+  'features.orgCreation': 'organizations',
+  'features.ownSso': 'organizations',
+  'features.domains': 'organizations',
+  'features.idpAdmins': 'organizations',
+  'features.scim': 'organizations',
+  'features.ownCaptcha': 'organizations',
+  'features.ownConnections': 'organizations',
+  'features.ownGithub': 'organizations',
+  'features.ownDaily': 'organizations',
+  'features.customRoles': 'organizations',
+  'features.adminView': 'administrators',
+  'features.tenantAudit': 'administrators',
+  'features.auditDownload': 'administrators',
+}
+const PART_ORDER: readonly FeaturePart[] = ['everyone', 'organizations', 'administrators']
+
+export function partsOf<T extends { key: string }>(category: string, rows: readonly T[]): [FeaturePart | '', T[]][] {
+  if (category !== 'features') return [['', [...rows]]]
+  const parts = PART_ORDER.map((part): [FeaturePart, T[]] => [
+    part,
+    rows.filter((r) => (FEATURE_PARTS[r.key] ?? 'everyone') === part),
+  ])
+  return parts.filter(([, own]) => own.length > 0)
+}

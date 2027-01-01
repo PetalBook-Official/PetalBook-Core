@@ -603,6 +603,13 @@ async function openSettings(github: GitHubState, entry = '/settings/connections'
   await settle(() => panel() !== null, 'the settings')
 }
 const github = () => m!.fx.data.area.connections.providers.find((p) => p.id === 'github')!
+// What connecting takes is in the dialog that "Connect" opens.
+const asking = () => document.querySelector<HTMLElement>('[data-connecting]')!
+async function askToConnect() {
+  await settle(() => panel()!.querySelector('[data-connect]') !== null, 'the button')
+  await click(panel()!.querySelector<HTMLElement>('[data-connect]'))
+  await settle(() => asking() !== null, 'the dialog')
+}
 
 describe('the GitHub section of the account', () => {
   it('says so when the server has no App, and where an administrator sets it up', async () => {
@@ -613,9 +620,10 @@ describe('the GitHub section of the account', () => {
 
   it('starts connecting: asks the server for the address and says where to come back to', async () => {
     await openSettings('app')
-    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
-    await click(button(tgd.advanced, panel()!))
-    await click(button(tg.account.connect, panel()!))
+    await askToConnect()
+    await settle(() => button(tgd.advanced, asking()) !== undefined, 'the guide')
+    await click(button(tgd.advanced, asking()))
+    await click(button(tg.account.connect, asking()))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
     const req = m!.requests.find((r) => r.url === '/api/account/links/github/start')!
     // Connecting goes through the App's installation page, which authorizes in the same flow.
@@ -624,15 +632,16 @@ describe('the GitHub section of the account', () => {
 
   it('guides the first connection to GitHub: sign in, install the App, then connect on the last step', async () => {
     await openSettings('app')
-    await settle(() => panel()!.textContent!.includes(tsg.connect.title('GitHub')), 'the guide')
-    const step = () => panel()!.querySelector('li[aria-current="step"]')!
+    await askToConnect()
+    await settle(() => asking().querySelector('li[aria-current="step"]') !== null, 'the guide')
+    const step = () => asking().querySelector('li[aria-current="step"]')!
     expect(step().textContent).toContain(tsg.connect.ready.title('GitHub'))
-    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, asking()))
     expect(step().textContent).toContain(tsg.connect.app.title)
     const link = step().querySelector<HTMLAnchorElement>('a[target="_blank"]')!
     expect(link.rel).toContain('noopener')
-    await click(button(tgd.next, panel()!))
-    await click(button(tg.account.connect, panel()!))
+    await click(button(tgd.next, asking()))
+    await click(button(tg.account.connect, asking()))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/github/start')!.body!)).toEqual({
       purpose: 'repos',
@@ -643,9 +652,10 @@ describe('the GitHub section of the account', () => {
 
   it('can authorize alone when the App is installed already', async () => {
     await openSettings('app')
-    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
-    await click(button(tgd.advanced, panel()!))
-    await click(button(tg.account.authorizeOnly, panel()!))
+    await askToConnect()
+    await settle(() => button(tgd.advanced, asking()) !== undefined, 'the guide')
+    await click(button(tgd.advanced, asking()))
+    await click(button(tg.account.authorizeOnly, asking()))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/github/start')!.body!)).toEqual({
       purpose: 'repos',
@@ -703,7 +713,7 @@ describe('the GitHub section of the account', () => {
       () => m!.requests.some((r) => r.method === 'DELETE' && r.url === '/api/account/links/link-github/repos'),
       'the request',
     )
-    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'not connected any more')
+    await settle(() => panel()!.querySelector('[data-connect]') !== null, 'not connected any more')
   })
 
   it('shows an expired connection and offers to connect again', async () => {

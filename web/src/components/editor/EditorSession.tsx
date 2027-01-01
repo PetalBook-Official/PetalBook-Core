@@ -165,6 +165,8 @@ import { inShell, sharesPdf } from '@/lib/shell'
 import { byLinkOnly, seesHistory } from '@/lib/permissions'
 import { pageAttachments, sendsFiles } from '@/lib/sendOut'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
+import { attachmentsRefused, sayAttachmentsRefused } from '@/lib/storageErrors'
+import { useOpenSettings } from '@/components/settings/useSettings'
 import { useReachable } from '@/components/admin/useConsolePath'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
@@ -295,6 +297,7 @@ export function EditorSession({
   const inPeek = peek !== null
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const openSettings = useOpenSettings()
   const storagePage = useReachable()(STORAGE_BUDGET_PATH)
   const location = useLocation()
   const urls = useUrls()
@@ -595,13 +598,17 @@ export function EditorSession({
         onTypesRefused: types.onTypesRefused,
         upload: (file, name) => client.uploadAsset(initial.id, file, name),
         getOriginal: getUploadOriginal,
-        notify: (message, error) =>
+        notify: (message, error) => {
+          // Attachments past their day, the text is not: one sentence, and the way to connect.
+          const connect = manage && attachmentsRefused(error)
+          if (connect) return sayAttachmentsRefused(() => void openSettings('sync', space))
           void toast.error(
             message,
             isStorageCause(error) && storagePage
               ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(storagePage) } }
               : undefined,
-          ),
+          )
+        },
         beforeInsert: settleRich.call,
         afterInsert: uploadLanded.call,
       },

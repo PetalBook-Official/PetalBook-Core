@@ -3,10 +3,10 @@ import type { BlockingMessages } from '../blockingTypes.ts'
 export const blockingEn: BlockingMessages = {
   section: {
     title: 'Blocked people',
+    empty: 'You have not blocked anyone.',
     about: 'Blocked people cannot find you, invite you to spaces, or share pages with you. They are not told.',
     aboutOrganizations: 'In an organization you are both in, a block only turns off updates about what they do.',
     add: 'Block someone',
-    empty: 'You have not blocked anyone.',
     loadFailed: 'Could not load the blocked people',
     search: 'Search blocked people',
     viewAll: (n) => `View all ${n}`,

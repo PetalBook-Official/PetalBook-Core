@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flag, Plus, Trash2 } from 'lucide-react'
+import { Flag, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAddGroup, useEffectiveMembers, useRemoveGroup, useSetGroupRole } from '@/api/hooks'
 import type { EffectiveMember, GroupMember, RoleRef, SpaceInfo } from '@/api/types'
@@ -32,6 +32,7 @@ import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
 import { tg } from '@/i18n/groups'
 import { groupMemberError } from './memberErrors'
+import { AddButton } from '@/components/people/FormDialog'
 import { SettingsSection } from './SettingsParts'
 import { spaceRoleName } from '@/lib/roleNames'
 import { startRole, useSpaceRoleChoices } from './SpaceRolePicker'
@@ -77,15 +78,12 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
   }
 
   return (
-    <SettingsSection title={tgs.title} id="space-groups-heading" description={tgs.help}>
-      {manage && !space.personal && (
-        <div className="flex justify-end">
-          <Button type="button" onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            {tp.add}
-          </Button>
-        </div>
-      )}
+    <SettingsSection
+      title={tgs.title}
+      id="space-groups-heading"
+      help={tgs.help}
+      actions={manage && !space.personal && <AddButton onClick={() => setAdding(true)}>{tp.add}</AddButton>}
+    >
       <Reveal open={!!error}>
         <FormMessage>{error}</FormMessage>
       </Reveal>
@@ -208,7 +206,7 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
   const list = useEffectiveMembers(space, q, shown)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   return (
-    <SettingsSection title={tgs.effectiveTitle} id="effective-members-heading" description={tgs.effectiveHelp}>
+    <SettingsSection title={tgs.effectiveTitle} id="effective-members-heading" help={tgs.effectiveHelp}>
       <div>
         <Button type="button" variant="outline" size="sm" aria-expanded={shown} onClick={() => setShown((s) => !s)}>
           {shown ? tgs.effectiveHide : tgs.effectiveShow}

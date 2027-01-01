@@ -7,6 +7,7 @@ import { tt } from '@/i18n/tenants'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { addPerson, addPlan, addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, settle } from '@/testing/harness'
+import { openRows } from '@/testing/settingsPage'
 import { answer } from '@/testing/question'
 import { openApp, setWidth, where, type PhoneApp } from '@/testing/phoneApp'
 
@@ -247,6 +248,8 @@ describe('the way back to the list', () => {
 
   it('asks first while the page has changes', async () => {
     await open(() => `${ORG()}/settings`)
+    await settle(() => document.querySelector('[data-setting-id]') !== null, 'the lines')
+    await openRows()
     // The last of the choices of the first setting.
     const choice = () => [...(document.querySelector('[data-setting-id]')?.querySelectorAll('button') ?? [])].at(-1)
     await there(choice, 'the settings')

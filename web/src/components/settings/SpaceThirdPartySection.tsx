@@ -17,7 +17,7 @@ import { useOwnToast } from '@/lib/ownToast'
 import { isOn, spacePlace, useOrgPlace, usePresence } from '@/lib/known'
 import { hasChoice, useLeavesOutHeld } from '@/lib/siteLimit'
 import { SectionSkeleton } from '@/components/skeletons'
-import { SettingsRow, SettingsSection, SettingsUnder } from './SettingsParts'
+import { SettingsField, SettingsUnder } from './SettingsParts'
 
 const words = ttp.space
 const LEVELS: AccessLevel[] = ['off', 'read', 'write']
@@ -30,7 +30,7 @@ export function SpaceThirdPartySection({ space }: { space: string }) {
   // Once the window of the apps was opened the section stays for this visit: taking the last app out must not take the
   // window with it.
   const [seen, setSeen] = useState(false)
-  const none = useRef<HTMLParagraphElement>(null)
+  const none = useRef<HTMLSpanElement>(null)
   // Likewise once something was chosen here: the choice that leaves one must not take the row from under the finger.
   const [saved, setSaved] = useState(false)
   const save = useMutation({
@@ -67,49 +67,59 @@ export function SpaceThirdPartySection({ space }: { space: string }) {
   if (!there(query.data) && !seen && !saved) return null
   const { access, grants } = query.data
   const choices = open(access)
+  const choosing = row(access) || saved
+  const apps = (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={() => {
+        setSeen(true)
+        setListed(true)
+      }}
+    >
+      <Plug aria-hidden="true" />
+      {words.apps(grants)}
+    </Button>
+  )
   return (
     <div data-slot="space-third-party">
-      <SettingsSection title={words.title} id="space-third-party-title">
-        {(row(access) || saved) && (
-          <div>
-            <SettingsRow title={words.level}>
-              <Segmented
-                label={words.level}
-                value={access.effective}
-                disabled={save.isPending}
-                // The most there is limits nothing of the space's own: it follows the layers above again.
-                onChange={(v) => v !== access.effective && save.mutate(v === access.max ? null : (v as AccessLevel))}
-                options={(leaveOut ? choices : LEVELS).map((l) => ({
-                  value: l,
-                  label: ttp.levels[l],
-                  disabled: !choices.includes(l),
-                }))}
-                className="sm:min-w-72"
-              />
-            </SettingsRow>
-            {!leaveOut && access.max !== 'write' && <SettingsUnder>{words[access.max][access.by]}</SettingsUnder>}
-          </div>
-        )}
-        {grants > 0 ? (
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setSeen(true)
-                setListed(true)
-              }}
-            >
-              <Plug aria-hidden="true" />
-              {words.apps(grants)}
-            </Button>
-          </div>
-        ) : (
-          <p ref={none} tabIndex={-1} className="rounded-sm text-sm text-muted-foreground outline-none">
-            {words.noApps}
-          </p>
-        )}
-      </SettingsSection>
+      <SettingsField
+        title={words.title}
+        id="space-third-party-title"
+        help={
+          grants === 0 && (
+            <span ref={none} tabIndex={-1} className="rounded-sm outline-none">
+              {words.noApps}
+            </span>
+          )
+        }
+        below={
+          <>
+            {choosing && !leaveOut && access.max !== 'write' && (
+              <SettingsUnder>{words[access.max][access.by]}</SettingsUnder>
+            )}
+            {choosing && grants > 0 && <div className="pb-3">{apps}</div>}
+          </>
+        }
+      >
+        {choosing ? (
+          <Segmented
+            label={words.level}
+            value={access.effective}
+            disabled={save.isPending}
+            // The most there is limits nothing of the space's own: it follows the layers above again.
+            onChange={(v) => v !== access.effective && save.mutate(v === access.max ? null : (v as AccessLevel))}
+            options={(leaveOut ? choices : LEVELS).map((l) => ({
+              value: l,
+              label: ttp.levels[l],
+              disabled: !choices.includes(l),
+            }))}
+            className="sm:min-w-72"
+          />
+        ) : grants > 0 ? (
+          apps
+        ) : null}
+      </SettingsField>
       {listed && <Reaching space={space} people={query.data.people} onClose={close} />}
     </div>
   )

@@ -63,7 +63,7 @@ export function SessionList<T extends { id: string; current?: boolean }>({
       )}
       <Rows
         box={box}
-        className={`min-w-0 divide-y divide-border/60 empty:hidden ${long ? `max-h-[min(28rem,60dvh)] overscroll-contain ${scrollFadeUpDownClass}` : ''} ${className}`}
+        className={`min-w-0 empty:hidden ${long ? `max-h-[min(28rem,60dvh)] overscroll-contain ${scrollFadeUpDownClass}` : ''} ${className}`}
         data-slot={slot}
       >
         {shown.map(render)}

@@ -33,6 +33,11 @@ const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-d
 const text = () => dialog()?.textContent ?? ''
 const guide = () => document.querySelector<HTMLElement>('[data-slot="mcp-guide"]')
 const g = tk.mcp
+// Folded away behind its name until pressed.
+const unfold = async () => {
+  await settle(() => guide() !== null, 'the guide')
+  await click(guide()!.querySelector('button[aria-expanded="false"]'))
+}
 const copied: string[] = []
 
 async function open(
@@ -58,7 +63,7 @@ const offMcp = (d: FixtureData) => void (d.features['thirdParty.access'] = false
 describe('the MCP guide', () => {
   it('shows the configured public address with a copy button, and both ways to connect', async () => {
     await open((d) => void withAuthorizationServer(d))
-    await settle(() => guide() !== null, 'the guide')
+    await unfold()
     const address = guide()!.querySelector<HTMLInputElement>('input[readonly]')!
     // The address of the discovery document, not a guess from this page.
     expect(address.value).toBe('https://notes.example.test/mcp')
@@ -84,7 +89,7 @@ describe('the MCP guide', () => {
 
   it('gives a configuration to copy, with a placeholder where the token goes', async () => {
     await open((d) => void withAuthorizationServer(d))
-    await settle(() => guide() !== null, 'the guide')
+    await unfold()
     const block = guide()!.querySelector<HTMLElement>('[data-slot="mcp-snippet"]')!
     const config = JSON.parse(block.textContent!) as {
       mcpServers: Record<string, { url: string; headers: Record<string, string> }>
@@ -104,7 +109,7 @@ describe('the MCP guide', () => {
 
   it('without an authorization server there is no OAuth way, and the address is the page’s, said so', async () => {
     await open(onMcp)
-    await settle(() => guide() !== null, 'the guide')
+    await unfold()
     expect(guide()!.querySelector<HTMLInputElement>('input[readonly]')!.value).toBe(`${window.location.origin}/mcp`)
     expect(text()).toContain(g.addressGuessed)
     expect(text()).not.toContain(g.oauthBody(ttp.mine.title))
@@ -138,7 +143,7 @@ describe('the MCP guide', () => {
 
   it('offers only the sign-in way while API tokens are off, and says so when there is no way', async () => {
     await open((d) => (withAuthorizationServer(d), void (d.features['tokens.access'] = false)))
-    await settle(() => guide() !== null, 'the guide')
+    await unfold()
     expect(text()).toContain(g.oauthBody(ttp.mine.title))
     expect(text()).not.toContain(g.tokenBody)
     expect(text()).toContain(g.helpOne)
@@ -146,7 +151,7 @@ describe('the MCP guide', () => {
     expect(guide()!.querySelector('[data-slot="mcp-snippet"]')).toBeNull()
     await m!.unmount()
     await open((d) => (onMcp(d), void (d.features['tokens.access'] = false)))
-    await settle(() => guide() !== null, 'the guide')
+    await unfold()
     expect(text()).toContain(g.noWay)
     expect(guide()!.querySelector('[data-slot="mcp-snippet"]')).toBeNull()
   })

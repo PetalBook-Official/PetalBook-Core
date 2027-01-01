@@ -10,13 +10,11 @@ export const orgsZhTW = {
   },
   // The settings section: the organizations a person is in, may join and may make.
   title: '組織',
-  intro: '帳號歸你個人所有。加入或離開一個組織，只改變你在該組織中的成員關係，不改變你的帳號。',
   mine: '我所在的組織',
   none: '你還沒有加入任何組織。',
   suspended: '已暫停',
   leave: '離開',
   joinHeading: '可以加入的組織',
-  joinHelp: '這些組織接受你已驗證的電子郵件地址所在的網域。',
   joinNone: '沒有可以加入的組織。',
   via: {
     auto: '使用該電子郵件地址直接加入',

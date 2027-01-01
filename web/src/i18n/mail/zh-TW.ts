@@ -107,8 +107,7 @@ export const mailZhTW = {
     toApp: '返回首頁',
   },
   account: {
-    title: '電子郵件',
-    none: '尚未填寫電子郵件',
+    help: '已驗證的電子郵件可用於找回密碼，也能讓單一登入識別你的帳號。',
     verified: '已驗證',
     unverified: '未驗證',
     verify: '傳送驗證郵件',
@@ -117,12 +116,12 @@ export const mailZhTW = {
     notConfigured: '伺服器尚未開通寄信，因此目前無法驗證電子郵件。',
     rateLimited: '請稍後再試。',
     failed: '無法傳送驗證郵件',
-    help: '已驗證的電子郵件可用於找回密碼，也能讓單一登入識別你的帳號。',
   },
   // More than one address per account (accounts.multipleEmails).
   emails: {
     title: '電子郵件地址',
-    help: '主要電子郵件是你帳號的識別碼，通知傳送到該電子郵件。任何已驗證的電子郵件都可以用於登入和找回密碼。新增的電子郵件須點選傳送給它的連結後才生效。',
+    help: '任何已驗證的電子郵件都可以用於登入和找回密碼。',
+    addVerified: '驗證後可用於登入和找回密碼。',
     helpNoMail: '主要電子郵件是你帳號的識別碼。伺服器尚未開通寄信，無法在此新增或更換電子郵件。請聯絡網站管理員。',
     none: '尚未新增電子郵件地址',
     noneNoMail: '伺服器尚未開通寄信，無法在此新增電子郵件。請聯絡網站管理員設定。',

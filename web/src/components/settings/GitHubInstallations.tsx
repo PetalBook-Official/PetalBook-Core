@@ -53,37 +53,77 @@ import { ScrollDown } from '@/components/ui/scroll-down'
 // "Installations"): the person's own, in their settings, and the organization's, in its console. Both offer "Install
 // on GitHub", show each installation with its owner, the spaces on it and its repositories, and disconnect it after
 // saying which spaces lose GitHub access. The server decides who may: this only shows what it allows.
-export function GitHubInstallations({ of, returnTo }: { of: GitHubInstallationsOf; returnTo: string }) {
+export function GitHubInstallations({
+  of,
+  returnTo,
+  quiet = false,
+  takes,
+  own,
+  inDialog = false,
+}: {
+  of: GitHubInstallationsOf
+  returnTo: string
+  // Only where there is something to list, or somebody is back from GitHub with a claim.
+  quiet?: boolean
+  // Inside the block of a provider, with no heading of its own: the providers this block stands for. The block says in
+  // its "?" what an installation is for.
+  takes?: (provider: string) => boolean
+  // The block's own provider: an installation of any other is shown with its provider's name.
+  own?: string
+  // In the connect dialog of a block: only while the page under it shows nothing.
+  inDialog?: boolean
+}) {
   const c = tg.installs
   const connections = useConnections()
   // The providers an installation can be made at: set up ones with an App, the organization's own for the
   // organization only (a person does not install at it).
   const providers = (connections.data?.providers ?? []).filter(
-    (p) => p.capabilities.installations && p.configured && (of === 'org' || p.owner === 'site'),
+    (p) =>
+      p.capabilities.installations && p.configured && (of === 'org' || p.owner === 'site') && (takes?.(p.id) ?? true),
   )
   const configured = providers.length > 0
   // Back from GitHub with a claim that waits for its event: the list is read again a few times (see List).
   const [params] = useSearchParams()
   const [justBack] = useState(() => params.has('connection_pending'))
+  const list = useGitHubInstallations(of, quiet)
+  const mine = takes || (() => true)
+  const some = !!list.data && [...list.data.items, ...list.data.pending].some((i) => mine(i.provider))
+  // What stands on the page does not stand in the dialog over it as well.
+  const onPage = justBack || list.isError || some
+  if ((quiet && !onPage) || (inDialog && onPage)) return null
+  // Nothing until the providers are known; what they say then opens its room.
+  const body = (
+    <Reveal open={!connections.isPending}>
+      {!configured && !takes ? (
+        <SettingsNote>{c.notConfigured}</SettingsNote>
+      ) : (
+        // In a block that stands for no provider with an App, only what is installed already.
+        (configured || onPage) && (
+          <div className="flex flex-col gap-3">
+            {inDialog && <p className="text-xs text-muted-foreground">{c.introMine}</p>}
+            {configured && <Install of={of} returnTo={returnTo} providers={providers} quiet={!!takes} />}
+            <List of={of} justBack={justBack} providers={providers} takes={takes} own={own} />
+          </div>
+        )
+      )}
+    </Reveal>
+  )
+  if (takes)
+    return (
+      <div role="group" aria-label={c.titleMine}>
+        {body}
+      </div>
+    )
   return (
     <SettingsSection
       title={of === 'mine' ? c.titleMine : c.titleOrg}
       id={`github-installs-${of}-title`}
-      description={of === 'mine' ? c.introMine : c.introOrg}
+      description={of === 'org' ? c.introOrg : undefined}
+      help={of === 'mine' ? c.introMine : undefined}
       icon={<BrandIcon type="github" className="size-4" />}
     >
       {of === 'org' && <Returned />}
-      {/* Nothing until the providers are known; what they say then opens its room. */}
-      <Reveal open={!connections.isPending}>
-        {!configured ? (
-          <SettingsNote>{c.notConfigured}</SettingsNote>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <Install of={of} returnTo={returnTo} providers={providers} />
-            <List of={of} justBack={justBack} providers={providers} />
-          </div>
-        )}
-      </Reveal>
+      {body}
     </SettingsSection>
   )
 }
@@ -92,7 +132,18 @@ const orgName = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 
 // "Install on GitHub": to the App's installation page; GitHub sends the browser back here. An organization names its
 // GitHub organization first: only an installation there is connected to it.
-function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; returnTo: string; providers: Provider[] }) {
+function Install({
+  of,
+  returnTo,
+  providers,
+  quiet,
+}: {
+  of: GitHubInstallationsOf
+  returnTo: string
+  providers: Provider[]
+  // Beside an account's own button, the lesser of the two.
+  quiet: boolean
+}) {
   const c = tg.installs
   const on = useFeature('features.githubConnect')
   const [account, setAccount] = useState('')
@@ -165,7 +216,7 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
       {providerPick}
       {of === 'org' && accountField}
       <div>
-        <Button type="submit" busy={start.isPending && c.installing}>
+        <Button type="submit" variant={quiet ? 'outline' : 'default'} busy={start.isPending && c.installing}>
           <Plus aria-hidden="true" />
           {c.install}
         </Button>
@@ -266,8 +317,21 @@ function Returned() {
   )
 }
 
-function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack: boolean; providers: Provider[] }) {
+function List({
+  of,
+  justBack,
+  providers,
+  takes = () => true,
+  own,
+}: {
+  of: GitHubInstallationsOf
+  justBack: boolean
+  providers: Provider[]
+  takes?: (provider: string) => boolean
+  own?: string
+}) {
   const c = tg.installs
+  const known = useConnections().data?.providers
   const list = useGitHubInstallations(of)
   const waiting = list.data?.pending.some((p) => p.error === '') === true
   const { refetch } = list
@@ -289,12 +353,15 @@ function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack
         onRetry={() => void list.refetch()}
       />
     )
+  const items = list.data.items.filter((i) => takes(i.provider))
   const pending = list.data.pending.filter(
-    (p) => !list.data.items.some((i) => i.id === p.id && i.provider === p.provider),
+    (p) => takes(p.provider) && !list.data.items.some((i) => i.id === p.id && i.provider === p.provider),
   )
-  // Which provider an installation is of is said only where there is a choice of them.
-  const nameOf = (id: string) => (providers.length > 1 ? (providers.find((p) => p.id === id)?.name ?? id) : '')
-  const none = list.data.items.length === 0 && pending.length === 0
+  // Which provider an installation is of is said where it is not the block's own, or, under no block, where there is
+  // a choice of them.
+  const nameOf = (id: string) =>
+    (own === undefined ? providers.length > 1 : id !== own) ? (known?.find((p) => p.id === id)?.name ?? id) : ''
+  const none = items.length === 0 && pending.length === 0
   return (
     <>
       {none && <p className="pb-fade text-sm text-muted-foreground">{c.none}</p>}
@@ -308,7 +375,7 @@ function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack
             onRefresh={() => void list.refetch()}
           />
         ))}
-        {list.data.items.map((i) => (
+        {items.map((i) => (
           <Row key={`${i.provider}-${i.id}`} of={of} item={i} providerName={nameOf(i.provider)} />
         ))}
       </Rows>

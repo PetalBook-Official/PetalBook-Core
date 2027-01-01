@@ -282,7 +282,6 @@ export const signinEn: SigninMessages = {
     help: 'Every way you can sign in to this account. Each one shows when it was added and when it last signed you in.',
     columns: { method: 'Method', added: 'Added', lastUsed: 'Last sign-in', actions: 'Actions' },
     password: 'Password',
-    passwordHelp: 'Your username or email address and your password.',
     passkey: 'Passkey',
     identity: 'Linked sign-in',
     added: (date: string) => `Added ${date}`,

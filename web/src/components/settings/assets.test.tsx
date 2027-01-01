@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { act } from 'react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { Route, Routes } from 'react-router'
+import { keys } from '@/api/hooks'
 import { sceneOfMove } from '@/api/fixtures/data/moves'
 import { adminOf } from '@/api/fixtures/data/scenes'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tm } from '@/i18n/moves'
 import { ts } from '@/i18n/storage'
+import { scrollFadeDownClass } from '@/components/ui/scroll-fade'
+import { tor } from '@/i18n/ownRepo'
 import { momentText } from '@/lib/time'
+import { formatBytes } from '@/lib/bytes'
 import SettingsRoute from './SettingsRoute'
 
 // The attachment repository in a space's sync settings, against the fixture server.
@@ -34,7 +40,13 @@ const text = () => panel()?.textContent ?? ''
 const button = (label: string) =>
   [...panel()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
 
-type Scene = { bytes?: number | null; assets?: 'space' | 'repository'; bucket?: boolean }
+type Scene = {
+  bytes?: number | null
+  assets?: 'space' | 'repository'
+  bucket?: boolean
+  // The attachment repository it already has.
+  repository?: string
+}
 async function open(follow: boolean, scene: Scene = {}) {
   m = await mount(routes, {
     signIn: true,
@@ -65,6 +77,11 @@ async function open(follow: boolean, scene: Scene = {}) {
       if (follow)
         req('PUT', `/api/spaces/${space}/remote`, {
           url: 'https://github.com/kazuhahub/wiki.git',
+          credential: { type: 'token', token: 'x' },
+        })
+      if (scene.repository)
+        req('PUT', `/api/spaces/${space}/remote/assets`, {
+          url: scene.repository,
           credential: { type: 'token', token: 'x' },
         })
       return ['/settings/sync']
@@ -330,5 +347,202 @@ describe('the reminder that a large space keeps its attachments on the server', 
   it('is not shown for a space with no remote', async () => {
     await open(false, { bytes: 900 * MB })
     expect(notice()).toBeNull()
+  })
+})
+
+describe('another attachment repository', () => {
+  const sent = () =>
+    m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/remote/assets')).map((r) => JSON.parse(r.body!))
+  const inBody = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('button')].findLast((b) => b.textContent?.trim() === label)!
+  async function change(to: string) {
+    await click(button(tor.assets.another)!)
+    const form = panel()!.querySelector('[data-slot="assets-another"] form')!
+    await type(form.querySelector('input')!, to)
+    await click(button(tor.assets.change)!)
+  }
+
+  // The server ends the move across; the page reads the repository again by itself (only that, as its poll does).
+  const ends = async (state: 'done' | 'failed' = 'done') => {
+    const space = localStorage.getItem('pb.space')!
+    const move = m!.fx.data.area.remotes[space].assets!.move!
+    m!.fx.data.area.remotes[space].assets!.move = {
+      ...move,
+      state,
+      ...(state === 'failed' ? { code: 'internal', error: 'raw words' } : {}),
+    }
+    await m!.qc.invalidateQueries({ queryKey: keys.assetsRemote(space) })
+  }
+  const missing = () => panel()!.querySelector('[data-slot="assets-missing"]')
+  const asked = () => document.querySelector('[role="alertdialog"]')
+  const old = (name: string) => `https://github.com/kazuhahub/${name}.git`
+
+  it('asks before going on without the files the old one cannot give, then lists them when the move ends', async () => {
+    await open(true, { repository: old('gone-assets') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await change(old('new-assets'))
+    await settle(() => asked() !== null, 'the question')
+    expect(asked()!.textContent).toContain(tor.assets.againBody(1, formatBytes(2 * 1024 * 1024)))
+    expect(sent().map((b) => b.startAgain)).toEqual([undefined])
+    await click(inBody(tor.assets.again))
+    // A job: the progress of it, and nothing of moving files that were never here.
+    await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the move')
+    expect(sent().map((b) => b.startAgain)).toEqual([undefined, true])
+    expect(text()).toContain(tor.assets.changingTitle)
+    expect(text()).not.toContain(ts.assets.move)
+    expect(missing()).toBeNull()
+    await ends()
+    await settle(() => missing() !== null, 'the list of missing files')
+    expect(missing()!.textContent).toContain('scan-0f3a92c1.pdf')
+
+    await click(button(tor.assets.takeOff)!)
+    await settle(() => asked() !== null, 'the confirmation')
+    expect(asked()!.textContent).toContain(tor.assets.takeOffBody)
+    await click(inBody(tor.assets.takeOffConfirm))
+    await settle(() => missing() === null, 'the list gone')
+    expect(m!.requests.some((r) => r.method === 'DELETE' && r.url.endsWith('/assets/missing'))).toBe(true)
+  })
+
+  it('says why a new repository with files is refused, and does not send again by itself', async () => {
+    await open(true, { repository: old('gone-assets') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await change(old('full-assets'))
+    await settle(() => asked() !== null, 'the question')
+    await click(inBody(tor.assets.again))
+    await settle(() => text().includes(tor.assets.notEmpty), 'the reason')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 100))))
+    expect(sent().map((b) => b.startAgain)).toEqual([undefined, true])
+    expect(asked()).toBeNull()
+  })
+
+  it('sends it plainly once when the old one can be read after all', async () => {
+    await open(true, { repository: old('gone-assets') })
+    const space = localStorage.getItem('pb.space')!
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await change(old('new-assets'))
+    await settle(() => asked() !== null, 'the question')
+    m!.fx.data.area.remotes[space].assets!.url = old('back-assets')
+    await click(inBody(tor.assets.again))
+    await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the move')
+    expect(sent().map((b) => b.startAgain)).toEqual([undefined, true, undefined])
+  })
+
+  it('tells what happened to a move that stopped, and tries the same again, plainly', async () => {
+    await open(true, { repository: old('old-assets') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await change(old('new-assets'))
+    await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the move')
+    await ends('failed')
+    await settle(() => !!button(tor.move.retry), 'the retry')
+    expect(text()).toContain(tor.assets.stopped)
+    expect(text()).toContain(tm.failures.internal)
+    expect(text()).not.toContain(ts.assets.move)
+    await click(button(tor.move.retry))
+    await settle(() => sent().length === 2, 'the second try')
+    expect(sent()[1]).toMatchObject({ url: old('new-assets') })
+    expect(sent()[1].startAgain).toBeUndefined()
+  })
+
+  it('shows the missing files also when no attachment repository is connected', async () => {
+    await open(true)
+    const space = localStorage.getItem('pb.space')!
+    m!.fx.data.area.remotes[space].missing = [{ path: 'assets/6JHSN35C73/scan-0f3a92c1.pdf', bytes: 3 }]
+    await m!.qc.invalidateQueries()
+    await settle(() => missing() !== null, 'the list of missing files')
+    const box = missing()!.querySelector('ul')!
+    expect(box.className).toContain(scrollFadeDownClass)
+    expect(missing()!.querySelector('[class*="divide-"]')).toBeNull()
+  })
+
+  it('asks in other words when the server has a copy of every file', async () => {
+    await open(true, { repository: old('gone-copied') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await change(old('new-assets'))
+    await settle(() => asked() !== null, 'the question')
+    expect(asked()!.textContent).toContain(tor.assets.againNoneTitle)
+    expect(asked()!.textContent).toContain(tor.assets.againNone)
+    expect(asked()!.textContent).not.toContain(tor.assets.againKeeps)
+    expect(sent().map((b) => b.startAgain)).toEqual([undefined])
+  })
+
+  it('shows the server sentence for a conflict it has no words of its own for', async () => {
+    await open(true, { repository: old('old-assets') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    m!.fx.fail(
+      'PUT',
+      '/api/spaces/:space/remote/assets',
+      409,
+      { code: 'conflict', message: 'Something else stands.' },
+      { times: 1 },
+    )
+    await change(old('new-assets'))
+    await settle(() => text().includes('Something else stands.'), 'the sentence')
+    expect(text()).not.toContain(apiErrorText('conflict', {}))
+  })
+
+  it('offers no other repository to a space made at a storage target', async () => {
+    await open(true, { repository: old('old-assets') })
+    const space = localStorage.getItem('pb.space')!
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    m!.fx.data.area.remotes[space].remote!.credential = {
+      type: 'connection',
+      provider: 'github',
+      via: 'tenant',
+      target: '01FTARGET0',
+      installationId: 1,
+      account: 'acme',
+      repoId: 1,
+    }
+    await m!.qc.invalidateQueries()
+    await settle(() => !button(tor.assets.another), 'the offer gone')
+    const put = { url: old('new-assets'), credential: { type: 'token' } }
+    expect(m!.fx.call('PUT', `/api/spaces/${space}/remote/assets`, put).status).toBe(409)
+  })
+
+  it('does not say a move began when the same repository is connected again', async () => {
+    const said = vi.spyOn(toast, 'success')
+    await open(true, { repository: old('wiki-assets') })
+    const space = localStorage.getItem('pb.space')!
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    m!.fx.data.area.remotes[space].assets!.move = {
+      direction: 'across',
+      state: 'done',
+      files: 1,
+      filesDone: 1,
+      bytes: 3,
+      bytesDone: 3,
+      error: '',
+    }
+    await change(old('wiki-assets'))
+    await settle(() => said.mock.calls.length > 0, 'what is said')
+    expect(said.mock.calls.map((c) => c[0])).toEqual([tor.assets.saved])
+    said.mockRestore()
+  })
+
+  it('reads the missing files again after a move that stopped and after a refusal', async () => {
+    const reads = () => m!.requests.filter((r) => r.method === 'GET' && r.url.includes('/assets/missing')).length
+    await open(true, { repository: old('old-assets') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    m!.fx.fail('PUT', '/api/spaces/:space/remote/assets', 409, { code: 'conflict', message: 'no' }, { times: 1 })
+    await settle(() => reads() > 0, 'the first read')
+    let before = reads()
+    await change(old('new-assets'))
+    await settle(() => reads() > before, 'read after the refusal')
+    await click(button(tor.assets.change)!)
+    await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the move')
+    before = reads()
+    await ends('failed')
+    await settle(() => reads() > before, 'read after the failure')
+  })
+
+  it('says which files the platform would not take, and changes nothing', async () => {
+    await open(true, { repository: 'https://github.com/kazuhahub/old-assets.git' })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await change('https://github.com/kazuhahub/large-assets.git')
+    await settle(() => text().includes('film-cb1ad211.mp4'), 'the files')
+    const files = [...panel()!.querySelectorAll('ul')].find((u) => u.textContent!.includes('film-cb1ad211.mp4'))!
+    expect(files.className).toContain(scrollFadeDownClass)
+    expect(text()).toContain(tor.assets.changeFailed)
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
   })
 })

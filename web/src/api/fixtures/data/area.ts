@@ -100,7 +100,16 @@ export interface AreaData {
   connections: ConnectionsData
   // The remote repository a space follows and its attachment repository, by space id.
   // `missing`: the attachments the server has no copy of.
-  remotes: Record<string, { remote: Remote | null; assets: AssetsRemote | null; missing?: MissingAttachment[] }>
+  remotes: Record<
+    string,
+    {
+      remote: Remote | null
+      assets: AssetsRemote | null
+      missing?: MissingAttachment[]
+      // Of a move to another attachment repository: the one it goes to, and the files it goes without.
+      across?: { to: AssetsRemote; lost: MissingAttachment[]; since: number; fails: boolean }
+    }
+  >
   // The connections that run or failed, by space id (data/connect.ts).
   connects: Record<string, ConnectRun>
   // The moves of several spaces to one's own repositories, and who is not done (data/ownMoves.ts).
