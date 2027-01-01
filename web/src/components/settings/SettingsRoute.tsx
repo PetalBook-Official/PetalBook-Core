@@ -9,7 +9,7 @@ import { ScrollDown } from '@/components/ui/scroll-down'
 import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { ArrowLeft, Book, ChevronDown, X } from 'lucide-react'
+import { ArrowLeft, Book, ChevronDown, LogOut, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import { keys, useAccount, useActiveSpace, useSession } from '@/api/hooks'
@@ -30,6 +30,8 @@ import { ownStep, swiped } from '@/lib/swiped'
 import { useOverlayDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
+import { useSignOut } from '@/components/layout/useSignOut'
+import { viewAsId } from '@/lib/viewAs'
 import { AddSignInMethod } from './AddSignInMethod'
 import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
@@ -323,6 +325,8 @@ export default function SettingsRoute() {
   }
   const fold =
     session?.mode === 'accounts' && session.user ? { open: unfolded, turn: () => setUnfolded(!unfolded) } : undefined
+  const signOut = useSignOut()
+  const onSignOut = session?.mode === 'accounts' && session.user && !viewAsId() ? () => void signOut() : undefined
   const listed = still.map((id) => known.find((s) => s.id === id) ?? SECTIONS.find((s) => s.id === id)!)
   const back = () => {
     ownRef.current = true
@@ -493,6 +497,7 @@ export default function SettingsRoute() {
                 onBack={close}
                 near={near}
                 fold={fold}
+                onSignOut={onSignOut}
                 search={<FindField find={find} onChoose={choose} />}
                 found={find.searching && find.ready ? <FindHits find={find} onChoose={choose} /> : null}
               />
@@ -590,6 +595,18 @@ export default function SettingsRoute() {
                           </Reveal>
                         </div>
                       ))}
+                      {onSignOut && (
+                        <button
+                          key="sign-out"
+                          type="button"
+                          data-slot="sign-out"
+                          onClick={onSignOut}
+                          className="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                        >
+                          <LogOut aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+                          {t.userMenu.signOut}
+                        </button>
+                      )}
                     </Rows>
                   </ScrollDown>
                   <FindHits find={find} onChoose={choose} scrolls className="absolute inset-0 px-3 pt-3 pb-4" />

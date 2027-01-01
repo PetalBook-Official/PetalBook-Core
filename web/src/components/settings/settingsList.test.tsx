@@ -142,6 +142,15 @@ describe('the list of the settings', () => {
     expect(row('security')).not.toBeNull()
   })
 
+  it('ends with the way out of the account', async () => {
+    await open()
+    const all = [...list()!.querySelectorAll<HTMLElement>('nav a, nav button')]
+    expect(all.at(-1)!.dataset.slot).toBe('sign-out')
+    expect(all.at(-1)!.textContent).toBe(t.userMenu.signOut)
+    await click(all.at(-1)!)
+    await settle(() => m!.requests.some((r) => r.method === 'POST' && r.url.endsWith('/logout')), 'the session ended')
+  })
+
   it('has its rows before the account has answered: a slide begins with them', async () => {
     await open(['/settings'], {}, (_, url) => (url === '/api/account' ? Infinity : 0))
     expect(m!.requests.some((r) => r.url === '/api/account')).toBe(true)

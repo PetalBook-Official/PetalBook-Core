@@ -1,6 +1,6 @@
 import { useId, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, Book, ChevronDown, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Book, ChevronDown, ChevronRight, LogOut } from 'lucide-react'
 import type { SessionUser } from '@/api/types'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { TopBar } from '@/components/layout/TopBar'
@@ -98,6 +98,7 @@ export function SettingsList({
   onBack,
   near,
   fold,
+  onSignOut,
   search,
   found,
 }: {
@@ -115,6 +116,8 @@ export function SettingsList({
   near: (id: SectionId) => object
   // The sections of the space are one row that opens in its place.
   fold?: SpaceFold
+  // Ends the session: the last row.
+  onSignOut?: () => void
   // The search field, over the list; `found` stands in the list's place while something is searched for.
   search?: ReactNode
   found?: ReactNode
@@ -228,6 +231,21 @@ export function SettingsList({
                   </Group>
                 )
               })}
+              {onSignOut && (
+                <div key="sign-out" className={BLOCK}>
+                  <button
+                    type="button"
+                    data-slot="sign-out"
+                    onClick={onSignOut}
+                    className={`${ROW_FACE} cursor-pointer`}
+                  >
+                    <span className={`${TILE} bg-muted text-muted-foreground`}>
+                      <LogOut aria-hidden="true" />
+                    </span>
+                    <span className={`${LABEL} flex-1`}>{t.userMenu.signOut}</span>
+                  </button>
+                </div>
+              )}
             </Rows>
           </nav>
         ) : (
