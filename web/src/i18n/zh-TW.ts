@@ -1198,7 +1198,7 @@ export const zhTW = {
       notifications: '通知',
       security: '安全',
       blocked: '已封鎖的使用者',
-      tokens: 'API 權杖',
+      tokens: '第三方應用程式與權杖',
       connections: '已連接的帳號',
       organizations: '組織',
       groups: '群組',

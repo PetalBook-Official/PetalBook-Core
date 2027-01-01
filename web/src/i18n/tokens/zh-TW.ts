@@ -39,15 +39,13 @@ export const tokensZhTW = {
   copied: '已複製',
   copyFailed: (keys: string) => `無法複製；權杖已被選取，請按 ${keys}。`,
   done: '已儲存',
-  yours: '你的權杖',
+  yours: 'API 權杖',
   none: '尚無權杖。',
   prefix: '字首',
   states: { active: '有效', expired: '已過期', revoked: '已撤銷' },
   createdOn: (when: string) => `建立於 ${when}`,
   expiresOn: (when: string) => `${when} 到期`,
   neverExpires: '永不過期',
-  lastUsed: (when: string) => `最後使用 ${when}`,
-  neverUsed: '尚未使用',
   gone: '（空間已不存在，或你已不在其中）',
   needsRemake: '需要重新建立',
   needsRemakeHelp:
@@ -61,10 +59,9 @@ export const tokensZhTW = {
   revoked: '已撤銷',
   mcp: {
     title: '連線 MCP 用戶端',
-    help: 'MCP（模型上下文協定）讓 AI 助手等相容的用戶端讀取你的頁面；獲得讀寫權限時，也可以修改頁面。',
+    help: 'MCP（模型上下文協定）讓 Claude 等相容的用戶端讀取你的頁面；獲得讀寫權限時，也可以修改頁面。',
     helpBoth: '可以用下面兩種方式之一連線。',
     helpOne: '連線方法如下。',
-    off: '你的組織已關閉 MCP，暫時不能連線新的用戶端。',
     addressLabel: 'MCP 伺服器網址',
     addressHelp: '在用戶端中填入這個地址。',
     addressGuessed:
@@ -72,7 +69,7 @@ export const tokensZhTW = {
     copyAddress: '複製 MCP 伺服器網址',
     oauthTitle: '透過登入授權連線（OAuth）',
     oauthBody: (apps: string) =>
-      `在用戶端中新增上方的地址。用戶端會開啟授權頁，你登入後選擇可用的空間和存取層級，無需複製權杖。授權後，這個應用程式會出現在下方的「${apps}」中，可隨時中斷連線。`,
+      `在用戶端中新增上方的地址。用戶端會開啟授權頁，你登入後選擇可用的空間和存取層級，無需複製權杖。授權後，這個應用程式會出現在上方的「${apps}」中，可隨時中斷連線。`,
     tokenTitle: '透過 API 權杖連線',
     tokenBody:
       '先在上方新增一個權杖，選擇可用的空間，以及唯讀或讀寫權限。然後在用戶端中將要求標頭設為 Authorization: Bearer 加上該權杖。權杖只在建立時顯示一次。',
@@ -90,20 +87,5 @@ export const tokensZhTW = {
     limits:
       '用戶端不會超出你本人的權限：它只能使用權杖或授權中選定的空間，存取層級不高於權杖或授權所給的，也不高於你現在在該空間中的角色。透過 MCP 所做的修改會在頁面版本記錄中標明來源。',
     noWay: '你的組織已關閉 API 權杖，而這台伺服器未開放登入授權，因此暫時無法連線至 MCP 用戶端。',
-  },
-  admin: {
-    title: '機器存取',
-    switchTitle: 'API 權杖',
-    switchHelp:
-      '關閉後，API 權杖會被拒絕（403 feature_off），但不會被刪除；重新開啟後即恢復。規則決定各組織能否自行修改：鎖定會將該值強制套用至所有組織，在此處關閉時預設選擇鎖定；選擇允許則僅作為預設值。已連接的應用程式（OAuth）仍可使用 MCP；如需停用，請關閉 MCP。',
-    switchLabel: '允許使用 API 權杖',
-    switchFailed: '無法變更這個開關',
-    loadFailed: '無法讀取機器存取的設定',
-    all: '所有人的權杖',
-    allHelp: '包括已撤銷和已過期但尚未清除的權杖。撤銷會立即生效。',
-    owner: '擁有者',
-    empty: '伺服器上尚無權杖。',
-    loadMore: '顯示更多',
-    listFailed: '無法讀取權杖清單',
   },
 }

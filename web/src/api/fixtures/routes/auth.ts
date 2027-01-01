@@ -15,6 +15,7 @@ import { siteUsable } from '../data/siteStorage.ts'
 import { byLink, choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
 import { refuseName } from '../data/words.ts'
+import { maxDaysIn, mostFor, mostInSpace } from './thirdParty.ts'
 
 // `lang` is the account's language, '' while it is not known (docs/api.md, "The account's language").
 export const view = ({ password: _p, passkeys: _k, ...user }: UserRec): SessionUser => (
@@ -577,14 +578,18 @@ export const authRoutes: Route[] = [
           .filter((m) => m.state === 'active')
           .map((m) => ({ id: m.id, slug: m.slug, name: m.name, home: false, enabled: true })),
       ]
+      const host = info.redirectHost.replace(/:\d+$/, '')
+      const app = info.app ?? (host === 'localhost' || host === '127.0.0.1' ? '@local' : info.redirectHost)
       return {
         ...info,
-        tenants,
+        app,
+        maxDays: maxDaysIn(c, actingTenant(c)),
+        tenants: tenants.map((t) => ({ ...t, ...mostFor(c, t.id, app), maxDays: maxDaysIn(c, t.id) })),
         tenant: actingTenant(c),
-        spaces: info.spaces.map((s) => ({
-          ...s,
-          tenant: tenantOfId(c.data, s.id),
-        })),
+        spaces: info.spaces.map((s) => {
+          const tenant = tenantOfId(c.data, s.id)
+          return { ...s, tenant, ...mostInSpace(c, s, tenant, app) }
+        }),
       }
     },
   ],

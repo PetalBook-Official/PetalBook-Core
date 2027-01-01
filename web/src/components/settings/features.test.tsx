@@ -4,7 +4,7 @@ import { Route, Routes } from 'react-router'
 import { addToken, approveApp, withAuthorizationServer } from '@/api/fixtures/data/area'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { oa } from '@/i18n/oauth'
+import { ttp } from '@/i18n/thirdParty'
 import { tk } from '@/i18n/tokens'
 import { t } from '@/i18n'
 import SettingsRoute from './SettingsRoute'
@@ -50,7 +50,7 @@ const open = async (seed: (d: FixtureData) => void, wait: string) => {
 describe('a feature that is off is not shown', () => {
   it('shows tokens and connected apps while both are on', async () => {
     await open(() => undefined, tk.create)
-    await settle(() => text().includes(oa.yours.title), 'the connected apps')
+    await settle(() => text().includes(ttp.mine.title), 'the connected apps')
   })
 
   // A token and a connected app the person made while the features were on.
@@ -61,19 +61,19 @@ describe('a feature that is off is not shown', () => {
   const confirm = () =>
     click(
       [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
-        (b) => b.textContent?.trim() === tk.revokeConfirm || b.textContent?.trim() === oa.yours.revokeConfirm,
+        (b) => b.textContent?.trim() === tk.revokeConfirm || b.textContent?.trim() === ttp.mine.disconnect,
       ),
     )
 
-  it('keeps the tokens and their Revoke while features.tokens is off, with no way to make one', async () => {
+  it('keeps the tokens and their Revoke while tokens.access is off, with no way to make one', async () => {
     await open((d) => {
       seed(d)
-      off('features.tokens')(d)
-    }, oa.yours.title)
+      off('tokens.access')(d)
+    }, ttp.mine.title)
     await settle(() => text().includes('mine'), 'the token')
     expect(text()).not.toContain(tk.create)
     expect(text()).toContain(tk.off)
-    expect(text()).toContain(oa.yours.title)
+    expect(text()).toContain(ttp.mine.title)
     await click(byLabel(tk.revokeLabel('mine')))
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await confirm()
@@ -83,14 +83,20 @@ describe('a feature that is off is not shown', () => {
     )
   })
 
-  it('keeps the connected apps and their Revoke while features.mcp is off, and the tokens too', async () => {
+  it('keeps the connected apps and their Revoke while thirdParty.access is off, and the tokens too', async () => {
     await open((d) => {
       seed(d)
-      off('features.mcp')(d)
+      off('thirdParty.access')(d)
     }, tk.create)
     await settle(() => text().includes('Drop'), 'the connected app')
-    expect(text()).toContain(oa.yours.off)
-    await click(byLabel(oa.yours.revokeLabel('Drop')))
+    expect(text()).toContain(ttp.mine.off)
+    await click(byLabel(ttp.actionsFor('Drop')))
+    const item = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (i) => i.textContent === ttp.mine.disconnect,
+      )
+    await settle(() => item() !== undefined, 'the menu')
+    await click(item())
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await confirm()
     await settle(
@@ -99,9 +105,9 @@ describe('a feature that is off is not shown', () => {
     )
   })
 
-  it('says nothing of connected apps while features.mcp is off and there are none', async () => {
-    await open(off('features.mcp'), tk.create)
-    expect(text()).not.toContain(oa.yours.title)
+  it('says nothing of connected apps while thirdParty.access is off and there are none', async () => {
+    await open(off('thirdParty.access'), tk.create)
+    expect(text()).not.toContain(ttp.mine.title)
   })
 
   it('keeps the section while both are off: what there is can be revoked', async () => {
@@ -113,7 +119,7 @@ describe('a feature that is off is not shown', () => {
         data: (d) => {
           withAuthorizationServer(d)
           seed(d)
-          off('features.tokens', 'features.mcp')(d)
+          off('tokens.access', 'thirdParty.access')(d)
         },
       },
     })

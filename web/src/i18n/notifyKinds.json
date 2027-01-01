@@ -38,6 +38,7 @@
   "page_shared",
   "offline_copy_removal",
   "account_deletion_canceled",
+  "app_disconnected",
   "storage_due",
   "storage_moved"
 ]

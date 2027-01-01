@@ -175,6 +175,11 @@ const (
 	// account that they had not asked for (payload {"cause": "apple": Apple had said
 	// that they ended Sign in with Apple, their only way in}).
 	NotifyDeletionCanceled = "account_deletion_canceled"
+	// NotifyAppDisconnected: an administrator ended connections of the person's third-party apps
+	// or their API tokens, or a manager took a space out of them (payload {"by": "admin"
+	// or "space", "apps": at most five, "tokens": how many, "blocked", "space", "tenant"};
+	// ref is the organization, or the space).
+	NotifyAppDisconnected = "app_disconnected"
 	// NotifyStorageDue: spaces have to be moved to a repository of one's own by
 	// a day (payload {"stage", "spaces", "about", "until"?, "assetsUntil"?, "tenant"?}).
 	NotifyStorageDue = "storage_due"
@@ -192,7 +197,7 @@ var NotifyKindNames = []string{
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPublishingWithheld, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
 	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement, NotifyPageShared, NotifyOfflineCopyRemoval,
-	NotifyDeletionCanceled, NotifyStorageDue, NotifyStorageMoved,
+	NotifyDeletionCanceled, NotifyAppDisconnected, NotifyStorageDue, NotifyStorageMoved,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

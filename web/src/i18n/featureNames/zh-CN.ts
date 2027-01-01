@@ -1,8 +1,8 @@
 import type { FeatureKey } from '@/api/types.ts'
 
 export const featureNamesZhCN: Record<FeatureKey, string> = {
-  'features.tokens': '访问令牌',
-  'features.mcp': 'MCP',
+  'tokens.access': '访问令牌',
+  'thirdParty.access': '第三方应用',
   'features.tenancy': '多个组织',
   'features.passkeys': '通行密钥',
   'features.adminView': '管理员查看空间内容',

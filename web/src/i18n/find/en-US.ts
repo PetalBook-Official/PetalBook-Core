@@ -14,7 +14,7 @@ export const findEn: FindMessages = {
     security:
       'Security password passkey sign-in login devices sessions 2FA MFA two-factor verification fingerprint Face ID',
     blocked: 'Blocked people block mute blocklist',
-    tokens: 'API tokens connected apps MCP API key access token personal access',
+    tokens: 'Third-party apps and tokens API tokens connected apps MCP AI API key access token personal access',
     connections: 'Connected accounts linked accounts third-party authorization',
     organizations: 'Organizations team join',
     groups: 'Groups team user group',
@@ -70,7 +70,7 @@ export const findEn: FindMessages = {
     'settings/welcome': 'Welcome pages onboarding starter pages',
     'security/signin': 'Sign-in login passkey captcha 2FA MFA two-factor single sign-on rate limit lockout brute force',
     'security/providers': 'Providers single sign-on SSO SAML OIDC OAuth social login',
-    'security/access': 'Machine access API tokens connected apps MCP',
+    'security/access': 'Third-party apps connected apps API tokens machine access MCP AI allowed apps disconnect',
     'push/push': 'Push notifications Apple Google key APNs Firebase FCM web test',
     'mail/mail': 'email SMTP server test email',
     'daily/settings': 'Settings quote of the day',
