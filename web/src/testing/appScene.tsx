@@ -49,6 +49,9 @@ export async function closeApp() {
   restoreXhr = undefined
   aborted.length = 0
   vi.restoreAllMocks()
+  // A page whose code is still being read would go on with it among the modules of the next test, and what asks for the
+  // page there could be given it half read ("Cannot access … before initialization").
+  await vi.dynamicImportSettled()
   vi.resetModules()
 }
 
