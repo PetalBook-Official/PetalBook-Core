@@ -28,6 +28,7 @@ import {
 } from './places'
 import { siteRows, tenantRows } from './rows'
 import { SigninNotices, useSigninRows } from './signinRows'
+import { useTenancyRow } from './tenancyRow'
 import { thirdPartyNothing, thirdPartyRow } from './thirdPartyRows'
 
 const ts = tt.settings
@@ -64,6 +65,7 @@ export function SiteLines({ section }: { section: AdminSection }) {
   const q = useSiteSettings()
   const asked = useAskedSetting()
   const signin = useSigninRows(q.data?.settings ?? [], section === 'security')
+  const tenancy = useTenancyRow(section === 'tenants')
   // While lockout is off its length and scope are not there, and what was typed in them goes.
   const lockout = useRowEdit<{ value?: unknown }>('site:signin.lockout.enabled')
   const minutes = useRowEdit<object>('site:signin.lockout.minutes')
@@ -100,7 +102,7 @@ export function SiteLines({ section }: { section: AdminSection }) {
           key={`${s.key}:${JSON.stringify(s.site)}`}
           s={s}
           forced={forced}
-          extra={signin(s) ?? thirdPartyRow(s.key)}
+          extra={signin(s) ?? thirdPartyRow(s.key) ?? tenancy(s.key)}
         />
       )}
     />

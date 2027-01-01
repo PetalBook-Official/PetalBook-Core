@@ -49,7 +49,7 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext
     { at: (w) => w.admin.daily.languagesTitle, help: (w) => w.admin.daily.languagesHelp },
     { at: (w) => w.admin.daily.defaultTitle, help: (w) => w.admin.daily.defaultHelp },
   ],
-  'tenants/tenants': [{ at: (w) => w.tenants.tenancy.title }, { at: (w) => w.tenants.list.title }],
+  'tenants/tenants': [{ at: (w) => w.tenants.list.title }],
   'status/status': [{ at: (w) => w.systemStatus.server.title }],
   'settings/hosts': [{ at: (w) => w.hosts.title, help: (w) => w.hosts.help }],
   // (The test of a server, the guides and what the site has not granted come and go: the tab finds those.)

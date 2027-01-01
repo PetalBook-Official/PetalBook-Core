@@ -13,13 +13,11 @@ import {
   useTenants,
   useTenantSettings,
   useUpdateTenant,
-  useWriteSettings,
 } from '@/api/admin'
-import { K } from '@/api/settingsFold'
 import type { CreatedTenant, Tenant } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { SectionSkeleton, StackSkeleton } from '@/components/skeletons'
+import { SectionSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
 import { useListAddress, useListWords } from './listAddress'
 import { OrgLogo } from '@/components/people/Avatar'
@@ -42,16 +40,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Switch } from '@/components/ui/switch'
 import { Arrive } from '@/components/ui/motion'
 import { adminPath, adminTenantPath } from '@/lib/urls'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { useServerOrigin } from '@/lib/publicAddress'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
+import { useAdminPaths } from './TenantScope'
 import { RowActionsMenu } from './RowActionsMenu'
-import { BlockError, BlockPart, Changed } from './settings/Changed'
-import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { StatusDot } from './StatusDot'
 import { UsageExport } from './UsageExport'
 import { MergeTenantDialog } from './manage/MergeTenantDialog'
@@ -62,8 +58,7 @@ import type { TenantContents } from '@/i18n/tenants/zh-CN'
 import { tu } from '@/i18n/usage'
 import { formatUsed } from '@/lib/usage'
 import { joinList } from '@/lib/list'
-import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
-import { CHECK_LABEL } from '@/lib/listRow'
+import { CARD_EDGE } from '@/lib/density'
 import { usePrivate } from '@/lib/privateEntry'
 
 const tl = tt.list
@@ -91,94 +86,22 @@ export function tenantError(e: unknown): string {
   }
 }
 
-// The switch that lets a server have tenants besides the default one, and the
-// tenants themselves. Site administrators only. The list is always shown (the default tenant is in it); while the switch
-// is off the action to make a tenant is there but disabled, and a line says why.
+// The organizations themselves. Site administrators only. The list is always shown (the default tenant is in it); while
+// the switch for more than one (a line of the section's settings) is off, the action to make one is there but disabled,
+// and a line says why and leads to the switch.
 export function TenantsPanel() {
   const tenancy = useTenancy()
-  // The switch's section, then the organizations' (a heading over the table with its toolbar).
-  if (tenancy.isPending)
-    return (
-      <StackSkeleton>
-        <SectionSkeleton rows={1} help />
-        <SectionSkeleton table description={false} />
-      </StackSkeleton>
-    )
+  if (tenancy.isPending) return <SectionSkeleton table description={false} />
   if (tenancy.isError)
     return <ErrorState error={tenancy.error} message={tt.tenancy.loadFailed} onRetry={() => void tenancy.refetch()} />
-  const { enabled, tenants } = tenancy.data
-  return (
-    <SettingsDraft className={`grid ${SECTION_STACK}`}>
-      <SettingsSection
-        title={tt.tenancy.title}
-        id="tenancy-heading"
-        description={tt.tenancy.short}
-        help={
-          <div className="grid gap-2">
-            <p>{tt.tenancy.help}</p>
-            <p>{tt.tenancy.isolation}</p>
-          </div>
-        }
-      >
-        <TenancySwitch enabled={enabled} tenants={tenants} />
-      </SettingsSection>
-      <TenantList enabled={enabled} />
-    </SettingsDraft>
-  )
-}
-
-const TENANCY_PART = 'tenancy:switch'
-
-// features.tenancy is a setting of the site's layer like the rows of the Settings page, and is saved with the page's bar.
-function TenancySwitch({ enabled, tenants }: { enabled: boolean; tenants: number }) {
-  const write = useWriteSettings()
-  const store = useSettingsDraft()?.store
-  const form = useFormValues<{ on: boolean }>({ on: enabled })
-  const { on } = form.values
-  const { saving } = useDraftBlock(
-    form.changed.length > 0 ? [TENANCY_PART] : [],
-    () => async () => {
-      store?.setMessage(TENANCY_PART, null)
-      try {
-        await write.mutateAsync([{ key: K.tenancy, value: on }])
-        return true
-      } catch {
-        store?.setMessage(TENANCY_PART, { tone: 'error', text: tt.tenancy.saveFailed })
-        return false
-      }
-    },
-    form.reset,
-  )
-  return (
-    <BlockPart id={TENANCY_PART}>
-      <div className="grid gap-2">
-        <Changed on={form.changed.length > 0}>
-          <label className={`${CHECK_LABEL} gap-x-3 rounded-lg border px-3 py-3 ${CARD_EDGE}`}>
-            <Switch
-              disabled={saving}
-              checked={on}
-              aria-label={tt.tenancy.switchLabel}
-              onCheckedChange={(next) => form.set({ on: next })}
-            />
-            <span className="grid min-w-0 grid-cols-1 gap-0.5 break-words">
-              <span className="text-sm font-medium">{tt.tenancy.switchLabel}</span>
-              <span className="text-xs text-muted-foreground">{tt.tenancy.switchHelp}</span>
-              <span className="text-xs text-muted-foreground" data-slot="tenant-count">
-                {tt.tenancy.count(tenants)}
-              </span>
-            </span>
-          </label>
-        </Changed>
-        <BlockError id={TENANCY_PART} />
-      </div>
-    </BlockPart>
-  )
+  return <TenantList enabled={tenancy.data.enabled} />
 }
 
 function TenantList({ enabled }: { enabled: boolean }) {
   const list = useTenants()
   const selfList = useTenants(true, false, 'self')
   const prefs = useTablePrefs('tenants')
+  const { path } = useAdminPaths()
   const [creating, setCreating] = useState(false)
   const [made, setMade] = useState<CreatedTenant | null>(null)
   // What the list shows is in its address (origin, and rows once more than the first are drawn), but for the words.
@@ -260,7 +183,13 @@ function TenantList({ enabled }: { enabled: boolean }) {
     <SettingsSection title={tl.title} id="tenants-heading">
       {!enabled && (
         <p id="tenants-create-off" className="text-xs text-muted-foreground" data-slot="tenant-create-off">
-          {tl.off}
+          {tl.off}{' '}
+          <Link
+            to={`${path('tenants', 'settings')}?setting=features.tenancy`}
+            className="underline underline-offset-4 touch-hit"
+          >
+            {tc.sections.settings}
+          </Link>
         </p>
       )}
       <AdminPageActions>
