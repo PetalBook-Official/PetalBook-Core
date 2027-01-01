@@ -138,8 +138,6 @@ export const pressureEn = {
   },
   advanced: {
     title: 'Advanced',
-    show: 'Show advanced settings',
-    hide: 'Hide advanced settings',
     help: 'The presets set the bands and the days. A value you set manually overrides its preset; reset it to follow the preset again.',
     preset: 'Preset',
     presets: { conservative: 'Conservative', balanced: 'Balanced', aggressive: 'Aggressive' },

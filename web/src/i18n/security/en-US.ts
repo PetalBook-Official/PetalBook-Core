@@ -15,7 +15,6 @@ export const securityEn: SecurityMessages = {
   },
   login: {
     title: 'Sign-in',
-    help: 'How the sign-in page lays out the sign-in methods, and whether passwords are still accepted.',
     mode: 'Sign-in mode',
     modes: {
       dual: {
@@ -32,7 +31,6 @@ export const securityEn: SecurityMessages = {
       },
       local_only: { name: 'Password only', help: 'The sign-in page has only the password form and shows no provider.' },
     },
-    ssoOnly: 'Single sign-on only',
     ssoOnlyHelp:
       'Refuse password and passkey sign-in for everyone who is not an administrator, and refuse accepting a member invite with a password. Administrators can always use their password, so they can sign in and repair the configuration when a provider fails.',
     ssoOnlyNotInEffect:
@@ -46,8 +44,6 @@ export const securityEn: SecurityMessages = {
   passkeys: {
     title: 'Passkeys',
     help: 'A passkey signs in on its own and asks for a fingerprint, face or PIN.',
-    enabled: 'Allow passkeys',
-    enabledHelp: 'Off, nobody can sign in with or register a passkey.',
     unavailable: 'Passkeys cannot be used right now: the server needs a public https address (--public-url).',
     requireRoles: 'Roles that must use a passkey',
     roles: { none: 'No role is required', admins: 'Administrators', everyone: 'Administrators and members' },
@@ -77,8 +73,6 @@ export const securityEn: SecurityMessages = {
     secretEntered: 'Filled in',
     secretClearing: 'To be cleared',
     contexts: 'Where a captcha is asked',
-    contextsOn: (n: number) => `On in ${n} place${n === 1 ? '' : 's'}`,
-    contextsOff: 'Off',
     context: {
       login: 'Sign in',
       invite: 'Accepting an invite',
@@ -86,20 +80,11 @@ export const securityEn: SecurityMessages = {
       forgot: 'Password reset',
       register: 'Registering',
     },
-    on: 'On',
-    when: 'When to ask',
-    whens: { always: 'Every time', after_failures: 'After some failures' },
-    failures: 'After how many failures',
-    failuresHelp: '1 to 100; counted by address, and for sign-in by username too.',
   },
   lockout: {
-    title: 'Lockout',
-    help: 'When a key reaches the failure cap it is locked for a while. The counts are in memory and start again when the server restarts.',
     enabled: 'Lock out',
     minutes: 'Lock duration',
-    minutesHelp: '1 to 10080 minutes',
     scope: 'What is locked',
-    scopeShort: { ip_account: 'Address and username', ip: 'Address', account: 'Username' },
     scopes: {
       ip_account: 'Address and username together (recommended)',
       ip: 'Address (every username)',
@@ -111,21 +96,12 @@ export const securityEn: SecurityMessages = {
     confirmHelp:
       'Anyone who knows a person’s username can keep them out, administrators included, by getting the password wrong on purpose. Unless you are sure, use “Address and username together”.',
     confirm: 'I understand, lock by username',
-    cancel: 'Cancel',
   },
   limits: {
-    title: 'Limits',
-    help: 'Request rates, failure caps and session length. A value out of range is refused, never adjusted.',
-    perMinute: 'Requests per minute, per address',
     perMinuteHelp: 'Sign-in, setup, invites, the captcha and passkeys share this allowance.',
-    maxFailures: 'Failures per username',
     maxFailuresHelp: 'Past this, the address they came from cannot try that username again until the window ends.',
-    maxAddressFailures: 'Failures per address',
     maxAddressFailuresHelp:
       'Counted for everyone at the address together. Past this, nobody there can sign in with a password or a mailed code until the window ends.',
-    windowMinutes: 'Failure window',
-    sessionIdleDays: 'Idle time before a session ends',
-    sessionMaxDays: 'Longest a session lasts',
     sessionMaxHelp: 'At least the one above. A change applies to sessions that already exist.',
   },
   notices: {

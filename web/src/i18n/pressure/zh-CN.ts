@@ -129,8 +129,6 @@ export const pressureZhCN: PressureMessages = {
   },
   advanced: {
     title: '高级',
-    show: '显示高级设置',
-    hide: '收起高级设置',
     help: '预设决定各档位和天数。手动设置的值优先于预设；重置后恢复为跟随预设。',
     preset: '预设',
     presets: { conservative: '保守', balanced: '均衡', aggressive: '积极' },

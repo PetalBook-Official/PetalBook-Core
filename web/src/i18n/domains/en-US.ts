@@ -5,8 +5,6 @@ import type { DomainsMessages } from '../domainsTypes.ts'
 
 export const domainsEn: DomainsMessages = {
   title: 'Email domains',
-  // The organization console's Sign-in tab: its single sign-on and its email domains.
-  signinTab: 'Sign-in',
   // A verified domain routed to one of the organization's own sign-in providers (3.6 d3).
   route: {
     label: (domain: string) => `Sign-in provider for ${domain}`,

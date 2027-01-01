@@ -14,7 +14,6 @@ export const securityZhCN = {
   },
   login: {
     title: '登录',
-    help: '登录页上登录方式的排列，以及是否允许使用密码登录。',
     mode: '登录方式',
     modes: {
       dual: { name: '密码和单点登录并列', help: '登录页同时有密码表单和各个提供方的按钮。' },
@@ -25,7 +24,6 @@ export const securityZhCN = {
       },
       local_only: { name: '仅密码', help: '登录页只有密码表单，不显示任何提供方。' },
     },
-    ssoOnly: '仅允许单点登录',
     ssoOnlyHelp:
       '拒绝非管理员使用密码或通行密钥登录，也不能使用密码接受成员邀请。管理员始终可以使用密码登录，以便在提供方发生故障时进入并修复。',
     ssoOnlyNotInEffect: '当前没有启用的提供方，登录页按「仅密码」显示，因此该开关暂时不起作用（设置会保留）。',
@@ -37,8 +35,6 @@ export const securityZhCN = {
   passkeys: {
     title: '通行密钥',
     help: '通行密钥可单独用于登录，登录时需要验证指纹、面容或 PIN。',
-    enabled: '允许使用通行密钥',
-    enabledHelp: '关闭后，所有人都不能使用通行密钥登录或注册。',
     unavailable: '当前不能使用通行密钥：服务器需要一个 https 公开地址（--public-url）。',
     requireRoles: '要求使用通行密钥的角色',
     roles: { none: '不按角色要求', admins: '管理员', everyone: '管理员和成员' },
@@ -68,23 +64,12 @@ export const securityZhCN = {
     secretEntered: '已填写',
     secretClearing: '将清除',
     contexts: '各处的验证码',
-    contextsOn: (n: number) => `已开启 ${n} 处`,
-    contextsOff: '未开启',
     context: { login: '登录', invite: '接受邀请', setup: '首次设置', forgot: '找回密码', register: '注册' },
-    on: '开启',
-    when: '要求时机',
-    whens: { always: '每次', after_failures: '失败达到指定次数后' },
-    failures: '失败次数',
-    failuresHelp: '1 到 100；按 IP 统计，登录还按用户名统计。',
   },
   lockout: {
-    title: '锁定',
-    help: '某个键的失败次数达到上限后，将在一段时间内锁定它。计数保存在内存中，服务器重启后清零。',
     enabled: '开启锁定',
     minutes: '锁定时长',
-    minutesHelp: '1 到 10080 分钟',
     scope: '锁定对象',
-    scopeShort: { ip_account: 'IP 加用户名', ip: 'IP', account: '用户名' },
     scopes: {
       ip_account: 'IP 加用户名（推荐）',
       ip: 'IP（对所有用户名）',
@@ -95,20 +80,11 @@ export const securityZhCN = {
     confirmHelp:
       '任何知道某人用户名的人，只要故意输入错误密码，就能使该用户（包括管理员）在锁定期间无法登录。除非你已了解后果，否则请使用「IP 加用户名」。',
     confirm: '我已了解，按用户名锁定',
-    cancel: '取消',
   },
   limits: {
-    title: '限制',
-    help: '请求次数、失败上限和会话时长。超出范围的值会被拒绝，不会被调整为边界值。',
-    perMinute: '每个 IP 每分钟的请求数上限',
     perMinuteHelp: '登录、首次设置、邀请、获取验证码和通行密钥共用这一额度。',
-    maxFailures: '每个用户名的失败上限',
     maxFailuresHelp: '达到后，同一 IP 在统计时间窗内不能再尝试该用户名。',
-    maxAddressFailures: '每个 IP 的失败上限',
     maxAddressFailuresHelp: '同一 IP 的所有人合计，达到后该 IP 在统计时间窗内不能用密码或邮箱验证码登录。',
-    windowMinutes: '失败统计时间窗',
-    sessionIdleDays: '会话空闲时限',
-    sessionMaxDays: '会话最长时长',
     sessionMaxHelp: '不得小于上一项。修改对已有的会话同样生效。',
   },
   notices: {

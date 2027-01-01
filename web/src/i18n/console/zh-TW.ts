@@ -326,7 +326,6 @@ export const consoleZhTW = {
       captcha: '驗證碼服務',
       sso: '單一登入與網域',
       scim: '自動同步',
-      signin: '登入',
       providers: '登入方式',
       access: '第三方應用程式與權杖',
     },

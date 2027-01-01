@@ -324,7 +324,6 @@ export const consoleZhCN = {
       captcha: '验证码服务',
       sso: '单点登录与域名',
       scim: '自动同步',
-      signin: '登录',
       providers: '登录方式',
       access: '第三方应用与令牌',
     },

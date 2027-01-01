@@ -2,8 +2,6 @@
 
 export const domainsZhCN = {
   title: '邮箱域名',
-  // 组织控制台的「登录」页：单点登录和邮箱域名。
-  signinTab: '登录',
   // 把已验证的域名路由到组织自己的登录提供方（3.6 d3）。
   route: {
     label: (domain: string) => `${domain} 的登录提供方`,

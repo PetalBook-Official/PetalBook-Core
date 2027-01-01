@@ -16,7 +16,6 @@ export const securityZhTW = {
   },
   login: {
     title: '登入',
-    help: '登入頁上登入方式的排列，以及是否允許使用密碼登入。',
     mode: '登入方式',
     modes: {
       dual: { name: '密碼和單一登入並列', help: '登入頁同時有密碼表單和各個提供者的按鈕。' },
@@ -27,7 +26,6 @@ export const securityZhTW = {
       },
       local_only: { name: '僅密碼', help: '登入頁只有密碼表單，不顯示任何提供者。' },
     },
-    ssoOnly: '僅允許單一登入',
     ssoOnlyHelp:
       '拒絕非管理員使用密碼或通行密鑰登入，也不能使用密碼接受成員邀請。管理員始終可以使用密碼登入，以便在提供者發生故障時進入並修復。',
     ssoOnlyNotInEffect: '目前沒有啟用的提供者，登入頁依「僅密碼」顯示，因此該開關暫時不起作用（設定會保留）。',
@@ -39,8 +37,6 @@ export const securityZhTW = {
   passkeys: {
     title: '通行密鑰',
     help: '通行密鑰可單獨用於登入，登入時需要驗證指紋、臉部或 PIN。',
-    enabled: '允許使用通行密鑰',
-    enabledHelp: '關閉後，所有人都不能使用通行密鑰登入或註冊。',
     unavailable: '目前不能使用通行密鑰：伺服器需要一個 https 公開網址（--public-url）。',
     requireRoles: '要求使用通行密鑰的角色',
     roles: { none: '不依角色要求', admins: '管理員', everyone: '管理員和成員' },
@@ -70,23 +66,12 @@ export const securityZhTW = {
     secretEntered: '已填寫',
     secretClearing: '將清除',
     contexts: '各處的驗證碼',
-    contextsOn: (n: number) => `已開啟 ${n} 處`,
-    contextsOff: '未開啟',
     context: { login: '登入', invite: '接受邀請', setup: '首次設定', forgot: '找回密碼', register: '註冊' },
-    on: '開啟',
-    when: '要求時機',
-    whens: { always: '每次', after_failures: '失敗達到指定次數後' },
-    failures: '失敗次數',
-    failuresHelp: '1 到 100；按 IP 統計，登入還依使用者名稱統計。',
   },
   lockout: {
-    title: '鎖定',
-    help: '某個鍵的失敗次數達到上限後，將在一段時間內鎖定它。計數儲存在記憶體中，伺服器重新啟動後清零。',
     enabled: '開啟鎖定',
     minutes: '鎖定時長',
-    minutesHelp: '1 到 10080 分鐘',
     scope: '鎖定對象',
-    scopeShort: { ip_account: 'IP 加使用者名稱', ip: 'IP', account: '使用者名稱' },
     scopes: {
       ip_account: 'IP 加使用者名稱（推薦）',
       ip: 'IP（對所有使用者名稱）',
@@ -98,20 +83,11 @@ export const securityZhTW = {
     confirmHelp:
       '任何知道某人使用者名稱的人，只要故意輸入錯誤密碼，就能使該使用者（包括管理員）在鎖定期間無法登入。除非你已瞭解後果，否則請使用「IP 加使用者名稱」。',
     confirm: '我已瞭解，依使用者名稱鎖定',
-    cancel: '取消',
   },
   limits: {
-    title: '限制',
-    help: '要求次數、失敗上限和工作階段時長。超出範圍的值會被拒絕，不會被調整為邊界值。',
-    perMinute: '每個 IP 每分鐘的要求數上限',
     perMinuteHelp: '登入、首次設定、邀請、取得驗證碼和通行密鑰共用這一額度。',
-    maxFailures: '每個使用者名稱的失敗上限',
     maxFailuresHelp: '達到後，同一 IP 在統計時段內不能再嘗試該使用者名稱。',
-    maxAddressFailures: '每個 IP 的失敗上限',
     maxAddressFailuresHelp: '同一 IP 的所有人合計，達到後該 IP 在統計時段內不能用密碼或電子郵件驗證碼登入。',
-    windowMinutes: '失敗統計時段',
-    sessionIdleDays: '工作階段空閒時限',
-    sessionMaxDays: '工作階段最長時長',
     sessionMaxHelp: '不得小於上一項。修改對已有的工作階段同樣生效。',
   },
   notices: {

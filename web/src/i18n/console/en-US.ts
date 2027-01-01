@@ -327,7 +327,6 @@ export const consoleEn: ConsoleMessages = {
       captcha: 'Captcha service',
       sso: 'Single sign-on and domains',
       scim: 'Provisioning',
-      signin: 'Sign-in',
       providers: 'Providers',
       access: 'Third-party apps and tokens',
     },

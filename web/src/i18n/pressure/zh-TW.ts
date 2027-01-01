@@ -131,8 +131,6 @@ export const pressureZhTW: PressureMessages = {
   },
   advanced: {
     title: '進階',
-    show: '顯示進階設定',
-    hide: '收合進階設定',
     help: '預設決定各層級和天數。手動設定的值優先於預設；重設後還原為跟隨預設。',
     preset: '預設',
     presets: { conservative: '保守', balanced: '均衡', aggressive: '積極' },
