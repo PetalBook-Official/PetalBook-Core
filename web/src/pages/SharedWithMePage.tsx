@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { FileText, X } from 'lucide-react'
-import { useSharedSpaceIcon } from '@/api/hooks'
 import { useAnswerInvitation, useLeaveSharedPage, useSharedPages } from '@/api/pageSharing'
 import type { SharedItem, SharedList } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -121,7 +120,11 @@ export default function SharedWithMePage() {
                 <li key={`${x.space}/${x.page}`} className={`${ROW} ${ROW_TWO}`}>
                   <Link to={x.page ? spaceUrls(x.space).page(x.page) : spaceUrls(x.space).home()} className={ROW_LINK}>
                     <span className={ROW_ICON}>
-                      {x.page ? <FileText aria-hidden="true" /> : <SharedSpaceMark space={x.space} />}
+                      {x.page ? (
+                        <FileText aria-hidden="true" />
+                      ) : (
+                        <SpaceMark icon={x.icon} className={ROW_MARK} fallback={<PlainSpace className={ROW_MARK} />} />
+                      )}
                     </span>
                     <span className="grid min-w-0 flex-1">
                       <span className={ROW_TITLE}>{titleOf(x)}</span>
@@ -195,12 +198,6 @@ export default function SharedWithMePage() {
       </AlertDialog>
     </>
   )
-}
-
-function SharedSpaceMark({ space }: { space: string }) {
-  const icon = useSharedSpaceIcon(space)
-  if (icon === undefined) return <span className={ROW_MARK} />
-  return <SpaceMark icon={icon} className={ROW_MARK} fallback={<PlainSpace className={ROW_MARK} />} />
 }
 
 function Invitations({

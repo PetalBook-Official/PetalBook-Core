@@ -298,6 +298,8 @@ export interface SharedItem {
   access: PageLevel
   // Who added them by name; '' for a page they opened by its link.
   by: string
+  // Of a space that has one; an older server does not say it.
+  icon?: SpaceIcon
 }
 export interface SharedList {
   items: SharedItem[]

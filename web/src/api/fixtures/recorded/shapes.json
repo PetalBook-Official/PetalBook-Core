@@ -5662,6 +5662,11 @@
     "access": "string",
     "at": "string",
     "by": "string",
+    "icon?": {
+     "emoji?": "string",
+     "icon?": "string",
+     "url?": "string"
+    },
     "kind": "string",
     "page": "string",
     "space": "string",
