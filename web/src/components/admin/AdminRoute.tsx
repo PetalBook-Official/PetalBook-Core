@@ -32,6 +32,7 @@ import { useThirdPartyShown } from './thirdParty/held'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useScopesState } from './ScopeSelector'
 import { newAddress, newTenantSearch } from './settings/oldAddress'
+import { hasOrgSettingsTab, useSettingsShown } from './settings/present'
 
 // An announcement's page is a chunk of its own, as the other large pages are.
 const AnnouncementPage = chunk<{ id: string }>(() =>
@@ -165,14 +166,26 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const thirdPartyAsked = first === 'security' && (second === undefined || second === 'access')
   // At its own address a remembered "off" decides nothing: the server's answer does.
   const thirdPartyListed = isOn(thirdParty.page) || (thirdPartyAsked && isOn(thirdParty.told))
+  // A session that holds the organization by its emergency proof is offered its administration only.
+  const holding = usePlace().emergency !== null
+  // An organization's page of a section's settings is there only with a line on it.
+  const settingsShown = useSettingsShown(
+    org && can(me, 'tenant.settings.read') ? (scope ?? ownTenant?.id) : undefined,
+    holding,
+  )
+  const settingsAsked = org && hasOrgSettingsTab(first) && (second === undefined || second === 'settings')
+  const settingsListed = (section: string) => {
+    if (!org || !hasOrgSettingsTab(section)) return true
+    const shown = settingsShown(section)
+    // At its own address a remembered "off" decides nothing: the server's answer does.
+    return isOn(shown.page) || (settingsAsked && section === first && isOn(shown.told))
+  }
   // The audit log is the console's tenant's only while the site gives it (features.tenantAudit): a tenant's own
   // administrator's, and a site administrator's in that tenant's scope; the whole site's console always has it.
   // Until it is known to be on it is not listed (nothing is listed and then taken away); an address of it waits for the
   // server's own answer.
   const auditFeature = useConsoleFeature('features.tenantAudit')
   const auditOff = !isOn(auditFeature.shown) && !site
-  // A session that holds the organization by its emergency proof is offered its administration only.
-  const holding = usePlace().emergency !== null
   // The roles page is the organization's, while roles are on and the person may read them.
   const roles = useRolesAccess()
   // The home is for whoever holds a key that opens one of its blocks (what the route admits, inside this scope), and
@@ -211,7 +224,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
               (x.needsAny === undefined || x.needsAny.some((k) => can(me, k))) &&
               (s.key !== 'users' || x.key !== 'requests' || requestsOn) &&
               (s.key !== 'security' || x.key !== 'access' || thirdPartyListed) &&
-              (s.key !== 'audit' || x.key !== 'audit' || !auditOff),
+              (s.key !== 'audit' || x.key !== 'audit' || !auditOff) &&
+              (x.key !== 'settings' || settingsListed(s.key)),
           )
           // The number waiting for this administrator, on the approvals tab.
           .map((x) =>
@@ -254,6 +268,11 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       !section?.tabs.some((x) => x.key === 'audit') &&
       !isKnown(auditFeature.told)) ||
     (thirdPartyAsked && !thirdPartyListed && !isKnown(thirdParty.told)) ||
+    (settingsAsked &&
+      can(me, 'tenant.settings.read') &&
+      (second === 'settings' || !section) &&
+      !section?.tabs.some((x) => x.key === 'settings') &&
+      !isKnown(settingsShown(first).told)) ||
     (site && first === 'users' && second === 'requests' && siteSettings.isPending)
   // A section that is not listed yet is named all the same.
   const unlisted = reading ? NAV.find((s) => s.key === first) : undefined
