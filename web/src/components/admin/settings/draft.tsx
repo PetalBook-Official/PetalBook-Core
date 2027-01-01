@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type ReactNode,
 } from 'react'
 import type { Location } from 'react-router'
@@ -185,8 +186,18 @@ function LeaveGuard({ count }: { count: number }) {
 
 // One page of settings saves as one: the page keeps what is typed in each row, each row tells the page when that differs
 // from the server, and the page's Save sends each changed row's own request (there is no batch endpoint). The save bar,
-// the leave check, the count of changes and the confirmation of a feature switched off are the page's.
-export function SettingsDraft({
+// the leave check, the count of changes and the confirmation of a feature switched off are the page's. Inside another
+// draft it is none of its own: what is in it saves with the page.
+export function SettingsDraft(props: ComponentProps<typeof PageDraft>) {
+  if (!useContext(DraftContext)) return <PageDraft {...props} />
+  return (
+    <div className={props.className} data-slot={props.slot ?? 'settings-draft'}>
+      {props.children}
+    </div>
+  )
+}
+
+function PageDraft({
   children,
   className,
   slot = 'settings-draft',

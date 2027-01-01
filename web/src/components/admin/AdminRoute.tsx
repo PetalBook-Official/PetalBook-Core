@@ -5,7 +5,8 @@ import { useOpening } from '@/components/ui/motion'
 import { sliding } from '@/components/ui/slide'
 import { isKnown, isOn, SITE_PLACE, usePresence } from '@/lib/known'
 import { drawnPage } from '@/lib/pageMotion'
-import { shapeOfPath } from './adminShapes'
+import { shapeOfPath, TENANTS_TABS } from './adminShapes'
+import { adminTenantPath } from '@/lib/urls'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useReportsOverdue, useSiteSettings, useTenant, useTenantOverview, useUserRow } from '@/api/admin'
@@ -30,7 +31,7 @@ import { useConsoleFeature } from './useConsoleFeature'
 import { useThirdPartyShown } from './thirdParty/held'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useScopesState } from './ScopeSelector'
-import { GROUP_IDS, groupOfCategory } from './settings/categories'
+import { newAddress, newTenantSearch } from './settings/oldAddress'
 
 // An announcement's page is a chunk of its own, as the other large pages are.
 const AnnouncementPage = chunk<{ id: string }>(() =>
@@ -191,11 +192,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const waiting = approvals.data?.approvals.length ?? 0
   const homeOn = !holding && HOME_KEYS.some((k) => can(me, k))
   const sections = (holding ? emergencyNav : (s: NavSection[]) => s)(
-    navFor(site, org)
-      .filter(
-        (s) =>
-          (s.key !== 'audit' || !auditOff) && (s.key !== 'roles' || roles.available) && (s.key !== 'home' || homeOn),
-      )
+    navFor(site, org, inDefault)
+      .filter((s) => (s.key !== 'roles' || roles.available) && (s.key !== 'home' || homeOn))
       .map((s) => ({
         ...s,
         // The default organization has no settings of its own (its people follow the site's): in its console, in its
@@ -212,7 +210,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
               (x.needs === undefined || can(me, x.needs)) &&
               (x.needsAny === undefined || x.needsAny.some((k) => can(me, k))) &&
               (s.key !== 'users' || x.key !== 'requests' || requestsOn) &&
-              (s.key !== 'security' || x.key !== 'access' || thirdPartyListed),
+              (s.key !== 'security' || x.key !== 'access' || thirdPartyListed) &&
+              (s.key !== 'audit' || x.key !== 'audit' || !auditOff),
           )
           // The number waiting for this administrator, on the approvals tab.
           .map((x) =>
@@ -222,17 +221,17 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       // A section whose pages the person holds no key for (the feedback's) is not offered.
       .filter((s) => s.tabs.length > 0)
       // Sign-in and security with only the page of third-party apps and tokens left is that page, by its name.
-      .map((s) => (s.key === 'security' && s.tabs.length === 1 ? { ...s, label: s.tabs[0]!.label } : s)),
+      .map((s) =>
+        s.key === 'security' && s.tabs.length === 1 && s.tabs[0]!.key === 'access'
+          ? { ...s, label: s.tabs[0]!.label }
+          : s,
+      ),
   )
   // How many open reports are past their time, at the item of the section (the list's own count, asked with one row).
   const overdue = useReportsOverdue(sections.some((s) => s.tabs.some((x) => x.key === 'reports'))).data ?? 0
   const person = first === 'user' && second !== undefined
-  // The organization picked on the settings stays picked from one group to the next.
-  const picked = new URLSearchParams(search).get('tenant')
-  const keep = first === 'settings' && picked ? `?tenant=${encodeURIComponent(picked)}` : ''
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.
-  const ofTenant =
-    site && first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains', 'options'].includes(second)
+  const ofTenant = site && first === 'tenants' && second !== undefined && !TENANTS_TABS.includes(second)
   // One announcement's own page: `/admin/announcements/<id>`.
   const ofAnnouncement = site && first === 'announcements' && second !== undefined && second !== 'announcements'
   // The console's own address is the home (when it is offered); the first section otherwise.
@@ -250,7 +249,10 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     // (An answer that failed is one too: it is asked for again beside the page, not in place of it.)
     (scope !== null && !tenant.isFetched) ||
     (!section && first === 'roles' && roles.pending) ||
-    (!section && first === 'audit' && !isKnown(auditFeature.told)) ||
+    (first === 'audit' &&
+      (second === undefined || second === 'audit') &&
+      !section?.tabs.some((x) => x.key === 'audit') &&
+      !isKnown(auditFeature.told)) ||
     (thirdPartyAsked && !thirdPartyListed && !isKnown(thirdParty.told)) ||
     (site && first === 'users' && second === 'requests' && siteSettings.isPending)
   // A section that is not listed yet is named all the same.
@@ -279,25 +281,20 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // In a scope, not even the sections are known before the list of places is.
   if (scope !== null && scopes.pending)
     return <AdminPagePlaceholder shape={{ ...shapeOfPath(pathname), scoped: false }} />
-  // The settings were one page (`/admin/settings/settings`, or `/admin/settings?category=…`): a link to a category opens
-  // the group that holds it, the older address the first group.
-  if (
-    !reading &&
-    section?.key === 'settings' &&
-    !person &&
-    !ofTenant &&
-    (second === 'settings' || second === undefined)
-  ) {
-    const q = new URLSearchParams(search)
-    const asked = q.get('category') ?? q.get('tenantCategory')
-    if (second === 'settings' || asked !== null)
+  // A former address (settings/oldAddress.ts) leads to where its settings stand now. One organization's page at the
+  // site had its strip by the former groups.
+  if (!reading && !person && !ofTenant) {
+    const moved = newAddress(first, second, search, { site, asDefault: inDefault })
+    if (moved)
       return (
         <Redirect
-          to={`${path('settings', asked === 'welcome' ? 'welcome' : asked !== null ? groupOfCategory(asked) : GROUP_IDS[0])}${search}`}
+          to={`${moved.tenant ? adminTenantPath(moved.tenant, moved.tab) : path(moved.section, moved.tab)}${moved.search}`}
           replace
         />
       )
   }
+  const oldGroup = !reading && ofTenant && third === 'settings' ? newTenantSearch(search) : null
+  if (oldGroup !== null) return <Redirect to={`${pathname}${oldGroup}`} replace />
   if (!reading) {
     // /admin/home is the home's own address, /admin.
     if (first === 'home' && section) return <Redirect to={path('home')} replace />
@@ -363,7 +360,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
             tabs={tabs.map((x) => ({
               key: x.key,
               label: x.label,
-              to: `${path(named?.key, x.key)}${keep}`,
+              to: path(named?.key, x.key),
               preload: x.preload,
             }))}
             active={tab?.key}
@@ -386,10 +383,10 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
 }
 
 const DEFAULT_SETTINGS_TABS: NavTab[] = [
-  { key: GROUP_IDS[0], label: tc.sections.settings, render: () => <DefaultSettings link /> },
+  { key: 'general', label: tc.sections.settings, render: () => <DefaultSettings link /> },
 ]
 const DEFAULT_SETTINGS_TABS_OWN: NavTab[] = [
-  { key: GROUP_IDS[0], label: tc.sections.settings, render: () => <DefaultSettings link={false} /> },
+  { key: 'general', label: tc.sections.settings, render: () => <DefaultSettings link={false} /> },
 ]
 
 // The organization requires single sign-on and has no ready emergency account: said on every page of its console, as
@@ -413,8 +410,6 @@ function EmergencyWarning() {
 // A page's line of help: in a tenant (its own administrator, or the site's in its scope) the pages that speak of the
 // whole server speak of the tenant.
 function pageHelp(key: string, site: boolean, tenantName: string | undefined): string | undefined {
-  // Every group of the settings has the page's one line.
-  if (key.startsWith('settings/') && (GROUP_IDS as readonly string[]).includes(key.slice(9))) key = 'settings/settings'
   const inTenant = site ? undefined : tc.pageHelpTenant[key]
   return inTenant ? inTenant(tenantName) : (tc.pageHelp as Record<string, string>)[key]
 }

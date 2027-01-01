@@ -21,6 +21,9 @@ export interface AdminShape {
   scoped?: boolean
 }
 
+// The pages of the section of organizations; any other word after it is an organization's id.
+export const TENANTS_TABS: readonly string[] = ['tenants', 'plans', 'domains', 'settings']
+
 export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
   home: { tabs: false, content: 'cards', wide: true, actions: false, detail: false },
   statistics: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
@@ -72,7 +75,7 @@ export function shapeOfPath(pathname: string): AdminShape {
   const [first, second] = scoped ? parts.slice(2) : parts
   const shape =
     (first === 'user' && second !== undefined) ||
-    (first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second))
+    (first === 'tenants' && second !== undefined && !TENANTS_TABS.includes(second))
       ? DETAIL_SHAPE
       : SECTION_SHAPE[isAdminSection(first) ? first : 'home']
   const content = first !== undefined && second !== undefined ? PAGE_CONTENT[`${first}/${second}`] : undefined

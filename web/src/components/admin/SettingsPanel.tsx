@@ -2,7 +2,6 @@ import { AttachmentTypesValue } from './AttachmentTypes'
 import { typeWords } from '@/lib/typeWords'
 import {
   createContext,
-  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -12,30 +11,13 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useSearchParams } from 'react-router'
 import { ChevronDown, Lock, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
-import { useSession } from '@/api/hooks'
-import { useAcrossSite, useScope } from './TenantScope'
 import { useAssetsChoices } from './assetsChoices'
-import {
-  usePutSetting,
-  useSiteSettings,
-  useTenancy,
-  useTenant,
-  useTenantSettings,
-  useTermsCounts,
-  type TermsLayerAsk,
-} from '@/api/admin'
+import { usePutSetting, useTermsCounts, type TermsLayerAsk } from '@/api/admin'
 import type { SettingKind, SettingLower, SiteSetting, Strictness, TenantSetting } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState } from '@/components/common'
-import { SettingsTableSkeleton } from '@/components/skeletons'
-import { SettingsNote, SettingsSection } from '@/components/settings/SettingsParts'
 import { ChangedMark } from './settings/Changed'
 import { hasChoice, isLocked, openChoices, useLeavesOutHeld } from '@/lib/siteLimit'
-import { siteRows, tenantRows } from './settings/rows'
-import { placeOf, SETTING_PLACES } from './settings/places'
-import type { AdminSection } from '@/lib/urls'
 import { Badge, badgeWraps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -48,35 +30,17 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { widening, type Forced } from '@/components/sharing/widening'
 import { tt } from '@/i18n/tenants'
-import { TenantLogo } from './TenantLogo'
-import { HOME_TENANT } from '@/lib/currentTenant'
-import { TenantPicker } from './TenantPicker'
-import { DefaultSettings } from './DefaultSettings'
-import { SecretsSection } from './SecretsSection'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
 import { CAPTCHA_TENANT_FORMS, CaptchaContextsEditor } from './CaptchaContextsEditor'
 import {
   settingError,
-  SettingsDraft,
   useDraftRow,
   useRowEdit,
   useSettingsDraft,
   type RowMessage,
   type RowResult,
 } from './settings/draft'
-import { ownTenantOf } from '@/lib/access'
-import { AdminTabs } from './AdminTabs'
-import {
-  byCategory,
-  partsOf,
-  GROUP_IDS,
-  groupOfCategory,
-  groupOfKey,
-  isGroupId,
-  type SettingGroupId,
-} from './settings/categories'
-import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Reveal } from '@/components/ui/motion'
 
@@ -552,18 +516,35 @@ const STACKED =
 // Which rows are open. The page keeps it, as a row is drawn anew when its setting is saved; a row that stands alone keeps
 // its own. `single`: opening one closes the one before.
 const OpenRows = createContext<{ open: ReadonlySet<string>; set: (id: string, open: boolean) => void } | null>(null)
-export function OpenRowsProvider({ single = false, children }: { single?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+// `asked`: a row to open as the page is drawn, and again when another is asked for.
+export function OpenRowsProvider({
+  single = false,
+  asked,
+  children,
+}: {
+  single?: boolean
+  asked?: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(asked ? [asked] : []))
+  const [seen, setSeen] = useState(asked)
+  if (seen !== asked) {
+    setSeen(asked)
+    if (asked) setOpen(new Set([asked]))
+  }
+  const store = useSettingsDraft()?.store
   const set = useCallback(
     (id: string, on: boolean) =>
       setOpen((o) => {
         if (o.has(id) === on) return o
-        const next = new Set(on && single ? [] : o)
+        // A row that says why it was refused stays open beside the next one.
+        const kept = on && single ? [...o].filter((x) => store?.message(x)?.tone === 'error') : o
+        const next = new Set(kept)
         if (on) next.add(id)
         else next.delete(id)
         return next
       }),
-    [single],
+    [single, store],
   )
   return <OpenRows.Provider value={useMemo(() => ({ open, set }), [open, set])}>{children}</OpenRows.Provider>
 }
@@ -1026,11 +1007,54 @@ function valueText(s: { key: string; kind: SettingKind }, v: unknown): string {
   return floorText(s, v)
 }
 
+// The keys whose numbers count days or minutes.
+const COUNTED: Record<string, (n: number) => string> = Object.fromEntries([
+  ...[
+    'recycle.days',
+    'sessions.maxDays',
+    'sessions.idleDays',
+    'apps.maxDays',
+    'apps.idleDays',
+    'thirdParty.maxDays',
+    'tokens.maxDays',
+    'exports.days',
+    'moderation.keepDays',
+    'attachments.autoCleanupDays',
+    'storage.remotes.graceDays',
+    'storage.assets.graceDays',
+    'storage.advanced.evictDays',
+    'storage.advanced.evictDaysElevated',
+    'storage.advanced.archiveDays',
+    'storage.advanced.archiveDaysHigh',
+    'audit.keepDays',
+    'audit.retentionDays',
+    'audit.optionalKeepDays',
+    'audit.keepDays.security',
+    'audit.keepDays.admin',
+    'audit.keepDays.data',
+    'audit.keepDays.system',
+    'audit.keepDays.signins',
+    'audit.keepDays.reads',
+    'audit.keepDays.downloads',
+    'audit.keepDays.api',
+  ].map((k) => [k, ts.values.days] as const),
+  ...['signin.lockout.minutes', 'signin.windowMinutes'].map((k) => [k, ts.values.minutes] as const),
+])
+
+// The value a line of a settings tab shows: the same words, with its unit, and "all" for a list that holds every entry.
+function plainValue(s: { key: string; kind: SettingKind }, v: unknown): string {
+  if (Array.isArray(v) && v.length === 1 && v[0] === '*') return ts.values.all
+  const said = valueText(s, v)
+  if (said === '*') return ts.values.all
+  const counted = Object.hasOwn(COUNTED, s.key) ? COUNTED[s.key] : null
+  return counted !== null && typeof v === 'number' && said === String(v) ? counted!(v) : said
+}
+
 const LOCK: SettingLower = { mode: 'lock' }
 
 // One setting at a tenant's layer, with what the site above says about it.
 // What forces every space of the site open, for the questions before a limit is loosened.
-function siteForced(all: SiteSetting[]): Forced {
+export function siteForced(all: SiteSetting[]): Forced {
   const of = (key: string) => all.find((x) => x.key === key)?.site
   const d = of('sharing.spaceDefault')
   return {
@@ -1041,7 +1065,7 @@ function siteForced(all: SiteSetting[]): Forced {
 }
 
 // The same for one organization: forced by the site (for it, or for everyone), else by its own rule.
-function tenantForced(all: TenantSetting[]): Forced {
+export function tenantForced(all: TenantSetting[]): Forced {
   const of = (key: string) => all.find((x) => x.key === key)
   const d = of('sharing.spaceDefault')
   const locked = d?.tenant?.siteLocked || d?.site.lower.mode === 'lock' || d?.tenant?.lower?.mode === 'lock'
@@ -1052,7 +1076,7 @@ function tenantForced(all: TenantSetting[]): Forced {
   }
 }
 
-function TenantRow({
+export function TenantRow({
   tenant,
   org,
   s,
@@ -1191,6 +1215,7 @@ function TenantRow({
   const now = fixed || follow ? s.effective : value
   return (
     <SettingLine
+      soft
       rowId={rowId}
       settingKey={s.key}
       name={name}
@@ -1218,7 +1243,7 @@ function TenantRow({
       undoDisabled={saving}
       onUndo={() => clear()}
       rule={fixed ? undefined : ruleWord(s.kind, lower)}
-      value={s.kind === 'doc' ? '' : valueText(s, now)}
+      value={s.kind === 'doc' ? '' : plainValue(s, now)}
       muted={follow || fixed}
       held={fixed}
       help={ts.helps[s.key]}
@@ -1350,78 +1375,6 @@ function OnlyValue({ name, help, muted }: { name?: string; help?: string; muted:
   )
 }
 
-// The settings of one group (a tab of the page), as sections: one for each category, with its heading, the head of its
-// columns once, and its rows. A link with the category in the address (`param`) scrolls to its section. The rows of every
-// section are drawn, so that a refused one is reached where it is. `rowId` is the id the rows give the draft, to count a
-// section's changes.
-function Grouped<T extends { key: string }>({
-  items,
-  idPrefix,
-  param,
-  rowId,
-  render,
-}: {
-  items: T[]
-  idPrefix: string
-  // The query parameter that holds the category to bring into view in this layer.
-  param: string
-  rowId: (item: T) => string
-  render: (item: T) => ReactNode
-}) {
-  const draft = useSettingsDraft()
-  const [search] = useSearchParams()
-  const groups = byCategory(items, (it) => it.key)
-  const asked = search.get(param) ?? ''
-  const root = useRef<HTMLDivElement>(null)
-  // A link to a category brings its section to the top, once, when the page is drawn.
-  const target = groups.some(([id]) => id === asked) ? asked : ''
-  useEffect(() => {
-    if (target === '') return
-    root.current?.querySelector<HTMLElement>(`[data-group="${target}"]`)?.scrollIntoView({ block: 'start' })
-  }, [target])
-  return (
-    <OpenRowsProvider>
-      <div ref={root} data-slot="setting-layer" className={`@container grid min-w-0 ${SECTION_STACK}`}>
-        {groups.map(([id, rows]) => {
-          const changed = rows.filter((it) => draft?.changed.has(rowId(it))).length
-          return (
-            <section
-              key={id}
-              id={`${idPrefix}-${id}`}
-              aria-labelledby={`${idPrefix}-${id}-h`}
-              data-slot="setting-group"
-              data-group={id}
-              className="grid min-w-0 scroll-mt-24 grid-cols-1 gap-1"
-            >
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <h4 id={`${idPrefix}-${id}-h`} className="text-sm font-semibold">
-                  {ts.groups[id] ?? id}
-                </h4>
-                {changed > 0 && (
-                  <span className="pb-fade text-xs font-medium" data-slot="group-changed-note">
-                    {ts.groupChanged(changed)}
-                  </span>
-                )}
-              </div>
-              {/* The rows' own room at the sides hangs out, so that the names begin where the heading does. */}
-              {partsOf(id, rows).map(([part, own]) => (
-                <Fragment key={part}>
-                  {part && (
-                    <h5 className="mt-3 text-xs text-muted-foreground first-of-type:mt-1" data-slot="setting-part">
-                      {ts.featureParts[part]}
-                    </h5>
-                  )}
-                  <ul className="-mx-3">{own.map(render)}</ul>
-                </Fragment>
-              ))}
-            </section>
-          )
-        })}
-      </div>
-    </OpenRowsProvider>
-  )
-}
-
 // Whether the site leaves the organization nothing to choose for a setting: it is locked, or its rule allows only what it
 // is already.
 export function nothingToChoose(s: TenantSetting): boolean {
@@ -1430,244 +1383,4 @@ export function nothingToChoose(s: TenantSetting): boolean {
   if (!all || ONLY_OWN[s.key] !== undefined) return false
   const open = openChoices<unknown>(all, s, (v, floor) => !isLooser(s.strictness, s.kind, s.choices, v, floor))
   return !hasChoice([...new Set([...open, s.effective])])
-}
-
-const inGroup = (key: string, group: SettingGroupId | undefined) => group === undefined || groupOfKey(key) === group
-
-// A block of lines on a quiet ground.
-const BLOCK = 'rounded-2xl bg-muted/60 p-1.5 dark:bg-muted/40'
-
-// The settings of one section: what is asked for most, and the rest under one line.
-export function SectionSettings({ id }: { id: AdminSection }) {
-  const q = useSiteSettings()
-  if (q.isPending) return <SettingsTableSkeleton groups={[5]} />
-  if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const own = siteRows(q.data.settings).filter((s) => placeOf(s.key) === id)
-  const order = SETTING_PLACES[id]!.common
-  const first = order.flatMap((k) => own.filter((s) => s.key === k))
-  const rest = byCategory(
-    own.filter((s) => !order.includes(s.key)),
-    (s) => s.key,
-  )
-  const row = (s: SiteSetting) => (
-    <SiteRow quiet key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={siteForced(q.data.settings)} />
-  )
-  const n = rest.reduce((a, [, r]) => a + r.length, 0)
-  // Few are one line of their own; many are a line for each subject, and what is alone in its subject is under "more".
-  const many = rest.length > 1 && n > 8
-  const alone = many ? rest.filter(([, rows]) => rows.length === 1).flatMap(([, rows]) => rows) : []
-  const beside = first.length + alone.length <= 6 ? alone : []
-  const folds: [string, string, SiteSetting[]][] = many
-    ? rest
-        .filter(([, rows]) => rows.length > 1)
-        .map(([c, rows]) => [c, FOLD_NAMES[`${id}.${c}`] ?? ts.groups[c] ?? c, rows])
-    : []
-  const others = many ? (beside.length > 0 ? [] : alone) : rest.flatMap(([, rows]) => rows)
-  if (others.length > 1) folds.push(['more', '更多选项', others])
-  return (
-    <OpenRowsProvider single>
-      <div className="@container grid max-w-2xl gap-4">
-        <ul className={BLOCK}>
-          {first.map(row)}
-          {beside.map(row)}
-          {others.length === 1 && row(others[0]!)}
-        </ul>
-        {folds.length > 0 && (
-          <ul className={BLOCK}>
-            {folds.map(([c, name, rows]) => (
-              <Fold key={c} name={name}>
-                {rows.map(row)}
-              </Fold>
-            ))}
-          </ul>
-        )}
-      </div>
-    </OpenRowsProvider>
-  )
-}
-
-function plainValue(s: SiteSetting, v: unknown): string {
-  if (Array.isArray(v) && v.length === 1 && v[0] === '*') return '全部'
-  const said = valueText(s, v)
-  if (said === '*') return '全部'
-  if (said === 'ip_account') return 'IP 和账号'
-  return /^\d+$/.test(said) && /days/i.test(s.key)
-    ? `${said} 天`
-    : /^\d+$/.test(said) && /minutes$/i.test(s.key)
-      ? `${said} 分钟`
-      : said
-}
-
-const FOLD_NAMES: Record<string, string> = {
-  'security.signin': '登录保护',
-  'security.apps': 'PetalBook 应用',
-  'storage.storage': '仓库与服务器空间',
-  'storage.connections': '连接',
-  'tenants.features': '组织可自行配置的功能',
-  'tenants.quota': '每个组织的上限',
-  'audit.audit': '审计记录的范围与保留',
-}
-
-function Fold({ name, children }: { name: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        data-slot="fold"
-        onClick={() => setOpen(!open)}
-        className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[0.9375rem]/5 outline-none hover:bg-background/80 focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        <span className="flex-1">{name}</span>
-        <ChevronDown
-          aria-hidden="true"
-          className={`size-4 text-muted-foreground/50 transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-      <Reveal open={open}>{open && <ul className="mx-1 mb-1.5 rounded-xl bg-background py-1">{children}</ul>}</Reveal>
-    </li>
-  )
-}
-
-export function TenantLayer({
-  tenant,
-  name,
-  isSite,
-  group,
-}: {
-  tenant: string
-  name: string
-  isSite: boolean
-  group?: SettingGroupId
-}) {
-  const q = useTenantSettings(tenant)
-  const leavesOut = useLeavesOutHeld()
-  if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
-  if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const items = tenantRows(q.data.settings).filter((s) => inGroup(s.key, group) && !(leavesOut && nothingToChoose(s)))
-  if (items.length === 0) return leavesOut ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
-  return (
-    <SettingsSection
-      title={ts.tenantLayer(name)}
-      id="settings-tenant-heading"
-      description={isSite ? `${ts.tenantLead} ${ts.siteLockHelp}` : ts.tenantLead}
-      help={
-        // Who sees only what they may change is not told of the rest.
-        leavesOut ? undefined : (
-          <div className="grid gap-2">
-            {!isSite && <p>{ts.help}</p>}
-            <p>{ts.tenantHelp}</p>
-          </div>
-        )
-      }
-    >
-      {/* A site-only setting the site may set for one tenant is in the list too; its own editor comes later. */}
-      <Grouped
-        items={items}
-        idPrefix="tenant"
-        param={isSite ? 'tenantCategory' : 'category'}
-        rowId={(s) => `tenant:${tenant}:${s.key}`}
-        render={(s) => (
-          <TenantRow
-            key={`${tenant}:${s.key}:${JSON.stringify([s.site, s.tenant])}`}
-            tenant={tenant}
-            org={name}
-            s={s}
-            isSite={isSite}
-            forced={tenantForced(q.data.settings)}
-          />
-        )}
-      />
-    </SettingsSection>
-  )
-}
-
-// The settings, layer by layer, one group of them (a tab of the page) at a time. A site administrator sees the site's
-// layer and, with tenants on, the layer of a tenant they pick (in the address, so it stays when the tab changes); a tenant
-// administrator sees their own tenant's layer, with what the site above has locked or restricted marked on each setting.
-// A group saves as one: a changed row is marked, and one bar at the bottom saves them all. The secrets belong to the
-// "records" group (they are for the mail and the services), the organization's logo to the "people" one.
-export function SettingsPanel({ group }: { group: SettingGroupId }) {
-  const me = useSession().data?.user
-  const isSite = useAcrossSite()
-  const tenancy = useTenancy(isSite)
-  const [search, setSearch] = useSearchParams()
-  // `?tenant=` with nothing after it is the whole site picked on purpose; no `tenant` at all is the person's own organization.
-  const picked = search.get('tenant')
-  // In a tenant's scope the tenant is that one, whoever the person is.
-  const scope = useScope()
-  const own = scope ? undefined : ownTenantOf(me)
-  const scoped = useTenant(scope)
-  const tenantId = scope ?? (isSite ? (picked ?? own?.id ?? '') : (own?.id ?? ''))
-  // The name of an organization that is picked is read on its own: no list of all of them is held.
-  const named = useTenant(!scope && isSite && tenantId !== '' && tenantId !== own?.id ? tenantId : null)
-  // The name of one just picked is known before it is read (the pick had it).
-  const [justPicked, setJustPicked] = useState<{ id: string; name: string } | null>(null)
-  const tenantName =
-    (scope
-      ? scoped.data?.name
-      : tenantId === own?.id
-        ? (own?.name ?? named.data?.name)
-        : (named.data?.name ?? (justPicked?.id === tenantId ? justPicked.name : ''))) ?? ''
-  // Picking is offered where there is more than one organization to pick from.
-  const pickable = isSite && !!tenancy.data && tenancy.data.tenants > 1
-  const onPick = (id: string, name: string) => {
-    setJustPicked({ id, name })
-    const next = new URLSearchParams(search)
-    next.set('tenant', id)
-    setSearch(next, { replace: true })
-  }
-  return (
-    <SettingsDraft className={`grid ${SECTION_STACK}`} organization={tenantId}>
-      {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
-      {/* Keyed: nothing shown or asked for one organization is another's. What is the picked one's goes in here. */}
-      <Fragment key={tenantId}>
-        {/* The default organization has no layer of its own (it follows the site's): the site's page shows the site's
-            layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
-        {tenantId === HOME_TENANT
-          ? picked === HOME_TENANT && <DefaultSettings link={false} />
-          : tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
-        {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
-        {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
-      </Fragment>
-    </SettingsDraft>
-  )
-}
-
-// The groups of a tenant's settings where they are not tabs of the console (a tenant's page, `/admin/tenants/<id>/settings`):
-// the same groups as a strip in the page, the one on show in the address (`group`). With changes, leaving the group asks
-// first, and what was changed is given up.
-export function TenantSettings({ tenant, name, intro }: { tenant: string; name: string; intro?: ReactNode }) {
-  const [search] = useSearchParams()
-  const asked = search.get('group') ?? undefined
-  // The older address names a category (`?tenantCategory=`): its group.
-  const category = search.get('tenantCategory') ?? search.get('category')
-  const group = isGroupId(asked) ? asked : category ? groupOfCategory(category) : GROUP_IDS[0]
-  return (
-    // Another group is another draft: the leave check (draft.tsx) asks first, and what was changed is given up.
-    <SettingsDraft key={group} className="grid gap-6">
-      {intro}
-      <GroupStrip group={group} search={search} />
-      {group === 'people' && <TenantLogo tenant={tenant} name={name} />}
-      <TenantLayer tenant={tenant} name={name} isSite group={group} />
-      {group === 'records' && <SecretsSection tenant={tenant} name={name} />}
-    </SettingsDraft>
-  )
-}
-
-function GroupStrip({ group, search }: { group: SettingGroupId; search: URLSearchParams }) {
-  const to = (id: string) => {
-    const next = new URLSearchParams(search)
-    next.set('group', id)
-    return `?${next.toString()}`
-  }
-  return (
-    <AdminTabs
-      label={ts.groupsLabel}
-      active={group}
-      replace
-      tabs={GROUP_IDS.map((id) => ({ key: id, label: ts.groupTabs[id], to: to(id) }))}
-    />
-  )
 }

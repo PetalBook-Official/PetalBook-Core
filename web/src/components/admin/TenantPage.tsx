@@ -24,7 +24,8 @@ import { TenantSignin } from './OrgDomains'
 import { TenantCaptcha } from './TenantCaptcha'
 import { TenantDaily } from './TenantDaily'
 import { TenantMail } from './TenantMail'
-import { TenantSettings } from './SettingsPanel'
+import { OrgLines, TenantSettings } from './settings/Sections'
+import { SettingsDraft } from './settings/draft'
 import { DefaultSettings } from './DefaultSettings'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { SpacesPanel } from './SpacesPanel'
@@ -55,6 +56,25 @@ type TenantTab = (typeof TENANT_TABS)[number]
 // The tabs that show the tenant's own people, spaces and log: they read in the tenant's scope, as its administrator
 // would, so they are the pages of the console and are never repeated here.
 const SCOPED: readonly TenantTab[] = ['members', 'spaces', 'audit']
+
+// A page of the organization's with some of its rows under it, saved as one.
+function WithRows({
+  tenant,
+  keys,
+  children,
+}: {
+  tenant: { id: string; name: string }
+  keys: readonly string[]
+  children: ReactNode
+}) {
+  if (tenant.id === HOME_TENANT) return children
+  return (
+    <SettingsDraft key={tenant.id} className="grid min-w-0 gap-6" organization={tenant.id}>
+      {children}
+      <OrgLines tenant={tenant.id} name={tenant.name} isSite where={(key) => (keys.includes(key) ? 'first' : false)} />
+    </SettingsDraft>
+  )
+}
 
 // A tenant as the site sees it: `/admin/tenants/<id>/<tab>`. The overview is one call; the people, spaces and audit tabs
 // are the console's own pages in the tenant's scope; the plan, the rules, the settings and the danger tab act on the
@@ -101,11 +121,19 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     // Sign-in: the tenant's own SSO (3.6 d3) and its email domains (d2); joining (d5) comes here too.
     signin: () => <TenantSignin tenant={tenant.id} />,
     // Its own mail server (3.6) and the switch that lends it the site's.
-    mail: () => <TenantMail tenant={tenant.id} />,
+    mail: () => (
+      <WithRows tenant={tenant} keys={['todos.email']}>
+        <TenantMail tenant={tenant.id} />
+      </WithRows>
+    ),
     // Its own captcha provider (3.6).
     captcha: () => <TenantCaptcha tenant={tenant.id} />,
     // Its own daily text interfaces (3.6) and the switch that lends it the site's.
-    daily: () => <TenantDaily tenant={tenant.id} />,
+    daily: () => (
+      <WithRows tenant={tenant} keys={['daily.own', 'daily.api', 'daily.default']}>
+        <TenantDaily tenant={tenant.id} />
+      </WithRows>
+    ),
     danger: () => <TenantEditor tenant={tenant} onGone={gone} />,
   }
   return (

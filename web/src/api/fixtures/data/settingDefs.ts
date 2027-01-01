@@ -766,6 +766,84 @@ const DEFS: SiteSetting[] = [
     serverWide: 'the counts are of the whole server',
     site: { value: true, lower: { mode: 'allow' } },
   },
+  {
+    key: 'exports.members',
+    kind: 'choice',
+    layers: ['site', 'tenant'],
+    choices: ['readers', 'managers', 'off'],
+    site: { value: 'readers', lower: { mode: 'tighten' } },
+  },
+  {
+    key: 'exports.days',
+    kind: 'limit',
+    layers: ['site'],
+    site: { value: 7, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'exports.maxBytes',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: 'the server runs its jobs and keeps its exports on its own disk',
+    site: { value: 20 * 1024 ** 3, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'exports.queueMax',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: 'the server runs its jobs and keeps its exports on its own disk',
+    site: { value: 50, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'exports.diskShare',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: 'the server runs its jobs and keeps its exports on its own disk',
+    site: { value: 10, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'exports.activePerPerson',
+    kind: 'limit',
+    layers: ['site'],
+    site: { value: 2, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'exports.keptPerPerson',
+    kind: 'limit',
+    layers: ['site'],
+    site: { value: 5, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'exports.bytesPerPerson',
+    kind: 'limit',
+    layers: ['site'],
+    site: { value: 2 * 1024 ** 3, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'jobs.maxRunning',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: 'the server runs its jobs and keeps its exports on its own disk',
+    site: { value: 2, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'jobs.perTenant',
+    kind: 'limit',
+    layers: ['site'],
+    site: { value: 1, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'domains.checksPerMinute',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: 'the server runs its jobs and keeps its exports on its own disk',
+    site: { value: 60, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'storage.target.createsPerHour',
+    kind: 'limit',
+    layers: ['site'],
+    site: { value: 20, lower: { mode: 'allow' } },
+  },
 ]
 
 // What stricter means for a key comes from the server's registry (the generated registries.json), as the keys do.
@@ -777,6 +855,7 @@ export const SETTING_DEFS: SiteSetting[] = DEFS.map((d) =>
 // The settings a tenant has a rule for (the ones with a tenant layer, and the site's own that a site administrator
 // may set for one tenant).
 export const TENANT_KEYS: string[] = [
+  'exports.members',
   'welcome.space',
   'language.default',
   'registration.mode',

@@ -1,0 +1,187 @@
+import type { ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
+import { useSiteSettings, useTenantSettings } from '@/api/admin'
+import type { TenantSetting } from '@/api/types'
+import { ErrorState } from '@/components/common'
+import { SettingsNote } from '@/components/settings/SettingsParts'
+import { SettingsTableSkeleton } from '@/components/skeletons'
+import { tt } from '@/i18n/tenants'
+import { useLeavesOutHeld } from '@/lib/siteLimit'
+import type { AdminSection } from '@/lib/urls'
+import { AdminTabs } from '../AdminTabs'
+import { SecretsSection } from '../SecretsSection'
+import { nothingToChoose, SiteRow, siteForced, TenantRow, tenantForced } from '../SettingsPanel'
+import { TenantLogo } from '../TenantLogo'
+import { Arranged, useAskedSetting } from './Arranged'
+import { SettingsDraft } from './draft'
+import { orgPlace, sitePlace, type Group, type SettingPlace } from './places'
+import { siteRows, tenantRows } from './rows'
+
+const ts = tt.settings
+
+const skeleton = <SettingsTableSkeleton groups={[5]} />
+
+// The site's settings of one section. A key the server lists and no place names is on the system status's tab, so that a
+// newer server's setting is never out of reach.
+export function SiteLines({ section }: { section: AdminSection }) {
+  const q = useSiteSettings()
+  const asked = useAskedSetting()
+  if (q.isPending) return skeleton
+  if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
+  const items = siteRows(q.data.settings).filter((s) => {
+    const place = sitePlace(s.key)
+    return place ? place.section === section && place.tab === 'settings' : section === 'status'
+  })
+  const forced = siteForced(q.data.settings)
+  return (
+    <Arranged
+      items={items}
+      groupOf={(key) => sitePlace(key)?.group}
+      rowId={(s) => `site:${s.key}`}
+      asked={asked}
+      openRow={asked ? `site:${asked}` : undefined}
+      row={(s) => <SiteRow quiet key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={forced} />}
+    />
+  )
+}
+
+export function SiteSettingsTab({ section }: { section: AdminSection }) {
+  return (
+    <SettingsDraft key={section}>
+      <SiteLines section={section} />
+    </SettingsDraft>
+  )
+}
+
+// The lines of one organization's settings: those `where` puts on this page, without what the organization is left
+// nothing to choose for (for one who is not told what the site holds).
+export function OrgLines({
+  tenant,
+  name,
+  isSite,
+  where,
+}: {
+  tenant: string
+  name: string
+  isSite: boolean
+  where: (key: string) => Group | undefined | false
+}) {
+  const q = useTenantSettings(tenant)
+  const leavesOut = useLeavesOutHeld()
+  const asked = useAskedSetting()
+  if (q.isPending) return skeleton
+  if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
+  const items = tenantRows(q.data.settings).filter(
+    (s: TenantSetting) => where(s.key) !== false && !(leavesOut && nothingToChoose(s)),
+  )
+  if (items.length === 0) return leavesOut ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
+  const forced = tenantForced(q.data.settings)
+  return (
+    <Arranged
+      items={items}
+      groupOf={(key) => where(key) || undefined}
+      rowId={(s) => `tenant:${tenant}:${s.key}`}
+      asked={asked}
+      openRow={asked ? `tenant:${tenant}:${asked}` : undefined}
+      row={(s) => (
+        <TenantRow
+          key={`${tenant}:${s.key}:${JSON.stringify([s.site, s.tenant])}`}
+          tenant={tenant}
+          org={name}
+          s={s}
+          isSite={isSite}
+          forced={forced}
+        />
+      )}
+    />
+  )
+}
+
+// Which keys of an organization a page of its console shows, and under which group.
+export const onOrgPage =
+  (section: AdminSection, tab: string, { emergency = false } = {}) =>
+  (key: string): Group | undefined | false => {
+    const place: SettingPlace | undefined = orgPlace(key, { emergency })
+    // A key no place names is with the system status's at the site; an organization has no such page: with its general.
+    if (!place) return section === 'settings' && tab === 'general' ? undefined : false
+    return place.section === section && place.tab === tab ? (place.group ?? 'first') : false
+  }
+
+// The parts of the strip on an organization's page seen by the site.
+const PARTS = [
+  'general',
+  'users',
+  'spaces',
+  'storage',
+  'exports',
+  'security',
+  'audit',
+  'reports',
+  'feedback',
+  'secrets',
+] as const
+type Part = (typeof PARTS)[number]
+
+// Edited on the organization page's own tabs: mail, daily text, sign-in.
+const ELSEWHERE = new Set([
+  'mail.useSite',
+  'todos.email',
+  'daily.own',
+  'daily.api',
+  'daily.default',
+  'daily.useSiteApis',
+  'domains.joinRole',
+])
+
+function partOf(key: string): Part {
+  if (key === 'features.scim') return 'security'
+  const section = orgPlace(key)?.section
+  return PARTS.find((p) => p === section) ?? 'general'
+}
+
+const onPart =
+  (part: Part) =>
+  (key: string): Group | undefined | false => {
+    if (ELSEWHERE.has(key) || partOf(key) !== part) return false
+    return key === 'features.scim' ? 'first' : (orgPlace(key)?.group ?? 'first')
+  }
+
+// An organization's settings on its page at the site (`/admin/tenants/<id>/settings`): the same places as in its
+// console, as a strip in the page, the one on show in the address (`group`). With changes, leaving asks first.
+export function TenantSettings({ tenant, name, intro }: { tenant: string; name: string; intro?: ReactNode }) {
+  const [search] = useSearchParams()
+  const q = useTenantSettings(tenant)
+  const leavesOut = useLeavesOutHeld()
+  const held = new Set(
+    (q.data ? tenantRows(q.data.settings) : [])
+      .filter((s) => !ELSEWHERE.has(s.key) && !(leavesOut && nothingToChoose(s)))
+      .map((s) => partOf(s.key)),
+  )
+  const parts = PARTS.filter((p) => p === 'general' || p === 'secrets' || held.has(p))
+  const asked = search.get('group')
+  const part = PARTS.find((p) => p === asked) ?? 'general'
+  const to = (id: string) => {
+    const next = new URLSearchParams(search)
+    next.set('group', id)
+    next.delete('setting')
+    return `?${next.toString()}`
+  }
+  return (
+    // Another part is another draft: the leave check (draft.tsx) asks first, and what was changed is given up.
+    <SettingsDraft key={part} className="grid gap-6">
+      {intro}
+      <AdminTabs
+        label={ts.groupsLabel}
+        active={part}
+        replace
+        tabs={parts.map((id) => ({ key: id, label: ts.parts[id], to: to(id) }))}
+      />
+      {part === 'general' && <TenantLogo tenant={tenant} name={name} />}
+      {part === 'secrets' ? (
+        <SecretsSection tenant={tenant} name={name} />
+      ) : (
+        <OrgLines tenant={tenant} name={name} isSite where={onPart(part)} />
+      )}
+    </SettingsDraft>
+  )
+}

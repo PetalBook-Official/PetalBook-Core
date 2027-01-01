@@ -30,14 +30,10 @@ import { tfl } from '@/i18n/filter'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
-import { tw } from '@/i18n/welcome'
 import { tm } from '@/i18n/mail'
-import { tt } from '@/i18n/tenants'
-import { GROUP_IDS } from './settings/categories'
-import { SETTING_PLACES } from './settings/places'
+import { OrgGeneral, OrgPage, OrgSecrets, SettingsTab } from './settings/tabs'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
-import { SectionSettings, SettingsPanel } from './SettingsPanel'
 import { SpacesPanel } from './SpacesPanel'
 import { StatusPanel } from './StatusPanel'
 import { TenantsPanel } from './TenantsPanel'
@@ -156,6 +152,36 @@ export interface NavSection {
 
 const later = (Page: ComponentType<{ waiting?: ReactNode }>) => <Page waiting={<SectionSkeleton />} />
 
+// The last tab of a section: its settings. At the site it is there for who manages the site's settings; in an
+// organization for who may read the organization's, where there is a line to show (AdminRoute).
+const settingsTab = (section: AdminSection, orgNeed = true): NavTab[] => [
+  {
+    key: 'settings',
+    label: tc.sections.settings,
+    siteOnly: true,
+    needs: 'site.settings.manage',
+    render: () => <SettingsTab key={section} section={section} />,
+  },
+  ...(orgNeed
+    ? [
+        {
+          key: 'settings',
+          label: tc.sections.settings,
+          orgOnly: true,
+          needs: 'tenant.settings.read' as const,
+          render: () => <SettingsTab key={section} section={section} />,
+        },
+      ]
+    : []),
+]
+
+const WELCOME: NavTab = {
+  key: 'welcome',
+  label: tc.tabs.users.welcome,
+  render: () => later(WelcomePanel),
+  preload: WelcomePanel.ahead,
+}
+
 // The sidebar's items, each with the pages along its top. What only the server's own administrators may open is marked
 // (a tenant's administrator gets the rest, for their tenant).
 export const NAV: readonly NavSection[] = [
@@ -190,6 +216,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(TrafficPanel),
         preload: TrafficPanel.ahead,
       },
+      ...settingsTab('statistics', false),
     ],
   },
   {
@@ -228,6 +255,8 @@ export const NAV: readonly NavSection[] = [
         render: () => later(ApprovalsPanel),
         preload: ApprovalsPanel.ahead,
       },
+      WELCOME,
+      ...settingsTab('users'),
     ],
   },
   {
@@ -267,6 +296,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(SiteDomains),
         preload: SiteDomains.ahead,
       },
+      ...settingsTab('tenants', false),
     ],
   },
   {
@@ -283,6 +313,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(DeletedSpaces),
         preload: DeletedSpaces.ahead,
       },
+      ...settingsTab('spaces'),
     ],
   },
   {
@@ -371,6 +402,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(OrgStorageTarget),
         preload: OrgStorageTarget.ahead,
       },
+      ...settingsTab('storage'),
     ],
   },
   {
@@ -388,6 +420,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(ExportsPanel),
         preload: ExportsPanel.ahead,
       },
+      ...settingsTab('exports'),
     ],
   },
   {
@@ -395,64 +428,48 @@ export const NAV: readonly NavSection[] = [
     label: tc.sections.settings,
     group: 'settings',
     Icon: Layers,
-    // The site's settings stand with what they are about, on the last tab of each section.
+    // What an organization keeps that has no page of its own; the site's settings stand with what they are about.
     orgOnly: true,
     tabs: [
-      // The settings of the server, in groups: a tab for each (the groups' words are in i18n/tenants, `settings.groupTabs`).
-      ...GROUP_IDS.map((group) => ({
-        key: group,
-        label: tt.settings.groupTabs[group],
-        wide: true,
-        render: () => <SettingsPanel group={group} />,
-      })),
-      // The organization's sign-in: its own SSO (3.6 d3) and email domains (d2); a site administrator has them on each
-      // tenant's page.
-      {
-        key: 'signin',
-        label: tdom.signinTab,
-        orgOnly: true,
-        render: () => later(OrgDomains),
-        preload: OrgDomains.ahead,
-      },
+      { key: 'general', label: tc.tabs.settings.general, needs: 'tenant.settings.read', render: () => <OrgGeneral /> },
       // Its own addresses (5.14): the one the site gives it and its own domains. Writing them is writing its settings.
       {
         key: 'hosts',
         label: thost.tab,
-        orgOnly: true,
         needs: 'tenant.settings.write',
         render: () => later(OrgHosts),
         preload: OrgHosts.ahead,
       },
-      // Its identity provider's SCIM client (5.10): the switch, the address and the tokens. Writing them is writing its settings.
-      {
-        key: 'scim',
-        label: tscim.tab,
-        orgOnly: true,
-        needs: 'tenant.settings.write',
-        render: () => later(OrgScim),
-        preload: OrgScim.ahead,
-      },
       // Its own mail server (3.6) and whether it may borrow the site's.
-      { key: 'mail', label: tm.org.tab, orgOnly: true, render: () => later(OrgMail), preload: OrgMail.ahead },
-      // Its own captcha provider (3.6).
       {
-        key: 'captcha',
-        label: tm.orgCaptcha.tab,
-        orgOnly: true,
-        render: () => later(OrgCaptcha),
-        preload: OrgCaptcha.ahead,
+        key: 'mail',
+        label: tm.org.tab,
+        render: () => (
+          <OrgPage section="settings" tab="mail">
+            {later(OrgMail)}
+          </OrgPage>
+        ),
+        preload: OrgMail.ahead,
       },
       // Its own daily text interfaces (3.6) and whether it may borrow the site's.
       {
         key: 'daily',
         label: tm.orgDaily.tab,
-        orgOnly: true,
         wide: true,
-        render: () => later(OrgDaily),
+        render: () => (
+          <OrgPage section="settings" tab="daily">
+            {later(OrgDaily)}
+          </OrgPage>
+        ),
         preload: OrgDaily.ahead,
       },
-      // The space whose pages a new person is given a copy of (docs/api.md, "Welcome pages"): the site's, and each organization's.
-      { key: 'welcome', label: tw.tab, render: () => later(WelcomePanel), preload: WelcomePanel.ahead },
+      {
+        key: 'secrets',
+        label: tc.tabs.status.secrets,
+        needs: 'tenant.settings.read',
+        render: () => <OrgSecrets />,
+        preload: SecretsSection.ahead,
+      },
     ],
   },
   {
@@ -475,6 +492,32 @@ export const NAV: readonly NavSection[] = [
         render: () => later(ProvidersSection),
         preload: ProvidersSection.ahead,
       },
+      // The organization's own sign-in: single sign-on (3.6 d3) and email domains (d2); a site administrator has them on
+      // each organization's page.
+      {
+        key: 'sso',
+        orgOnly: true,
+        label: tc.tabs.security.sso,
+        render: () => later(OrgDomains),
+        preload: OrgDomains.ahead,
+      },
+      // Its identity provider's SCIM client (5.10): the switch, the address and the tokens.
+      {
+        key: 'scim',
+        orgOnly: true,
+        needs: 'tenant.settings.write',
+        label: tscim.tab,
+        render: () => later(OrgScim),
+        preload: OrgScim.ahead,
+      },
+      // Its own captcha provider (3.6).
+      {
+        key: 'captcha',
+        orgOnly: true,
+        label: tm.orgCaptcha.tab,
+        render: () => later(OrgCaptcha),
+        preload: OrgCaptcha.ahead,
+      },
       {
         key: 'access',
         needs: 'tenant.tokens.read',
@@ -482,6 +525,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(AccessPanel),
         preload: AccessPanel.ahead,
       },
+      ...settingsTab('security'),
     ],
   },
   {
@@ -490,7 +534,10 @@ export const NAV: readonly NavSection[] = [
     group: 'settings',
     Icon: Mail,
     siteOnly: true,
-    tabs: [{ key: 'mail', label: tc.sections.mail, render: () => later(MailPanel), preload: MailPanel.ahead }],
+    tabs: [
+      { key: 'mail', label: tc.sections.mail, render: () => later(MailPanel), preload: MailPanel.ahead },
+      ...settingsTab('mail', false),
+    ],
   },
   // The services that carry notices to closed apps and browsers.
   {
@@ -549,6 +596,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(LinksPanel),
         preload: LinksPanel.ahead,
       },
+      ...settingsTab('links', false),
     ],
   },
   {
@@ -573,6 +621,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(IpPlacesPanel),
         preload: IpPlacesPanel.ahead,
       },
+      ...settingsTab('audit'),
     ],
   },
   {
@@ -609,6 +658,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(WordsPanel),
         preload: WordsPanel.ahead,
       },
+      ...settingsTab('reports'),
     ],
   },
   {
@@ -653,6 +703,7 @@ export const NAV: readonly NavSection[] = [
         render: () => later(OrgFeedback),
         preload: OrgFeedback.ahead,
       },
+      ...settingsTab('feedback'),
     ],
   },
   {
@@ -670,17 +721,32 @@ export const NAV: readonly NavSection[] = [
         render: () => later(JobsPanel),
         preload: JobsPanel.ahead,
       },
+      {
+        key: 'secrets',
+        label: tc.tabs.status.secrets,
+        needs: 'site.settings.manage',
+        render: () => later(SecretsSection),
+        preload: SecretsSection.ahead,
+      },
+      ...settingsTab('status', false),
     ],
   },
 ]
 
 // What an emergency proof opens (docs/api.md, "Emergency accounts"): the organization's members and invitations, its
-// settings and its sign-in (providers and domains), and its audit log. Everything else of the console reads spaces,
-// people, storage or content, which the proof does not reach; the server refuses it, and it is not offered.
-const EMERGENCY_TABS: Record<string, readonly string[]> = {
-  users: ['all', 'invites'],
-  settings: [...GROUP_IDS, 'signin'],
-  audit: ['audit'],
+// rows of settings, its sign-in (providers and domains), its secrets, and its audit log. Everything else of the console
+// reads spaces, people, storage or content, which the proof does not reach; the server refuses it, and it is not offered.
+// The settings tabs and "general" ask only for the organization's settings (and its logo and secrets).
+const EMERGENCY_TABS: Partial<Record<AdminSection, readonly string[]>> = {
+  users: ['all', 'invites', 'settings'],
+  spaces: ['settings'],
+  storage: ['settings'],
+  exports: ['settings'],
+  reports: ['settings'],
+  feedback: ['settings'],
+  security: ['sso', 'settings'],
+  audit: ['audit', 'settings'],
+  settings: ['general', 'secrets'],
 }
 export function emergencyNav(sections: NavSection[]): NavSection[] {
   return sections
@@ -688,39 +754,14 @@ export function emergencyNav(sections: NavSection[]): NavSection[] {
     .map((s) => ({ ...s, tabs: s.tabs.filter((t) => EMERGENCY_TABS[s.key]!.includes(t.key)) }))
 }
 
-const WELCOME: NavTab = {
-  key: 'welcome',
-  label: tw.tab,
-  render: () => later(WelcomePanel),
-  preload: WelcomePanel.ahead,
-}
-const SECRETS: NavTab = {
-  key: 'secrets',
-  label: '密钥',
-  needs: 'site.settings.manage',
-  render: () => later(SecretsSection),
-  preload: SecretsSection.ahead,
-}
-
-// What this administrator may open. `org`: the console is an organization's (not the site's, nor the default tenant's,
-// which is no organization).
-export function navFor(site: boolean, org = !site): NavSection[] {
-  return NAV.filter((s) => (site || !s.siteOnly) && (org || !s.orgOnly)).map((s) => ({
-    ...s,
-    tabs: [
-      ...s.tabs.filter((t) => (site || !t.siteOnly) && (org || !t.orgOnly)),
-      ...(site && s.key === 'users' ? [WELCOME] : []),
-      ...(site && s.key === 'status' ? [SECRETS] : []),
-      ...(site && s.key in SETTING_PLACES
-        ? [
-            {
-              key: 'options',
-              label: tc.sections.settings,
-              needs: 'site.settings.manage' as const,
-              render: () => <SectionSettings key={s.key} id={s.key} />,
-            },
-          ]
-        : []),
-    ],
-  }))
+// What this administrator may open. `org`: the console is an organization's (not the site's, nor the default
+// organization's, which is none). The default organization's console (`inDefault`) has the section of settings, as the
+// one page that says whose settings it follows (AdminRoute).
+export function navFor(site: boolean, org = !site, inDefault = false): NavSection[] {
+  return NAV.filter((s) => (site || !s.siteOnly) && (org || !s.orgOnly || (inDefault && s.key === 'settings'))).map(
+    (s) => ({
+      ...s,
+      tabs: s.tabs.filter((t) => (site || !t.siteOnly) && (org || !t.orgOnly)),
+    }),
+  )
 }

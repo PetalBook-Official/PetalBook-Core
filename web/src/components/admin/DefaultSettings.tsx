@@ -2,7 +2,6 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { tt } from '@/i18n/tenants'
 import { adminPath } from '@/lib/urls'
-import { GROUP_IDS } from './settings/categories'
 import { CARD_EDGE } from '@/lib/density'
 
 // The default organization's settings: it has none of its own (it follows the site's, and the server refuses every
@@ -15,7 +14,7 @@ export function DefaultSettings({ link }: { link: boolean }) {
       <p className="text-muted-foreground">{tt.scope.defaultSettings.body}</p>
       {link && (
         <Button
-          render={<Link to={adminPath('settings', GROUP_IDS[0])} />}
+          render={<Link to={adminPath('users', 'settings')} />}
           nativeButton={false}
           variant="outline"
           className="w-fit"
