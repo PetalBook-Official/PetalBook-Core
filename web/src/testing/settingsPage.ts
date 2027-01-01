@@ -1,4 +1,5 @@
 import { act } from 'react'
+import { orgPlace, sitePlace } from '@/components/admin/settings/places'
 import { click, settle } from './harness'
 
 // The Settings page saves as one (components/admin/settings): a changed row is marked, and the save bar at the bottom
@@ -89,4 +90,22 @@ export async function revealSetting(key: string) {
   await settle(() => line() !== null || fold() !== null, `the setting ${key}`)
   const closed = fold()?.querySelector(':scope > button[aria-expanded="false"]')
   if (closed) await click(closed)
+}
+
+// Where a setting's line is: on the page of its subject at the site, and for an organization on the part of its page
+// that holds it, as the site sees it.
+export function settingAddress(key: string, org?: string) {
+  if (org === undefined) {
+    const { section, tab } = sitePlace(key)!
+    return `/admin/${section}/${tab}`
+  }
+  const { section } = orgPlace(key)!
+  return `/admin/tenants/${org}/settings?group=${section === 'settings' ? 'general' : section}`
+}
+
+// The line of a setting on the page that is drawn, opened.
+export async function openSetting(key: string, org?: string) {
+  await revealSetting(key)
+  await openLine(org === undefined ? `site:${key}` : `tenant:${org}:${key}`)
+  return document.querySelector<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)!
 }
