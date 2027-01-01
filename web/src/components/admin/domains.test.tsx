@@ -280,6 +280,19 @@ describe("a tenant's email domains", () => {
     expect(document.body.textContent).toContain(tdom.joinRole.title)
   })
 
+  it.each([
+    ['the site', (id: string) => `/admin/tenants/${id}/signin`],
+    ['its own console', (id: string) => `/admin/t/${id}/security/sso`],
+  ])('the role of people who join by domain can be set with no verified domain, from %s', async (_, path) => {
+    await open(path)
+    await settle(() => document.querySelector('[data-slot="join-role"]') !== null, 'the role setting')
+    const select = document.querySelector<HTMLSelectElement>('[data-slot="join-role"] select')!
+    expect(select.disabled).toBe(false)
+    await type(select, 'viewer')
+    await settle(() => document.body.textContent!.includes(tdom.joinRole.saved), 'saved')
+    expect(document.querySelectorAll('[data-slot="join-role"]')).toHaveLength(1)
+  })
+
   it("the site's list shows each state as a dot, keeps transfer under the menu, and narrows by state with a chip", async () => {
     await open(
       () => '/admin/tenants/domains',
