@@ -16,7 +16,7 @@ export const guestsEn: GuestsMessages = {
     },
     paused: 'This page does not accept edits from guests at the moment.',
     pausedText: 'This page does not accept edits from guests at the moment. You can copy your unsaved text.',
-    held: 'The text you typed earlier could not be written into this page. You can copy it and keep it yourself.',
+    held: 'Your text could not be written into this page. You can copy it.',
     content: 'Guests cannot add pictures from other sites, or add or change diagrams. Remove them and try again.',
     noFiles: 'Guests cannot add files.',
     resume: 'Answer the question again to go on saving.',
