@@ -9,14 +9,14 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/tats-u/goldmark-cjk-friendly/v2 v2.0.3
-	github.com/yuin/goldmark v1.8.7
+	github.com/yuin/goldmark v1.8.8
 	go.yaml.in/yaml/v4 v4.0.0
-	golang.org/x/crypto v0.59.0
-	golang.org/x/image v0.48.0
-	golang.org/x/sys v0.50.0
-	golang.org/x/text v0.44.0
-	modernc.org/libc v1.80.1
-	modernc.org/sqlite v1.63.0
+	golang.org/x/crypto v0.62.0
+	golang.org/x/image v0.49.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/text v0.45.0
+	modernc.org/libc v1.83.5
+	modernc.org/sqlite v1.64.0
 )
 
 require (
@@ -27,5 +27,5 @@ require (
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	modernc.org/mathutil v1.7.1 // indirect
-	modernc.org/memory v1.13.1 // indirect
+	modernc.org/memory v1.13.2 // indirect
 )
