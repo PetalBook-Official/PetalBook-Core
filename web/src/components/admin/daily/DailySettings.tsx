@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch'
 import { t } from '@/i18n'
 import { draftsFrom } from '@/lib/dailySettings'
 import { BlockError, BlockPart, Changed } from '../settings/Changed'
+import { LayerRules } from '../settings/LayerRule'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '../settings/draft'
 import { buildDefault, sameDefault, stateOfDefault, type DefaultState } from './defaultState'
 import { DefaultEditor } from './DefaultEditor'
@@ -128,43 +129,45 @@ function Form({ data }: { data: AdminDaily }) {
       <BlockPart id={partId('allow')}>
         <SettingsSection title={d.allowTitle}>
           <BlockError id={partId('allow')} />
-          <SettingsRows>
-            <SettingsRow
-              inline
-              title={d.allowOwn}
-              help={d.allowOwnHelp}
-              controlId="daily-allow-own"
-              changed={changedFields.includes('own')}
-            >
-              <Switch
-                id="daily-allow-own"
-                checked={v.own}
-                disabled={saving}
-                onCheckedChange={(on) => form.set({ own: on })}
-              />
-            </SettingsRow>
-            <SettingsRow
-              inline
-              title={d.allowApi}
-              help={d.allowApiHelp}
-              controlId="daily-allow-api"
-              changed={changedFields.includes('api')}
-            >
-              <Switch
-                id="daily-allow-api"
-                checked={v.api}
-                disabled={saving}
-                onCheckedChange={(on) => form.set({ api: on })}
-              />
-            </SettingsRow>
-          </SettingsRows>
+          <div data-edits="daily.own daily.api">
+            <SettingsRows>
+              <SettingsRow
+                inline
+                title={d.allowOwn}
+                help={d.allowOwnHelp}
+                controlId="daily-allow-own"
+                changed={changedFields.includes('own')}
+              >
+                <Switch
+                  id="daily-allow-own"
+                  checked={v.own}
+                  disabled={saving}
+                  onCheckedChange={(on) => form.set({ own: on })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                inline
+                title={d.allowApi}
+                help={d.allowApiHelp}
+                controlId="daily-allow-api"
+                changed={changedFields.includes('api')}
+              >
+                <Switch
+                  id="daily-allow-api"
+                  checked={v.api}
+                  disabled={saving}
+                  onCheckedChange={(on) => form.set({ api: on })}
+                />
+              </SettingsRow>
+            </SettingsRows>
+          </div>
         </SettingsSection>
       </BlockPart>
 
       <BlockPart id={partId('languages')}>
         <SettingsSection title={d.languagesTitle} description={d.languagesHelp}>
           <Changed on={changedFields.includes('languages')}>
-            <div className="grid gap-3 min-w-0">
+            <div className="grid gap-3 min-w-0" data-edits="daily.languages">
               <ul className="flex flex-wrap items-center gap-1.5" aria-label={d.languagesTitle}>
                 <li className="rounded-full border px-2.5 py-0.5 text-sm text-muted-foreground">{d.allLanguages}</li>
                 {v.languages.map((l) => (
@@ -206,7 +209,7 @@ function Form({ data }: { data: AdminDaily }) {
       <BlockPart id={partId('default')}>
         <SettingsSection title={d.defaultTitle} description={d.defaultHelp}>
           <Changed on={defChanged}>
-            <div className="grid gap-3 min-w-0">
+            <div className="grid gap-3 min-w-0" data-edits="daily.default">
               <DefaultEditor
                 state={v.def}
                 onChange={(patch) => form.set({ def: { ...v.def, ...patch } })}
@@ -223,6 +226,15 @@ function Form({ data }: { data: AdminDaily }) {
           <BlockError id={partId('default')} />
         </SettingsSection>
       </BlockPart>
+
+      {/* The values go first: what an organization may do is said of them. */}
+      <LayerRules
+        keys={['daily.own', 'daily.api', 'daily.default']}
+        after={(key) => {
+          const part = partOfKey(key)
+          return parts.has(part) ? partId(part) : undefined
+        }}
+      />
     </div>
   )
 }
