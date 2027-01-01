@@ -106,15 +106,15 @@ export const onboardEn: OnboardMessages = {
       action: 'Connect',
     },
     repo: {
-      title: 'Choose a repository, or let PetalBook create one',
-      what: 'Press Open sync settings, then Change and Your own repository: choose an empty repository you have, or let PetalBook create a new one under your account.',
+      title: 'Connect an empty repository',
+      what: 'Create an empty repository on the platform first. Then press Open sync settings, Change and Your own repository, and enter or choose that repository.',
       authorize:
         'On the platform’s authorization page, give PetalBook read and write access (contents) to this one repository only; it does not need all of them.',
       action: 'Open sync settings',
     },
     sync: {
       title: 'Wait for the first sync',
-      what: 'Once connected, the space syncs once, and when its state says Synced you are done. There is nothing more to do.',
+      what: 'Once connected, the space syncs once, and when its state says OK you are done. There is nothing more to do.',
     },
     left: (n: number) => (n === 1 ? 'One step left' : `${n} steps left`),
     helpTitle: 'Stuck?',

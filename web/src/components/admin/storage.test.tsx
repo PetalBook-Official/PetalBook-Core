@@ -12,6 +12,7 @@ import { ta } from '@/i18n/admin'
 import { tc } from '@/i18n/console'
 import { dayToCome } from '@/lib/time'
 import { ts } from '@/i18n/storage'
+import { tor } from '@/i18n/ownRepo'
 import { tt } from '@/i18n/tenants'
 import {
   byLabel,
@@ -107,6 +108,11 @@ const storagePage = (delay?: (method: string) => number) =>
 
 const select = (label: string) => byLabel(label) as HTMLSelectElement
 const values = (label: string) => [...select(label).options].map((o) => o.value)
+// The levels of the notes (the first choice) and, set apart, of the attachments: one radio button each.
+const choice = (n = 0) => document.querySelectorAll<HTMLElement>('[data-slot="level-choice"]')[n]
+const radio = (level: string, n = 0) => choice(n)!.querySelector<HTMLInputElement>(`[data-level="${level}"] input`)!
+const chosen = (n = 0) => choice(n)!.querySelector<HTMLInputElement>('input:checked')!.closest('label')!.dataset.level
+const choose = (level: string, n = 0) => click(radio(level, n))
 // The page of a site whose level is already this one.
 const storedLevel = (level: 'new' | 'all') =>
   mount(routes, {
@@ -126,7 +132,7 @@ describe('the storage page', () => {
     const input = (label: string) => byLabel(label) as HTMLInputElement
     expect(input(ts.admin.remotes.graceDays).value).toBe('30')
     expect(input(ts.admin.local.maxBytes).value).toBe('')
-    expect(select(ts.admin.remotes.scope).value).toBe('suggest')
+    expect(chosen()).toBe('suggest')
     expect(select(ts.admin.remotes.require).value).toBe('any')
     // Nothing is asked: no platform and no days to choose.
     expect(select(ts.admin.remotes.require).disabled).toBe(true)
@@ -134,32 +140,46 @@ describe('the storage page', () => {
     expect(text()).toContain(ts.admin.git('2.53.0', true))
   })
 
-  it('puts the level first, offers off, suggest and new, and explains the one chosen', async () => {
+  it('offers the four levels, says what each does, and takes the platform and days only when one asks', async () => {
     m = await storagePage()
-    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
-    const row = byLabel(ts.admin.remotes.scope)!.closest('[data-slot="settings-row"]')!
-    expect(row.parentElement!.firstElementChild).toBe(row)
-    expect(values(ts.admin.remotes.scope)).toEqual(['off', 'suggest', 'new'])
-    expect(values(ts.admin.remotes.require)).not.toContain('')
-    expect(row.textContent).toContain(ts.admin.remotes.scopeHelp.suggest)
-    await type(select(ts.admin.remotes.scope), 'off')
-    expect(row.textContent).toContain(ts.admin.remotes.scopeHelp.off)
+    await settle(() => choice() !== undefined, 'the form')
+    for (const level of ['off', 'suggest', 'new', 'all'] as const) {
+      expect(radio(level)).toBeTruthy()
+      expect(choice()!.textContent).toContain(ts.admin.remotes.scopeHelp[level])
+    }
+    await choose('off')
     expect(select(ts.admin.remotes.require).disabled).toBe(true)
-    await type(select(ts.admin.remotes.scope), 'new')
-    expect(row.textContent).toContain(ts.admin.remotes.scopeHelp.new)
+    await choose('all')
     expect(select(ts.admin.remotes.require).disabled).toBe(false)
     expect((byLabel(ts.admin.remotes.graceDays) as HTMLInputElement).disabled).toBe(false)
   })
 
-  it('offers every space only where it is what is stored', async () => {
-    m = await storedLevel('all')
-    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
-    expect(values(ts.admin.remotes.scope)).toEqual(['off', 'suggest', 'new', 'all'])
-    expect(select(ts.admin.remotes.scope).value).toBe('all')
-    expect(select(ts.admin.remotes.require).disabled).toBe(false)
-    // Choosing another keeps it there to go back to.
-    await type(select(ts.admin.remotes.scope), 'new')
-    expect(values(ts.admin.remotes.scope)).toContain('all')
+  it('says nothing of attachments until they are set apart, and sends none of their values while joined', async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    expect(choice(1)).toBeUndefined()
+    expect(text()).not.toContain(tor.rules.assetsHelp)
+    await choose('new')
+    await settle(() => document.querySelector('[data-slot="storage-preview"]') !== null, 'the preview')
+    expect(document.querySelector('[data-slot="storage-preview"]')!.textContent).not.toContain(tor.rules.assetsLabel)
+    await savePage()
+    await settle(() => puts().length === 1, 'the save')
+    expect(puts()).toEqual([['rules', { remotes: { scope: 'new' } }]])
+  })
+
+  it('writes both levels in one request when attachments are set apart', async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    await click(byLabel(tor.rules.separate) as HTMLElement)
+    await settle(() => choice(1) !== undefined, "the attachments' levels")
+    // They begin as the notes are.
+    expect(chosen(1)).toBe('suggest')
+    await choose('all', 1)
+    await type(byLabel(tor.rules.assetsDays) as HTMLInputElement, '45')
+    await settle(() => document.querySelector('[data-slot="storage-preview"]') !== null, 'the preview')
+    await savePage()
+    await settle(() => puts().length === 1, 'the save')
+    expect(puts()).toEqual([['rules', { assets: { separate: true, scope: 'all', graceDays: 45 } }]])
   })
 
   it('writes the level, the platform and the days in one request, and shows how many spaces it touches', async () => {
@@ -171,8 +191,8 @@ describe('the storage page', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
-    await type(select(ts.admin.remotes.scope), 'new')
+    await settle(() => choice() !== undefined, 'the form')
+    await choose('new')
     await settle(() => values(ts.admin.remotes.require).includes('github'), 'the platform')
     await type(select(ts.admin.remotes.require), 'github')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
@@ -197,9 +217,9 @@ describe('the storage page', () => {
 
   it('writes the level and the days together when it stops asking', async () => {
     m = await storedLevel('new')
-    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    await settle(() => choice() !== undefined, 'the form')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
-    await type(select(ts.admin.remotes.scope), 'suggest')
+    await choose('suggest')
     await savePage()
     await settle(() => puts().length === 1, 'the save')
     expect(puts()).toEqual([['rules', { remotes: { scope: 'suggest', graceDays: 10 } }]])
@@ -207,10 +227,10 @@ describe('the storage page', () => {
 
   it('drops what was typed for a level that was only tried', async () => {
     m = await storagePage()
-    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
-    await type(select(ts.admin.remotes.scope), 'new')
+    await settle(() => choice() !== undefined, 'the form')
+    await choose('new')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
-    await type(select(ts.admin.remotes.scope), 'suggest')
+    await choose('suggest')
     expect((byLabel(ts.admin.remotes.graceDays) as HTMLInputElement).value).toBe('30')
     expect(saveBar()).toBeNull()
   })
@@ -227,7 +247,7 @@ describe('the storage page', () => {
 
   it('marks the fields that differ, and Discard puts them back without a request', async () => {
     m = await storagePage()
-    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    await settle(() => choice() !== undefined, 'the form')
     const mark = (label: string) =>
       byLabel(label)!.closest('[data-slot="settings-row"]')!.querySelector('[data-slot="changed-mark"]')
     expect(mark(ts.admin.local.maxBytes)).toBeNull()
@@ -236,7 +256,7 @@ describe('the storage page', () => {
     // Typed back to what the server has: no change.
     await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '')
     expect(saveBar()).toBeNull()
-    await type(select(ts.admin.remotes.scope), 'new')
+    await choose('new')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
     await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '5')
     await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
@@ -256,15 +276,15 @@ describe('the storage page', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
-    await type(select(ts.admin.remotes.scope), 'new')
+    await settle(() => choice() !== undefined, 'the form')
+    await choose('new')
     await settle(() => values(ts.admin.remotes.require).includes('github'), 'the platform')
     await type(select(ts.admin.remotes.require), 'github')
     await savePage()
-    await settle(() => text().includes(ts.admin.errors.codes.provider_not_configured), 'the refusal')
+    await settle(() => choice()!.textContent!.includes(tor.rules.refused.noPlatform), 'the refusal')
     // The rules were refused whole, and the form still has what was typed.
     expect(puts()).toEqual([['rules', { remotes: { require: 'github', scope: 'new' } }]])
-    expect(select(ts.admin.remotes.scope).value).toBe('new')
+    expect(chosen()).toBe('new')
     expect(select(ts.admin.remotes.require).value).toBe('github')
   })
 
@@ -327,7 +347,7 @@ describe('the storage page', () => {
   it('refuses numbers outside their ranges before asking the server', async () => {
     m = await storagePage()
     await settle(() => byLabel(ts.admin.remotes.graceDays) !== null, 'the form')
-    await type(select(ts.admin.remotes.scope), 'new')
+    await choose('new')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '400')
     await pressSave()
     await settle(() => text().includes(ts.admin.cache.invalid), 'the message')
@@ -339,7 +359,10 @@ describe('the storage page', () => {
     expect(puts()).toHaveLength(0)
   })
 
-  it.each(['provider_not_configured', 'conflict'] as const)('says why the level is refused: %s', async (code) => {
+  it.each([
+    ['provider_not_configured', tor.rules.refused.noPlatform],
+    ['conflict', tor.rules.refused.noOwnPlace],
+  ] as const)('says why the level is refused, beside it: %s', async (code, reason) => {
     m = await mount(routes, {
       entries: (fx) => {
         fx.fail('PUT', RULES, 409, { code, message: 'raw words' })
@@ -348,11 +371,145 @@ describe('the storage page', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
-    await type(select(ts.admin.remotes.scope), 'new')
+    await settle(() => choice() !== undefined, 'the form')
+    await choose('new')
     await pressSave()
-    await settle(() => text().includes(ts.admin.errors.codes[code]), 'the refusal')
+    await settle(() => choice()!.textContent!.includes(reason), 'the refusal')
     expect(text()).not.toContain('raw words')
+  })
+})
+
+describe('what saving the rules would do', () => {
+  const preview = (over: object) => ({
+    refused: '',
+    stay: 0,
+    own: 0,
+    due: 0,
+    people: 0,
+    organizations: 0,
+    released: 0,
+    ...over,
+  })
+  const answering = (over: object) =>
+    mount(routes, {
+      entries: (fx) => {
+        const stored = fx.call('GET', '/api/admin/storage').body as object
+        fx.reply('GET', '/api/admin/storage', { ...stored, preview: preview(over) })
+        return ['/admin/storage/rules']
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+    })
+  const box = () => document.querySelector('[data-slot="storage-preview"]')
+
+  it('counts before the save, and writes nothing', async () => {
+    m = await answering({ due: 7, people: 5, organizations: 2 })
+    await settle(() => choice() !== undefined, 'the form')
+    expect(box()).toBeNull()
+    await choose('all')
+    await settle(() => box() !== null, 'the preview')
+    expect(box()!.textContent).toContain(tor.rules.due(7, 5, 2))
+    expect(puts()).toHaveLength(0)
+  })
+
+  it('shows a refusal beside the level before the save', async () => {
+    m = await answering({ refused: 'provider_not_configured' })
+    await settle(() => choice() !== undefined, 'the form')
+    await choose('all')
+    await settle(() => choice()!.textContent!.includes(tor.rules.refused.noPlatform), 'the refusal')
+    expect(box()).toBeNull()
+  })
+})
+
+describe('the attachments set apart and back', () => {
+  const apart = async () => {
+    await click(byLabel(tor.rules.separate) as HTMLElement)
+    await settle(() => choice(1) !== undefined, "the attachments' levels")
+  }
+  const days = () => byLabel(tor.rules.assetsDays) as HTMLInputElement
+
+  it('drops the days typed for a level that was only tried', async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    await apart()
+    await choose('new', 1)
+    await type(days(), '45')
+    await choose('suggest', 1)
+    expect(days().value).toBe('30')
+  })
+
+  it('leaves nothing changed when they are joined again', async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    await apart()
+    await choose('all', 1)
+    await type(days(), '45')
+    await click(byLabel(tor.rules.separate) as HTMLElement)
+    await settle(() => saveBar() === null, 'nothing to save')
+  })
+
+  it('puts a refusal that only the save gave beside the part it is about', async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    await apart()
+    m.fx.data.admin.siteBucket.bucket = null
+    await m.qc.invalidateQueries()
+    await choose('all')
+    await choose('off', 1)
+    // The preview read before the site changed did not refuse; the save does, with a code and no more.
+    m.fx.fail('PUT', RULES, 409, { code: 'conflict', message: 'raw words' })
+    await savePage()
+    await settle(() => choice(1)!.textContent!.includes(tor.rules.refused.noBucket), 'beside the attachments')
+    expect(choice()!.textContent).not.toContain(tor.rules.refused.noBucket)
+  })
+
+  const refusedOnSave = async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    await choose('new')
+    m.fx.fail('PUT', RULES, 409, { code: 'conflict', message: 'raw words' }, { times: 1 })
+    await savePage()
+    await settle(() => document.querySelector('[data-slot="level-refused"]') !== null, 'the refusal')
+  }
+  const refused = () => document.querySelector('[data-slot="level-refused"]')
+
+  it('takes the refusal of a save away with Discard', async () => {
+    await refusedOnSave()
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    await settle(() => refused() === null, 'the refusal gone')
+  })
+
+  it('takes the refusal of a save away once it is saved', async () => {
+    await refusedOnSave()
+    await savePage()
+    await settle(() => saveBar() === null, 'saved')
+    await settle(() => refused() === null, 'the refusal gone')
+  })
+
+  it('draws no line between the days and the platform', async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    expect(byLabel(ts.admin.remotes.require)!.closest('[class*="divide-"]')).toBeNull()
+  })
+
+  it('names the two groups of what saving would do, with no prefix on a line', async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    await apart()
+    const counts = { stay: 0, own: 0, due: 2, released: 0, exempt: 0, people: 1, organizations: 0 }
+    m.fx.reply('GET', '/api/admin/storage', {
+      ...(m.fx.call('GET', '/api/admin/storage').body as object),
+      preview: { refused: '', ...counts, assets: { ...counts, inHistory: 0 } },
+    })
+    await choose('all')
+    await choose('all', 1)
+    const box = () => document.querySelector('[data-slot="storage-preview"]')
+    await settle(() => (box()?.querySelectorAll('h5').length ?? 0) === 2, 'both groups')
+    expect([...box()!.querySelectorAll('h5')].map((h) => h.textContent)).toEqual([
+      tor.rules.notesLabel,
+      tor.rules.assetsLabel,
+    ])
+    expect(box()!.textContent).not.toContain(`${tor.rules.assetsLabel}：`)
   })
 })
 

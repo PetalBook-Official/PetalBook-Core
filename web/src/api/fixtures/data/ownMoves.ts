@@ -47,7 +47,7 @@ export interface OwnMoveRec {
   owner: string
   // When it gets its turn.
   since: number
-  play: 'ok' | 'large' | 'taken'
+  play: 'ok' | 'large' | 'taken' | 'history'
   canceled?: boolean
   // What it did has been written to the space.
   applied?: boolean
@@ -97,7 +97,8 @@ export function missingOf(d: FixtureData, s: SpaceData): MissingPart[] {
   const at = d.area.remotes[s.info.id]
   const out: MissingPart[] = []
   if (!at?.remote) out.push('notes')
-  if (sizesOf(d, s).assetFiles > 0 && !at?.assets && (!at?.remote || s.apart)) out.push('assets')
+  // One without any attachment lacks a repository for them all the same, though it is not asked for one.
+  if (!at?.assets && (!at?.remote || s.apart)) out.push('assets')
   return out
 }
 
@@ -114,8 +115,9 @@ export function lastDaysOf(d: FixtureData, s: SpaceData) {
 export function noticesOf(d: FixtureData, id: string, at: number) {
   const s = d.spaces.find((x) => x.info.id === id)
   const days = s ? lastDaysOf(d, s) : { deadline: null, assetsDeadline: null }
+  const required = d.admin.settings.find((x) => x.key === 'storage.remotes.require')?.site.value as string | undefined
   const notice = (deadline: string | null): RemoteNotice | null =>
-    deadline ? { required: 'any', deadline, overdue: Date.parse(deadline) < at } : null
+    deadline ? { required: required || 'any', deadline, overdue: Date.parse(deadline) < at } : null
   return { remote: notice(days.deadline), assetsRemote: notice(days.assetsDeadline) }
 }
 
@@ -186,6 +188,7 @@ export function moveOf(d: FixtureData, m: OwnMoveRec, at: number): OwnMove {
   if (m.play !== 'ok' && share >= FAIL_AT) {
     Object.assign(out, { state: 'failed', step: 'create' })
     if (m.play === 'taken') return { ...out, code: 'name_taken', retryable: true }
+    if (m.play === 'history') return { ...out, code: 'history_incomplete', retryable: false }
     const files = [{ path: 'assets/6JHSN35C73/film-cb1ad211.mp4', bytes: 157286400 }]
     return { ...out, code: 'attachments_too_large', retryable: false, limit: TOO_LARGE_LIMIT, count: 1, files }
   }

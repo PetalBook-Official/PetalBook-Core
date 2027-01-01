@@ -4,16 +4,15 @@ export const storageZhCN: StorageMessages = {
   admin: {
     section: '存储',
     title: '存储',
-    intro:
-      '服务器磁盘的使用规则：空间是否必须跟随远端仓库、没有远端的空间的大小上限、闲置空间的副本何时清除。不在远端的内容永远不会被删除。',
+    intro: '不在远端的内容永远不会被删除。',
     loadFailed: '无法读取存储设置',
     save: '保存存储规则',
     saveFailed: '无法保存',
     git: (version, partial) =>
       `Git ${version}。${partial ? '支持部分克隆。' : '版本低于 2.44，不支持部分克隆；闲置空间的副本仍可清除。'}`,
     remotes: {
-      title: '远端仓库',
-      help: '跟随远端仓库的空间，其页面在远端另有一份，因此服务器可以清除本机的副本。',
+      title: '笔记和附件存放在哪里',
+      help: '站点强制时以站点为准，其次是组织的设置，否则由用户选择。',
       require: '平台',
       requireOptions: { any: '允许的主机上的任何仓库', provider: (name: string) => `仅限 ${name}` },
       requireHelp:

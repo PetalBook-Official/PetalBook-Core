@@ -1871,8 +1871,10 @@ export function useAssetsRemote(space: string, enabled = true) {
       try {
         const before = qc.getQueryData<AssetsRemote | null>(keys.assetsRemote(space))?.move
         const v = await spaceApi(space).getAssetsRemote(signal)
-        if (before && before.state !== 'done' && v.move?.state === 'done')
-          void qc.invalidateQueries({ queryKey: keys.spaces })
+        const ended = before && before.state !== 'done' && before.state !== 'failed' ? v.move?.state : undefined
+        if (ended === 'done') void qc.invalidateQueries({ queryKey: keys.spaces })
+        // A move lists what it went without, at its switch or before it stops.
+        if (ended === 'done' || ended === 'failed') void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
         return v
       } catch (e) {
         if (e instanceof ApiError && e.code === 'not_found') return null
@@ -1923,6 +1925,14 @@ export function useMissingAssets(space: string, enabled = true) {
   })
 }
 
+export function useRemoveMissingAssets(space: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).removeMissingAssets(),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.missingAssets(space) }),
+  })
+}
+
 export function useConnectAssets(space: string) {
   const put = useAssetsCache(space)
   const qc = useQueryClient()
@@ -1933,7 +1943,10 @@ export function useConnectAssets(space: string) {
       put(v)
       void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
     },
-    onError: (e) => lookAgainAtAssets(qc, space, e),
+    onError: (e) => {
+      void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
+      return lookAgainAtAssets(qc, space, e)
+    },
   })
 }
 export function useDisconnectAssets(space: string) {

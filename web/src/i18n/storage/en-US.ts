@@ -3,16 +3,15 @@ export const storageEn = {
   admin: {
     section: 'Storage',
     title: 'Storage',
-    intro:
-      'How the server’s disk is used: whether spaces must follow a remote repository, how much a space that has none may take, and when the copy of an idle space is removed. Content that is not on a remote is never deleted.',
+    intro: 'Content that is not on a remote is never deleted.',
     loadFailed: 'Could not load the storage settings',
     save: 'Save the storage rules',
     saveFailed: 'Could not save',
     git: (version: string, partial: boolean) =>
       `Git ${version}. ${partial ? 'It supports partial clones.' : 'It is older than 2.44 and does not support partial clones; idle spaces can still be evicted.'}`,
     remotes: {
-      title: 'Remote repositories',
-      help: 'A space that follows a remote repository is never the only copy of its pages, so the server may drop its own copy.',
+      title: 'Where notes and attachments are stored',
+      help: 'A rule the site enforces wins, then the organization’s; otherwise the user chooses.',
       require: 'Platform',
       requireOptions: {
         any: 'Any allowed host',
