@@ -1,6 +1,7 @@
 // The search of the administration, within the scope that is shown: the whole site, or one organization.
 
 import { useNavigate } from 'react-router'
+import { useTenant as usePlace } from '@/components/layout/TenantProvider'
 import { useSiteSettings, useTenant, useTenantSettings } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import type { Entry } from '@/components/find/types'
@@ -23,9 +24,10 @@ export function useAdminFind(sections: NavSection[]) {
   const tenant = site ? '' : (scope ?? own?.id ?? '')
   // The default organization has no layer of its own.
   const organization = tenant === HOME_TENANT ? '' : tenant
-  // The settings are read at the first use of the field, and only where the page of settings is listed.
+  // The settings are read at the first use of the field, and only where a tab of settings is listed.
   const [used, setUsed] = useState(false)
-  const wanted = used && sections.some((s) => s.key === 'settings')
+  const emergency = usePlace().emergency !== null
+  const wanted = used && sections.some((s) => s.key === 'settings' || s.tabs.some((x) => x.key === 'settings'))
   const siteSettings = useSiteSettings(wanted && site)
   const tenantSettings = useTenantSettings(organization, wanted)
   const named = useTenant(wanted && organization ? organization : null).data?.name ?? own?.name ?? ''
@@ -47,6 +49,8 @@ export function useAdminFind(sections: NavSection[]) {
       path,
       thirdParty,
       keys: rows.map((s) => s.key),
+      site,
+      emergency,
       organization: organization ? { name: named } : undefined,
     }),
   )

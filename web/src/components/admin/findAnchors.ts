@@ -8,6 +8,8 @@ import type { Shown } from './thirdParty/held'
 // What of a page is there for this administrator. A context that says nothing of it has all; one that does has what it
 // names, so that nothing is listed before it is known and then taken away.
 export interface AnchorContext {
+  // Whether the console is the whole site's; unsaid, both are listed.
+  site?: boolean
   thirdParty?: Partial<Record<keyof Shown, boolean>>
 }
 const part =
@@ -42,27 +44,13 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext
   'storage/site': [{ at: (w) => w.siteStorage.title, help: (w) => w.siteStorage.intro }],
   'storage/bucket': [{ at: (w) => w.bucket.title, help: (w) => w.bucket.intro }],
   'storage/target': [{ at: (w) => w.storageTarget.title, help: (w) => w.storageTarget.intro }],
-  'security/signin': [
-    { at: (w) => w.security.login.title, help: (w) => w.security.login.help },
-    { at: (w) => w.security.login.mode },
-    { at: (w) => w.security.login.ssoOnly },
-    { at: (w) => w.security.passkeys.title, help: (w) => w.security.passkeys.help },
-    { at: (w) => w.security.passkeys.enabled },
-    { at: (w) => w.security.passkeys.requireRoles },
-    { at: (w) => w.security.captcha.title, help: (w) => w.security.captcha.help },
-    { at: (w) => w.security.captcha.provider },
-    { at: (w) => w.security.captcha.contexts },
-    { at: (w) => w.security.lockout.title },
-    // (The duration and the scope are not there while lockout is off, nor a site key and a secret for the built-in
-    // captcha: the tab finds those.)
-    { at: (w) => w.security.lockout.enabled },
-    { at: (w) => w.security.limits.title, help: (w) => w.security.limits.help },
-    { at: (w) => w.security.limits.perMinute, help: (w) => w.security.limits.perMinuteHelp },
-    { at: (w) => w.security.limits.maxFailures, help: (w) => w.security.limits.maxFailuresHelp },
-    { at: (w) => w.security.limits.maxAddressFailures, help: (w) => w.security.limits.maxAddressFailuresHelp },
-    { at: (w) => w.security.limits.windowMinutes },
-    { at: (w) => w.security.limits.sessionIdleDays },
-    { at: (w) => w.security.limits.sessionMaxDays, help: (w) => w.security.limits.sessionMaxHelp },
+  // The site's tab is the service and its keys, an organization's its own service; the settings of sign-in are lines,
+  // found by their names.
+  'security/captcha': [
+    { at: (w) => w.security.captcha.title, help: (w) => w.security.captcha.help, when: (c) => c.site !== false },
+    { at: (w) => w.security.captcha.provider, when: (c) => c.site !== false },
+    { at: (w) => w.mail.orgCaptcha.title, when: (c) => c.site !== true },
+    { at: (w) => w.mail.orgCaptcha.test, when: (c) => c.site !== true },
   ],
   'security/access': [
     { at: (w) => w.thirdParty.admin.appsTitle, when: part('level', 'list', 'days') },
@@ -83,7 +71,6 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext
   'settings/hosts': [{ at: (w) => w.hosts.title, help: (w) => w.hosts.help }],
   // (The test of a server, the guides and what the site has not granted come and go: the tab finds those.)
   'settings/mail': [{ at: (w) => w.mail.org.title }],
-  'settings/captcha': [{ at: (w) => w.mail.orgCaptcha.title }, { at: (w) => w.mail.orgCaptcha.test }],
   'settings/daily': [{ at: (w) => w.mail.orgDaily.title, help: (w) => w.mail.orgDaily.help }],
-  'settings/welcome': [{ at: (w) => w.welcome.title }],
+  'users/welcome': [{ at: (w) => w.welcome.title }],
 }

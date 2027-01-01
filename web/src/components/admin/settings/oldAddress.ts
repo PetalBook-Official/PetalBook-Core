@@ -1,7 +1,7 @@
 import type { AdminSection } from '@/lib/urls'
 
-// Where the console's former addresses lead. Settings were a section of their own, in groups, and some pages of storage
-// and sign-in were elsewhere; links, bookmarks and one address the server writes (`/admin/settings/signin`, after a test
+// Where the console's former addresses lead. Settings were a section of their own, in groups, and sign-in's settings were a
+// page; links, bookmarks and one address the server writes (`/admin/settings/signin`, after a test
 // of a sign-in provider) still name them. The rest of the query is kept.
 
 type To = readonly [section: AdminSection, tab: string]
@@ -95,14 +95,6 @@ const UNKNOWN: readonly [To, To] = [
   ['settings', 'general'],
 ]
 
-// The storage pages that became parts of another: the site's only.
-const STORAGE: Record<string, readonly [tab: string, name: string, value: string]> = {
-  rules: ['settings', 'setting', 'storage.remotes.scope'],
-  budget: ['usage', 'open', 'budget'],
-  site: ['connections', 'open', 'site'],
-  bucket: ['connections', 'open', 'bucket'],
-}
-
 export interface NewAddress {
   section: AdminSection
   tab: string
@@ -126,11 +118,6 @@ export function newAddress(
   { site, asDefault = false }: { site: boolean; asDefault?: boolean },
 ): NewAddress | null {
   const q = new URLSearchParams(search)
-  if (section === 'storage' && site && tab !== undefined && Object.hasOwn(STORAGE, tab)) {
-    const [to, name, value] = STORAGE[tab]!
-    q.set(name, value)
-    return { section: 'storage', tab: to, search: written(q) }
-  }
   if (section === 'security' && tab === 'signin')
     return { section: 'security', tab: site ? 'settings' : 'sso', search: written(q) }
   if (section !== 'settings' || asDefault) return null
