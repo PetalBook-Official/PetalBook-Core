@@ -14,11 +14,10 @@
 //     flanking rule that keeps `2 * 3 * 4` and `a ** b ** c` as typed.
 // The patterns end in `$`: input rules look at the text before the cursor.
 //
-// What does not exist here: `***x***` (bold and italic at once) is left as
-// typed, and so is `_x_` inside a word. Neither loses anything; the text
-// round-trips as literal characters.
+// What does not exist here: `_x_` inside a word is left as typed. Nothing is
+// lost; the text round-trips as literal characters.
 
-import { markInputRule } from '@tiptap/core'
+import { InputRule, markInputRule } from '@tiptap/core'
 import Bold from '@tiptap/extension-bold'
 import Italic from '@tiptap/extension-italic'
 import Strike from '@tiptap/extension-strike'
@@ -31,6 +30,8 @@ const inner = (c: string) => `[^\\s${c}](?:[^${c}]*[^\\s${c}])?`
 export const boldStarRule = new RegExp(`(?<!\\*)\\*\\*(${inner('*')})\\*\\*$`)
 export const italicStarRule = new RegExp(`(?<!\\*)\\*(${inner('*')})\\*$`)
 export const strikeRule = new RegExp(`(?<!~)~~(${inner('~')})~~$`)
+// Bold and italic at once.
+export const boldItalicRule = new RegExp(`(?<!\\*)\\*\\*\\*(${inner('*')})\\*\\*\\*$`)
 // Spaces are allowed inside a code span, but not only spaces.
 export const codeRule = /(?<!`)`([^`]*[^`\s][^`]*)`$/
 
@@ -40,6 +41,20 @@ export const italicUnderscoreRule = new RegExp(`${WORD}_(${inner('_')})_$`, 'u')
 
 // Pasted text goes through the Markdown paste in components/editor/paste.ts, and
 // pasted HTML keeps any asterisks it carries as literal text: no paste rules.
+const boldItalic = () =>
+  new InputRule({
+    find: boldItalicRule,
+    handler: ({ state, range, match }) => {
+      const { bold, italic, code } = state.schema.marks
+      const end = range.from + 3 + match[1].length
+      if (!italic || (code && state.doc.rangeHasMark(range.from, range.to, code))) return null
+      const { tr } = state
+      tr.delete(end, range.to).delete(range.from, range.from + 3)
+      tr.addMark(range.from, end - 3, bold.create()).addMark(range.from, end - 3, italic.create())
+      tr.removeStoredMark(bold).removeStoredMark(italic)
+    },
+  })
+
 export const CjkBold = Bold.extend({
   // Marks are ordered in the schema by priority and then by position. These
   // three came from the starter kit, ahead of the link mark; keep that order so
@@ -47,6 +62,7 @@ export const CjkBold = Bold.extend({
   priority: 101,
   addInputRules() {
     return [
+      boldItalic(),
       markInputRule({ find: boldStarRule, type: this.type }),
       markInputRule({ find: boldUnderscoreRule, type: this.type }),
     ]

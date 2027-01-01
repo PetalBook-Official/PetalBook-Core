@@ -9,7 +9,8 @@
   highlighting), tables, images, attachments, horizontal rules, footnotes, math
   formulas (`$…$` and `$$…$$`, drawn with KaTeX and edited as source, see 7.4).
 - Images: paste, drag in, or click to upload; alt text can be filled in.
-- People who know Markdown can type shortcuts such as `#`, `-` and `>` directly.
+- People who know Markdown can type it directly: `#`, `-`, `1)`, `- [ ]`, `>`, `> [!NOTE]`, `[words](address)`, `[^1]`,
+  `***both***`, and `| a | b |` with Enter for a table. Backspace right after gives the typed text back.
 - **Links**: when the cursor is in a link, a small popover appears, where you can
   change the address, change the text, open it, or remove the link. It appears for
   a cursor that was put there (a press, the keyboard), with the focus in the text;

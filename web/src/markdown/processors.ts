@@ -218,6 +218,19 @@ export const printer = unified()
     const definitions = (node: any) => node.value
     toMarkdownExtensions(this).push({ handlers: { emptyLink, definitions } })
   })
+  // See `wholeBoldItalic` in toMdast.ts.
+  .use(function boldItalicWhole(this: Processor) {
+    const boldItalic = (node: any, _parent: any, state: any, info: any) => {
+      const exit = state.enter('strong')
+      const tracker = state.createTracker(info)
+      tracker.move('***')
+      const text = state.containerPhrasing(node, { ...tracker.current(), before: '*', after: '*' })
+      exit()
+      return `***${text}***`
+    }
+    boldItalic.peek = () => '*'
+    toMarkdownExtensions(this).push({ handlers: { boldItalic } })
+  })
   // Text runs on into a list that starts with an empty item or with a number other than 1, unless an empty line parts
   // them. The writer knows this of the list itself, and not of one that starts its first item (`- 3. x`).
   .use(function listsAfterText(this: Processor) {

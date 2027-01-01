@@ -94,8 +94,8 @@ describe('what must not convert', () => {
     expect(typed('****')).toEqual([{ text: '****', marks: [] }])
     expect(typed('``')).toEqual([{ text: '``', marks: [] }])
   })
-  it('bold and italic at once is left as typed', () =>
-    expect(typed('***x***')).toEqual([{ text: '***x***', marks: [] }]))
+  it('three stars are bold and italic at once', () =>
+    expect(typed('***x***')).toEqual([{ text: 'x', marks: ['bold', 'italic'] }]))
   it('not inside a code block', () => {
     fresh({ type: 'doc', content: [{ type: 'codeBlock', content: [{ type: 'text', text: '前' }] }] })
     editor.commands.focus('end')

@@ -137,19 +137,22 @@ img{max-width:100%;height:auto}.cover{width:100%;max-height:18rem;object-fit:cov
 pre,code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);border-radius:4px}code{padding:.1em .3em}code.gap{margin-inline-end:.25em}pre{padding:12px;overflow-x:auto}pre code{padding:0;background:none}
 table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}th,td{border:1px solid var(--line);padding:6px 10px}
 blockquote{margin:1em 0;padding:0 1em;border-left:3px solid var(--line);color:var(--mute)}
-.alert{border-left-color:var(--a);color:inherit}.alert:before{display:block;color:var(--a);font-size:.9em;font-weight:600}
-.alert.note{--a:#0b5fd1}.alert.note:before{content:"Note"}:lang(zh) .alert.note:before{content:"说明"}:lang(zh-TW) .alert.note:before{content:"說明"}
-.alert.tip{--a:#1a7f37}.alert.tip:before{content:"Tip"}:lang(zh) .alert.tip:before{content:"提示"}
-.alert.important{--a:#8250df}.alert.important:before{content:"Important"}:lang(zh) .alert.important:before{content:"重要"}
-.alert.warning{--a:#8a5a00}.alert.warning:before{content:"Warning"}:lang(zh) .alert.warning:before{content:"警告"}
-.alert.caution{--a:#c62828}.alert.caution:before{content:"Caution"}:lang(zh) .alert.caution:before{content:"注意"}
-@media (prefers-color-scheme:dark){.alert.note{--a:#7fb2ff}.alert.tip{--a:#5fd07f}.alert.important{--a:#b794ff}.alert.warning{--a:#e3b341}.alert.caution{--a:#ff8a80}}
 .math.display{overflow-x:auto;margin:1em 0}ul.pages{list-style:none;padding:0}ul.pages li{padding:6px 0;border-bottom:1px solid var(--line)}
 h2.folder{font-size:1rem;color:var(--mute);margin:1.6em 0 .4em}
 footer{padding-top:12px;padding-bottom:32px;color:var(--mute);font-size:.85rem}footer a{color:var(--mute)}
 @media (pointer:coarse){footer a{position:relative}footer a:after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}}
 input[type=checkbox]{margin-right:.4em}
 body.wide header,body.wide main,body.wide footer{max-width:52rem}body.full header,body.full main,body.full footer{max-width:none}`
+
+// alertCSS is for the pages that have a callout: every page carries its style with it.
+const alertCSS = `
+.alert{border-left-color:var(--a);color:inherit}.alert:before{display:block;color:var(--a);font-size:.9em;font-weight:600}
+.alert.note{--a:#0b5fd1}.alert.note:before{content:"Note"}:lang(zh) .alert.note:before{content:"说明"}:lang(zh-TW) .alert.note:before{content:"說明"}
+.alert.tip{--a:#1a7f37}.alert.tip:before{content:"Tip"}:lang(zh) .alert.tip:before{content:"提示"}
+.alert.important{--a:#8250df}.alert.important:before{content:"Important"}:lang(zh) .alert.important:before{content:"重要"}
+.alert.warning{--a:#8a5a00}.alert.warning:before{content:"Warning"}:lang(zh) .alert.warning:before{content:"警告"}
+.alert.caution{--a:#c62828}.alert.caution:before{content:"Caution"}:lang(zh) .alert.caution:before{content:"注意"}
+@media (prefers-color-scheme:dark){.alert.note{--a:#7fb2ff}.alert.tip{--a:#5fd07f}.alert.important{--a:#b794ff}.alert.warning{--a:#e3b341}.alert.caution{--a:#ff8a80}}`
 
 var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="{{.Lang}}">
@@ -279,6 +282,9 @@ func Page(s Site, v View) []byte {
 		}
 	}
 	d.Math = v.Body.HasMath
+	if v.Body.HasAlert {
+		d.CSS += alertCSS
+	}
 	d.Content = template.HTML(v.Body.HTML) //nolint:gosec // rendered by Body: raw HTML is dropped
 	return render(d)
 }

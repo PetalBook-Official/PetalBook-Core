@@ -61,6 +61,8 @@ export async function bootApp(options: {
       window.matchMedia = realMedia
       markSignedIn()
       vi.restoreAllMocks()
+      // What is still being read is read whole first (appScene, closeApp).
+      await vi.dynamicImportSettled()
       vi.resetModules()
     },
   }

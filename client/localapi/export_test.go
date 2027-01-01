@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"petalbook.app/core/engine/export"
@@ -455,17 +457,46 @@ func TestThePlanOfAJobSaysHowLongTheFileIsKept(t *testing.T) {
 	}
 }
 
+// slowReader takes its time for each write.
+type slowReader struct {
+	*httptest.ResponseRecorder
+	takes time.Duration
+}
+
+func (r slowReader) Write(p []byte) (int, error) {
+	time.Sleep(r.takes)
+	return r.ResponseRecorder.Write(p)
+}
+
 // The time an export takes for its files is not the reader's: only a slow
-// reader is cut.
+// reader is cut. The clock is the test's own, as on a busy machine a write to
+// a quick reader can take longer than the guard allows.
 func TestTheRateOfADownloadIsTheReaders(t *testing.T) {
 	t.Parallel()
-	w := httptest.NewRecorder()
-	g := &guardWriter{w: w, rc: http.NewResponseController(w), g: exportGuard{Grace: 20 * time.Millisecond, MinRate: 1 << 30}}
-	for range 2 {
-		time.Sleep(50 * time.Millisecond) // an attachment is fetched
-		if _, err := g.Write([]byte("x")); err != nil {
-			t.Fatal(err)
-		}
+	for _, c := range []struct {
+		name          string
+		fetch, reader time.Duration
+		want          error
+	}{
+		{"slow files", 50 * time.Millisecond, 0, nil},
+		{"a slow reader", 0, 50 * time.Millisecond, errTooSlow},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := slowReader{httptest.NewRecorder(), c.reader}
+				g := &guardWriter{w: w, rc: http.NewResponseController(w), g: exportGuard{Grace: 20 * time.Millisecond, MinRate: 1 << 30}}
+				var err error
+				for range 2 {
+					time.Sleep(c.fetch) // an attachment is fetched
+					if _, err = g.Write([]byte("x")); err != nil {
+						break
+					}
+				}
+				if !errors.Is(err, c.want) {
+					t.Errorf("the download ended with %v, not %v", err, c.want)
+				}
+			})
+		})
 	}
 }
 
