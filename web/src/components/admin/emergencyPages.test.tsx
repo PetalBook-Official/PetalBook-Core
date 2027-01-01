@@ -116,11 +116,7 @@ describe('the administration held by an emergency proof', () => {
     for (const key of TABS) {
       const [section, tab] = key.split('/') as [string, string]
       const link = (to: string) => q(`a[href="/admin/t/${proof.held!.tenant}/${to}"]`)
-      process.stdout.write(`AT ${key} ${m.requests.filter((r) => r.url.includes('/api/admin/spaces')).length}\n`)
       const top = link(section) ?? link(key)
-      process.stdout.write(
-        `URLS ${key} ${[...new Set(m.requests.filter((r) => r.url.startsWith('/api/admin/')).map((r) => r.url))].join(' ')}\n`,
-      )
       await click(top)
       const own = link(key)
       if (own && own !== top) await click(own)
@@ -132,9 +128,6 @@ describe('the administration held by an emergency proof', () => {
         await click(fold)
       for (const row of document.querySelectorAll('[data-slot="admin-page-content"] [data-key]'))
         lines.add(row.getAttribute('data-key')!)
-      process.stdout.write(
-        `PAGE ${key} [${[...document.querySelectorAll('[data-slot="admin-page-content"] [data-key]')].map((r) => r.getAttribute('data-key')).join(' ')}] ${m.requests.filter((r) => r.url.includes('/api/admin/spaces')).length} ${document.querySelector('[data-slot="admin-page-content"]')!.textContent!.slice(0, 60)}\n`,
-      )
     }
     expect([...lines].sort()).toEqual(KEYS.filter((k) => !NOT_LINES.includes(k)))
     // Every request of the administration is one the proof reaches.
