@@ -27,6 +27,8 @@ import { TenantMail } from './TenantMail'
 import { OrgLines, TenantSettings } from './settings/Sections'
 import { SettingsDraft } from './settings/draft'
 import { DefaultSettings } from './DefaultSettings'
+import { SecretsSection } from './SecretsSection'
+import { TenantLogo } from './TenantLogo'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { SpacesPanel } from './SpacesPanel'
 import { ManageAsButton, TenantScope, useAdminPaths } from './TenantScope'
@@ -99,10 +101,15 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     overview: () => <Overview o={o} />,
     members: () => <UsersList />,
     spaces: () => <SpacesPanel />,
-    // The default organization has no settings of its own: it follows the site's, a link away.
+    // The default organization has no settings of its own: it follows the site's, a link away. Its logo and its list of
+    // secrets are no settings, and have no other page.
     settings: () =>
       tenant.id === HOME_TENANT ? (
-        <DefaultSettings link />
+        <SettingsDraft key={tenant.id} className="grid min-w-0 gap-6">
+          <DefaultSettings link />
+          <TenantLogo tenant={tenant.id} name={tenant.name} />
+          <SecretsSection tenant={tenant.id} name={tenant.name} />
+        </SettingsDraft>
       ) : (
         <TenantSettings
           tenant={tenant.id}
