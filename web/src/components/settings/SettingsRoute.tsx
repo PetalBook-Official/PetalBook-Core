@@ -1,5 +1,5 @@
 import { OverList } from '@/components/ui/layerHead'
-import { useCallback, useEffect, useLayoutEffect, type ReactNode, type RefObject, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, type ReactNode, type RefObject, useRef, useState } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_HEAD, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { FindField, FindHits } from '@/components/find/Find'
 import type { Entry } from '@/components/find/types'
@@ -9,7 +9,7 @@ import { ScrollDown } from '@/components/ui/scroll-down'
 import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { ArrowLeft, X } from 'lucide-react'
+import { ArrowLeft, Book, ChevronDown, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import { keys, useAccount, useActiveSpace, useSession } from '@/api/hooks'
@@ -72,7 +72,7 @@ import { LocalSyncPanel } from './LocalRemote'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { MembersPanel } from './MembersPanel'
 import { arrive } from '@/components/ui/arrive'
-import { Rows, useOpening } from '@/components/ui/motion'
+import { Reveal, Rows, useOpening } from '@/components/ui/motion'
 import { useQueryClient } from '@tanstack/react-query'
 import { whenIdle } from '@/lib/preload'
 import { readSection } from './sectionData'
@@ -313,6 +313,16 @@ export default function SettingsRoute() {
     narrow ? list : navRef,
     known.map((s) => s.id),
   )
+  // The sections of the space are folded away while another is open: they come with the one that is opened in them.
+  const inSpace = !listShown && SECTIONS.some((s) => s.id === section && s.group === 'space')
+  const [unfolded, setUnfolded] = useState(inSpace)
+  const [wasInSpace, setWasInSpace] = useState(inSpace)
+  if (wasInSpace !== inSpace) {
+    setWasInSpace(inSpace)
+    if (inSpace) setUnfolded(true)
+  }
+  const fold =
+    session?.mode === 'accounts' && session.user ? { open: unfolded, turn: () => setUnfolded(!unfolded) } : undefined
   const listed = still.map((id) => known.find((s) => s.id === id) ?? SECTIONS.find((s) => s.id === id)!)
   const back = () => {
     ownRef.current = true
@@ -482,6 +492,7 @@ export default function SettingsRoute() {
                 state={inside.state}
                 onBack={close}
                 near={near}
+                fold={fold}
                 search={<FindField find={find} onChoose={choose} />}
                 found={find.searching && find.ready ? <FindHits find={find} onChoose={choose} /> : null}
               />
@@ -509,44 +520,74 @@ export default function SettingsRoute() {
                     <Rows as="div" className="flex flex-col gap-4">
                       {groupsOf(listed).map(({ group, sections }) => (
                         <div key={group} role="group" aria-label={groupTitle(group)}>
-                          <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-                            {groupTitle(group)}
-                            {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
-                          </div>
-                          <Rows className="flex flex-col gap-0.5">
-                            {sections.map((s) => (
-                              <li key={s.id} data-listed={s.id}>
-                                <Link
-                                  {...near(s.id)}
-                                  // A section of the space names it: a new tab has not this one's state.
-                                  to={settingsPath(s.id, group === 'space' ? (listedSpace ?? undefined) : undefined)}
-                                  replace
-                                  state={inside.state}
-                                  // From a page below it the section is a step back.
-                                  onClick={(e) => {
-                                    if (!below || s.id !== section || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-                                      return
-                                    e.preventDefault()
-                                    back()
-                                  }}
-                                  aria-current={s.id === section ? 'page' : undefined}
-                                  ref={(a) => {
-                                    if (
-                                      s.id === section &&
-                                      !acted.current &&
-                                      document.activeElement?.getAttribute('data-slot') === 'settings-dialog'
-                                    )
-                                      a?.focus()
-                                  }}
-                                  className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
-                                >
-                                  <SectionIcon id={s.id} name={session?.user?.name} />
-                                  {t.settingsUi.sections[s.id]}
-                                  {s.id === 'general' && <ProblemDot />}
-                                </Link>
-                              </li>
-                            ))}
-                          </Rows>
+                          {group === 'space' && fold ? (
+                            <button
+                              type="button"
+                              data-slot="space-fold"
+                              aria-expanded={fold.open}
+                              onClick={fold.turn}
+                              className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                            >
+                              <Book aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+                              <span className="shrink-0">{t.remote.spaceSettings}</span>
+                              {!fold.open && <ProblemDot />}
+                              <span className="min-w-0 flex-1 truncate text-right text-xs">{current?.name}</span>
+                              <ChevronDown
+                                aria-hidden="true"
+                                className={`size-3.5 shrink-0 transition-transform duration-base ease-move ${fold.open ? 'rotate-180' : ''}`}
+                              />
+                            </button>
+                          ) : (
+                            <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+                              {groupTitle(group)}
+                              {group === 'space' && current && (
+                                <span className="ml-1 font-normal">· {current.name}</span>
+                              )}
+                            </div>
+                          )}
+                          <Reveal open={group !== 'space' || !fold || fold.open}>
+                            <Rows className={`flex flex-col gap-0.5 ${group === 'space' && fold ? 'pt-0.5' : ''}`}>
+                              {sections.map((s) => (
+                                <li key={s.id} data-listed={s.id}>
+                                  <Link
+                                    {...near(s.id)}
+                                    // A section of the space names it: a new tab has not this one's state.
+                                    to={settingsPath(s.id, group === 'space' ? (listedSpace ?? undefined) : undefined)}
+                                    replace
+                                    state={inside.state}
+                                    // From a page below it the section is a step back.
+                                    onClick={(e) => {
+                                      if (
+                                        !below ||
+                                        s.id !== section ||
+                                        e.metaKey ||
+                                        e.ctrlKey ||
+                                        e.shiftKey ||
+                                        e.altKey
+                                      )
+                                        return
+                                      e.preventDefault()
+                                      back()
+                                    }}
+                                    aria-current={s.id === section ? 'page' : undefined}
+                                    ref={(a) => {
+                                      if (
+                                        s.id === section &&
+                                        !acted.current &&
+                                        document.activeElement?.getAttribute('data-slot') === 'settings-dialog'
+                                      )
+                                        a?.focus()
+                                    }}
+                                    className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+                                  >
+                                    <SectionIcon id={s.id} name={session?.user?.name} />
+                                    {t.settingsUi.sections[s.id]}
+                                    {s.id === 'general' && <ProblemDot />}
+                                  </Link>
+                                </li>
+                              ))}
+                            </Rows>
+                          </Reveal>
                         </div>
                       ))}
                     </Rows>

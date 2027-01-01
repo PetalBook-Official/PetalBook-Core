@@ -99,13 +99,17 @@ const from = (to = '/me') => ({ from: to })
 const locationTo = (entries: Parameters<typeof mount>[1]['entries']) =>
   Array.isArray(entries) ? entries.at(-1) : undefined
 
+const spaceFold = () => dialog()?.querySelector<HTMLElement>('[data-slot="space-fold"]') ?? null
 async function open(
   entries: Parameters<typeof mount>[1]['entries'] = ['/settings'],
   more: object = {},
   delay?: Parameters<typeof mount>[1]['delay'],
 ) {
   m = await mount(routes, { entries, signIn: true, delay, fixtures: { mode: 'accounts', ...more } })
-  if (locationTo(entries) !== '/me') await settle(() => row('general') !== null || width >= 768, 'the settings')
+  if (locationTo(entries) === '/me') return
+  await settle(() => row('general') !== null || spaceFold() !== null || width >= 768, 'the settings')
+  // The space's sections are one row until it is opened.
+  if (spaceFold()?.getAttribute('aria-expanded') === 'false') await click(spaceFold())
 }
 
 describe('the list of the settings', () => {
@@ -118,13 +122,24 @@ describe('the list of the settings', () => {
     expect(person.textContent).toContain(DEMO_ADMIN.email)
     expect(person.getAttribute('aria-label')).toContain(t.settingsUi.sections.profile)
     const groups = [...list()!.querySelectorAll('[role="group"]')]
-    const names = groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent)
-    expect(names[0]).toBe(t.settingsUi.groups.account)
-    expect(names[1]).toContain(`${t.settingsUi.groups.space} · `)
+    expect(document.getElementById(groups[0]!.getAttribute('aria-labelledby')!)!.textContent).toBe(
+      t.settingsUi.groups.account,
+    )
+    expect(groups[1]!.getAttribute('aria-label')).toBe(t.settingsUi.groups.space)
+    expect(spaceFold()!.textContent).toContain(t.remote.spaceSettings)
     await settle(() => row('publishing') !== null, 'all the rows')
     expect(row('members')!.textContent).toBe(t.settingsUi.sections.members)
     // The language in use, at the end of its row.
     expect(row('preferences')!.textContent).toBe(t.settingsUi.sections.preferences + languageName(lang))
+  })
+
+  it('keeps the space’s sections in one row until it is opened, and folds them away again', async () => {
+    await open()
+    expect(row('members')).not.toBeNull()
+    await click(spaceFold())
+    await settle(() => row('members') === null, 'the sections are folded away')
+    expect(spaceFold()!.getAttribute('aria-expanded')).toBe('false')
+    expect(row('security')).not.toBeNull()
   })
 
   it('has its rows before the account has answered: a slide begins with them', async () => {

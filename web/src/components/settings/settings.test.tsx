@@ -59,6 +59,7 @@ const routes = (
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
 // What the page shows (the list beside it has the search field).
 const page = () => dialog()!.querySelector<HTMLElement>('[data-slot="settings-page"]:not([data-motion-ghost])')!
+const spaceFold = () => dialog()?.querySelector<HTMLElement>('[data-slot="space-fold"]') ?? null
 const navLinks = () => [...(dialog()?.querySelectorAll('nav a') ?? [])].map((a) => a.textContent)
 const heading = () => dialog()?.querySelector('header h2')?.textContent
 const panelText = () => dialog()?.textContent ?? ''
@@ -74,6 +75,9 @@ describe('the settings dialog, accounts mode, administrator', () => {
       },
     })
     await settle(() => dialog() !== null && navLinks().length > 0, 'dialog')
+    // The space's sections are one entry until it is opened.
+    await settle(() => spaceFold() !== null, 'the space')
+    if (spaceFold()!.getAttribute('aria-expanded') === 'false') await click(spaceFold())
   }
 
   it('saves the language chosen in the account too, and the browser keeps it whatever the server says', async () => {
