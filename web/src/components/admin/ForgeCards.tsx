@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
+import { RefreshCw, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   useAdminForge,
@@ -14,8 +14,6 @@ import type { AdminForge, AdminProviderRow } from '@/api/types'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
-import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,52 +34,30 @@ import { tf } from '@/i18n/forge'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { CARD_EDGE } from '@/lib/density'
+import { HelpPopover } from '@/components/ui/list-toolbar'
+import { tg } from '@/i18n/github'
+import { Address, Fact, LineMenu, platformState, ReplaceRow, Warning } from './connectionParts'
+import { LineSkeleton } from './GitHubLine'
+import { SettingLine } from './SettingsPanel'
 
-// The hosts an administrator sets up with an OAuth application (GitLab, Gitea, Forgejo, Codeberg), one card
-// each, and the form to add one (docs/api.md, "Connections to GitLab and Gitea"). GitHub's App and a plain Git
-// address have their own place in "Storage & sync"; every other provider of the server is a card here.
+// The hosts an administrator sets up with an OAuth application (GitLab, Gitea, Forgejo, Codeberg), one line each in
+// the list of "Storage & sync" (docs/api.md, "Connections to GitLab and Gitea"). GitHub's App and a plain Git address
+// have their own place; every other provider of the server is a line here.
 export function ForgeCards() {
   const list = useAdminConnectionProviders()
-  const [adding, setAdding] = useState(false)
-  if (list.isPending) return <SectionSkeleton />
+  if (list.isPending) return <LineSkeleton />
   if (list.isError)
     return (
-      <ErrorState
-        error={list.error}
-        message={t.fmt.labeled(tf.admin.loadFailed, list.error.message)}
-        onRetry={() => void list.refetch()}
-      />
+      <li className="px-3 py-1">
+        <ErrorState
+          error={list.error}
+          message={t.fmt.labeled(tf.admin.loadFailed, list.error.message)}
+          onRetry={() => void list.refetch()}
+        />
+      </li>
     )
   const hosts = list.data.providers.filter((p) => p.type !== 'github' && p.type !== 'git')
-  return (
-    <section aria-labelledby="forge-title" className="flex flex-col gap-4" data-testid="forge-cards">
-      <div className="space-y-1">
-        <h3 id="forge-title" className="text-sm font-medium">
-          {tf.admin.title}
-        </h3>
-        <p className="text-sm text-muted-foreground">{tf.admin.intro}</p>
-      </div>
-      <Reveal open={hosts.length === 0 && !adding}>
-        {hosts.length === 0 && !adding && <p className="text-sm text-muted-foreground">{tf.admin.none}</p>}
-      </Reveal>
-      {hosts.map((h) => (
-        <ForgeCard key={h.id} row={h} />
-      ))}
-      <Reveal open={adding}>
-        {adding && <AddForge callback={list.data.linkCallback} onDone={() => setAdding(false)} />}
-      </Reveal>
-      <Reveal open={!adding}>
-        {!adding && (
-          <div>
-            <Button type="button" variant="outline" onClick={() => setAdding(true)}>
-              <Plus aria-hidden="true" />
-              {tf.admin.add}
-            </Button>
-          </div>
-        )}
-      </Reveal>
-    </section>
-  )
+  return hosts.map((h) => <ForgeLine key={h.id} row={h} />)
 }
 
 // The way an administrator's request failed, in words: the reason of a refused configuration first, then the
@@ -96,16 +72,18 @@ function explain(e: unknown): string {
   return Object.hasOwn(codes, code) ? codes[code] : e.message || tf.admin.errors.failed
 }
 
-function ForgeCard({ row }: { row: AdminProviderRow }) {
+function ForgeLine({ row }: { row: AdminProviderRow }) {
   const view = useAdminForge(row.id)
-  if (view.isPending) return <SectionSkeleton />
+  if (view.isPending) return <LineSkeleton />
   if (view.isError)
     return (
-      <ErrorState
-        error={view.error}
-        message={t.fmt.labeled(tf.admin.loadFailed, view.error.message)}
-        onRetry={() => void view.refetch()}
-      />
+      <li className="px-3 py-1">
+        <ErrorState
+          error={view.error}
+          message={t.fmt.labeled(tf.admin.loadFailed, view.error.message)}
+          onRetry={() => void view.refetch()}
+        />
+      </li>
     )
   return <ForgeDetails forge={view.data} />
 }
@@ -114,30 +92,45 @@ function partialText(p: AdminForge['partialSync']): string {
   return p === 'yes' ? tf.admin.partialYes : p === 'no' ? tf.admin.partialNo : tf.admin.partialUnknown
 }
 
+// What is typed and not saved. A member that is there is a field that is open.
+interface Draft {
+  name?: string
+  clientId?: string
+  secret?: string
+}
+
 function ForgeDetails({ forge }: { forge: AdminForge }) {
   const patch = usePatchAdminForge(forge.id)
   const check = useCheckAdminForge(forge.id)
   const remove = useDeleteAdminForge(forge.id)
-  const [editing, setEditing] = useState(false)
-  const [name, setName] = useState(forge.name)
-  const [clientId, setClientId] = useState(forge.clientId)
-  const [secret, setSecret] = useState('')
+  const [draft, setDraft] = useState<Draft>({})
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const inUse = forge.spaces > 0 || forge.connections > 0
+  const name = draft.name ?? forge.name
+  const clientId = draft.clientId ?? forge.clientId
+  const secret = draft.secret ?? ''
+  const change = {
+    ...(name.trim() !== forge.name ? { name: name.trim() } : {}),
+    ...(clientId.trim() !== forge.clientId ? { clientId: clientId.trim() } : {}),
+    ...(secret ? { clientSecret: secret } : {}),
+  }
+  const changed = Object.keys(change).length > 0
+  const put = (p: Draft) => setDraft((d) => ({ ...d, ...p }))
+  const drop = (key: keyof Draft) =>
+    setDraft((d) => {
+      const next = { ...d }
+      delete next[key]
+      return next
+    })
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (patch.isPending) return
+    if (patch.isPending || !changed) return
     setError('')
     try {
-      await patch.mutateAsync({
-        ...(name.trim() !== forge.name ? { name: name.trim() } : {}),
-        ...(clientId.trim() !== forge.clientId ? { clientId: clientId.trim() } : {}),
-        ...(secret ? { clientSecret: secret } : {}),
-      })
-      setSecret('')
-      setEditing(false)
+      await patch.mutateAsync(change)
+      setDraft({})
       toast.success(tf.admin.saved)
     } catch (err) {
       setError(explain(err))
@@ -164,145 +157,178 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
       toast.error(explain(err))
     }
   }
+  const checkButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      busy={check.isPending && tf.admin.checking}
+      onClick={() => void recheck()}
+    >
+      <RefreshCw aria-hidden="true" />
+      {tf.admin.check}
+    </Button>
+  )
 
   return (
-    <SettingsSection
-      title={forge.name}
-      id={`forge-${forge.id}-title`}
+    <SettingLine
+      rowId={`forge:${forge.id}`}
+      settingKey={`forge:${forge.id}`}
+      titleId={`forge-${forge.id}-title`}
       icon={<BrandIcon type={forge.type} className="size-5" />}
+      name={forge.name}
+      {...platformState(true, !forge.configured || !forge.callbackUrl || !!error)}
+      changed={changed}
+      undoDisabled={patch.isPending}
+      onUndo={() => {
+        setDraft({})
+        setError('')
+      }}
+      message={null}
+      openNow={!!error}
+      foot={
+        <AlertDialog open={confirm} onOpenChange={setConfirm}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{tf.admin.removeTitle(forge.name)}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {inUse ? tf.admin.removeBlocked(forge.spaces, forge.connections) : tf.admin.removeDescription}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{tf.admin.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                busy={remove.isPending && tf.admin.remove}
+                disabled={inUse}
+                onClick={() => void doRemove()}
+              >
+                {tf.admin.remove}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      }
     >
-      <div className={`grid grid-cols-1 gap-2 rounded-lg border p-3 text-sm ${CARD_EDGE}`} data-provider={forge.id}>
-        <p className="flex flex-wrap items-center gap-2 font-medium break-all">
-          {forge.host}
-          <Badge variant={forge.configured ? 'secondary' : 'destructive'}>
-            {forge.configured ? tf.admin.stateOk : tf.admin.stateDown}
-          </Badge>
-        </p>
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs @xl:grid-cols-[auto_minmax(0,1fr)]">
-          <dt className="text-muted-foreground">{tf.admin.partial}</dt>
-          <dd className="break-words">{partialText(forge.partialSync)}</dd>
-          <dt className="text-muted-foreground">{tf.admin.versionLabel}</dt>
-          <dd className="break-words">{forge.version || tf.admin.versionUnknown}</dd>
-          <dt className="text-muted-foreground">{tf.admin.clientId}</dt>
-          <dd className="font-mono break-all">{forge.clientId}</dd>
-          <dt className="text-muted-foreground">{tf.admin.scopesLabel}</dt>
-          <dd className="break-words">{tf.admin.scopes(forge.scopes)}</dd>
-        </dl>
-        <p className="text-xs">{tf.admin.usage(forge.spaces, forge.connections)}</p>
-        {!forge.configured && (
-          <p
-            role="alert"
-            className={`rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words ${CARD_EDGE}`}
-          >
-            {tf.admin.notConfigured}
-          </p>
-        )}
-        <div className="grid grid-cols-1 gap-1 text-xs text-muted-foreground">
-          <p>{tf.admin.callbackHelp}</p>
-          <code className="font-mono break-all select-all">{forge.callbackUrl || tf.admin.noPublicUrl}</code>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            busy={check.isPending && tf.admin.checking}
-            onClick={() => void recheck()}
-          >
-            <RefreshCw aria-hidden="true" />
-            {tf.admin.check}
-          </Button>
-          {forge.checked && (
-            <span className="text-xs text-muted-foreground">
-              {t.fmt.labeled(tf.admin.checkedAt, absoluteTime(forge.checked))}
-            </span>
-          )}
-        </div>
-      </div>
-
-      <Reveal open={editing}>
-        {editing && (
-          <form
-            className="grid grid-cols-1 gap-4"
-            onSubmit={(e) => void submit(e)}
-            noValidate
-            data-testid="forge-edit-form"
-          >
-            <Field
-              label={tf.admin.name}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="off"
-              className="w-full min-w-0"
-            />
-            <Field
-              label={tf.admin.clientId}
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              className="w-full min-w-0"
-            />
-            <Field
-              label={tf.admin.clientSecret}
-              help={forge.hasSecret ? tf.admin.secretKept : tf.admin.secretHelp}
-              type="password"
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
-              placeholder={forge.hasSecret ? '••••••••' : ''}
-              autoComplete="new-password"
-              className="w-full min-w-0"
-            />
-            <FormNotice>{error}</FormNotice>
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" busy={patch.isPending && tf.admin.saving}>
-                <Save aria-hidden="true" />
-                {tf.admin.save}
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-                {tf.admin.cancel}
-              </Button>
-            </div>
-          </form>
-        )}
-      </Reveal>
-      <Reveal open={!editing}>
-        {!editing && (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => setEditing(true)}>
-              <Pencil aria-hidden="true" />
-              {tf.admin.edit}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
-              <Trash2 aria-hidden="true" />
-              {tf.admin.remove}
-            </Button>
-          </div>
-        )}
-      </Reveal>
-
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{tf.admin.removeTitle(forge.name)}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {inUse ? tf.admin.removeBlocked(forge.spaces, forge.connections) : tf.admin.removeDescription}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tf.admin.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              busy={remove.isPending && tf.admin.remove}
-              disabled={inUse}
-              onClick={() => void doRemove()}
+      <div className="@container grid min-w-0 grid-cols-1 gap-3" data-provider={forge.id}>
+        {!forge.configured && <Warning>{tf.admin.notConfigured}</Warning>}
+        {!forge.callbackUrl && <Warning>{tf.admin.noPublicUrl}</Warning>}
+        <form
+          className="grid grid-cols-1 gap-3"
+          onSubmit={(e) => void submit(e)}
+          noValidate
+          data-testid="forge-edit-form"
+        >
+          <div className="grid grid-cols-1">
+            <Fact
+              label={tf.admin.host}
+              action={
+                <div className="flex items-center">
+                  <HelpPopover>
+                    <p>{tf.admin.intro}</p>
+                  </HelpPopover>
+                  <LineMenu
+                    items={[
+                      {
+                        label: tf.admin.remove,
+                        icon: <Trash2 aria-hidden="true" />,
+                        destructive: true,
+                        onSelect: () => setConfirm(true),
+                      },
+                    ]}
+                  />
+                </div>
+              }
             >
-              {tf.admin.remove}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </SettingsSection>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-medium">{forge.host}</span>
+                <Badge variant={forge.configured ? 'secondary' : 'destructive'}>
+                  {forge.configured ? tf.admin.stateOk : tf.admin.stateDown}
+                </Badge>
+              </span>
+            </Fact>
+            <ReplaceRow
+              label={tf.admin.name}
+              value={forge.name}
+              editing={draft.name !== undefined}
+              onReplace={() => put({ name: forge.name })}
+              onCancel={() => drop('name')}
+            >
+              <Field
+                label={tf.admin.name}
+                value={name}
+                onChange={(e) => put({ name: e.target.value })}
+                autoComplete="off"
+                className="w-full min-w-0"
+              />
+            </ReplaceRow>
+            <ReplaceRow
+              label={tf.admin.clientId}
+              value={<span className="font-mono text-xs break-all">{forge.clientId}</span>}
+              editing={draft.clientId !== undefined}
+              onReplace={() => put({ clientId: forge.clientId })}
+              onCancel={() => drop('clientId')}
+            >
+              <Field
+                label={tf.admin.clientId}
+                value={clientId}
+                onChange={(e) => put({ clientId: e.target.value })}
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full min-w-0"
+              />
+            </ReplaceRow>
+            <ReplaceRow
+              label={tf.admin.clientSecret}
+              value={forge.hasSecret ? tg.admin.secretSaved : tg.admin.unset}
+              empty={!forge.hasSecret}
+              editing={draft.secret !== undefined}
+              onReplace={() => put({ secret: '' })}
+              onCancel={() => drop('secret')}
+            >
+              <Field
+                label={tf.admin.clientSecret}
+                help={forge.hasSecret ? tf.admin.secretKept : tf.admin.secretHelp}
+                type="password"
+                value={secret}
+                onChange={(e) => put({ secret: e.target.value })}
+                placeholder={forge.hasSecret ? '••••••••' : ''}
+                autoComplete="new-password"
+                className="w-full min-w-0"
+              />
+            </ReplaceRow>
+            <Fact label={tg.admin.usage}>{tf.admin.usage(forge.spaces, forge.connections)}</Fact>
+            <Fact label={tf.admin.partial}>{partialText(forge.partialSync)}</Fact>
+            <Fact label={tf.admin.versionLabel}>{forge.version || tf.admin.versionUnknown}</Fact>
+            <Fact label={tf.admin.scopesLabel}>{tf.admin.scopes(forge.scopes)}</Fact>
+            {forge.checked ? (
+              <Fact label={tf.admin.checkedAt} action={checkButton}>
+                {absoluteTime(forge.checked)}
+              </Fact>
+            ) : (
+              <div className="py-1">{checkButton}</div>
+            )}
+          </div>
+          <FormNotice>{error}</FormNotice>
+          <Reveal open={changed || patch.isPending}>
+            {(changed || patch.isPending) && (
+              <div>
+                <Button type="submit" busy={patch.isPending && tf.admin.saving}>
+                  <Save aria-hidden="true" />
+                  {tf.admin.save}
+                </Button>
+              </div>
+            )}
+          </Reveal>
+        </form>
+        <Address
+          label={tf.admin.callback}
+          help={tf.admin.callbackHelp}
+          value={forge.callbackUrl}
+          none={tf.admin.noPublicUrl}
+        />
+      </div>
+    </SettingLine>
   )
 }
 
@@ -314,9 +340,18 @@ const KINDS = [
 
 // callback is the server's address a host's application sends people back to, {id} standing for the id ("" without a
 // public address): the server makes it from the same path as its route, so the hint cannot drift from it.
-function AddForge({ callback, onDone }: { callback: string; onDone: () => void }) {
+export function AddForge({
+  callback,
+  type,
+  onType,
+  onDone,
+}: {
+  callback: string
+  type: string
+  onType: (type: string) => void
+  onDone: () => void
+}) {
   const create = useCreateAdminForge()
-  const [type, setType] = useState<string>(KINDS[0].type)
   const [id, setId] = useState('')
   const [host, setHost] = useState('')
   const [name, setName] = useState('')
@@ -353,7 +388,7 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
       <select
         id="forge-type"
         value={type}
-        onChange={(e) => setType(e.target.value)}
+        onChange={(e) => onType(e.target.value)}
         className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
       >
         {KINDS.map((k) => (
@@ -424,9 +459,11 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
       noValidate
       data-testid="forge-add-form"
     >
-      <div className="grid gap-1">
-        <h4 className="text-sm font-medium">{tf.admin.addTitle}</h4>
-        <p className="text-xs text-muted-foreground">{tf.admin.addHelp}</p>
+      <div className="flex items-center gap-1">
+        <h4 className="min-w-0 text-sm font-medium">{tf.admin.addTitle}</h4>
+        <HelpPopover>
+          <p>{tf.admin.addHelp}</p>
+        </HelpPopover>
       </div>
       {typeField}
       {hostField}
@@ -511,17 +548,19 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
     },
   ]
   return (
-    <GuideSwitch
-      initial="guide"
-      guide={
-        <Guide
-          title={g.title}
-          intro={g.intro}
-          steps={steps}
-          finish={{ label: g.save.action, onClick: () => void submit(), pending: create.isPending }}
-        />
-      }
-      form={form}
-    />
+    <div data-testid="forge-cards">
+      <GuideSwitch
+        initial="guide"
+        guide={
+          <Guide
+            title={g.title}
+            intro={g.intro}
+            steps={steps}
+            finish={{ label: g.save.action, onClick: () => void submit(), pending: create.isPending }}
+          />
+        }
+        form={form}
+      />
+    </div>
   )
 }

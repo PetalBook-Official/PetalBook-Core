@@ -228,9 +228,9 @@ export const githubEn = {
     add: 'Add a GitHub provider',
     addTitle: 'A GitHub provider',
     addHelp:
-      'Give the address of its GitHub: github.com again, for a second App, or a GitHub Enterprise Server. Its App can be created or entered next, in its card.',
+      'Give the address of its GitHub: github.com again, for a second App, or a GitHub Enterprise Server. Its App can be created or entered next, on its line.',
     addHelpOrg:
-      'Give the address of your organization’s own GitHub Enterprise Server. Only your organization uses this provider. Its App can be created or entered next, in its card.',
+      'Give the address of your organization’s own GitHub Enterprise Server. Only your organization uses this provider. Its App can be created or entered next, on its line.',
     id: 'Id',
     idHelp:
       'Lowercase letters, digits and “-”, at most 40. It is part of the App’s webhook and callback addresses, and cannot change.',
@@ -368,11 +368,24 @@ export const githubEn = {
   admin: {
     connectionsTitle: 'Connections',
     connectionsIntro:
-      'One card per platform: whether it is set up, who is connected, and which spaces use it. GitHub is below.',
+      'One line per platform, saying whether it is set up. Open it for its settings, who is connected and what uses it.',
+    stateSet: 'Set up',
+    stateUnset: 'Not set up',
+    stateProblem: 'Has a problem',
+    add: 'Add',
+    more: 'More actions',
+    appName: 'App',
+    replace: 'Replace',
+    replaceOf: (what: string) => `Replace: ${what}`,
+    set: 'Enter',
+    setOf: (what: string) => `Enter: ${what}`,
+    secretSaved: 'Saved',
+    unset: 'Not set',
+    replaceApp: 'Replace with a new App…',
     loadFailed: 'Could not load the GitHub App',
     title: 'GitHub App',
     intro:
-      'One GitHub App for the whole server. The easiest way is the button below, which creates it on GitHub for you. Or create it yourself on GitHub (Settings, Developer settings), installable on any account, with “Request user authorization (OAuth) during installation” ticked and with the Contents (read and write), Metadata (read) and Repository creation (read and write) permissions and its webhook active at the address below, with a secret, then copy its details here. Administration is needed only for the server to delete repositories in the site’s storage organization. The key and the secrets are kept encrypted and never shown again.',
+      'One GitHub App for the whole server. The easiest way is “Create the App on GitHub”, which creates it on GitHub for you. Or create it yourself on GitHub (Settings, Developer settings), installable on any account, with “Request user authorization (OAuth) during installation” ticked and with the Contents (read and write), Metadata (read) and Repository creation (read and write) permissions and its webhook active at the address shown on this page, with a secret, then copy its details here. Administration is needed only for the server to delete repositories in the site’s storage organization. The key and the secrets are kept encrypted and never shown again.',
     openApp: 'Open on GitHub',
     fingerprint: 'Key fingerprint',
     permissions: 'Permissions',
@@ -435,13 +448,13 @@ export const githubEn = {
     clientSecret: 'Client secret',
     secretKept: 'A secret is saved. Enter one only to replace it.',
     secretHelp: 'Made on the App’s settings page, with the client id.',
-    callbackHelp: 'Set this as the App’s callback URL on GitHub:',
+    callbackHelp: 'Set this as the App’s callback URL on GitHub.',
     webhookSecret: 'Webhook secret',
     webhookSecretKept: 'A webhook secret is saved. Enter one only to replace it.',
     webhookSecretHelp:
       'The secret of the App’s webhook on GitHub. GitHub signs its events with it; without it an organization cannot connect its installation.',
-    webhookHelp: 'Set this as the App’s webhook URL on GitHub (webhook active):',
-    signinCallbackHelp: 'And this one too, for signing in with GitHub (turn it on under Sign-in providers):',
+    webhookHelp: 'Set this as the App’s webhook URL on GitHub (webhook active).',
+    signinCallbackHelp: 'Add this one to the App too, for signing in with GitHub (turn it on under Sign-in providers).',
     noPublicUrl: 'The server has no public address (--public-url).',
     pushOff:
       'GitHub does not send this App’s push events, so spaces that sync through it check on a timer (about once a minute) instead of updating at each push. The App’s owner ticks Push under Subscribe to events in the App’s settings on GitHub.',
