@@ -17,6 +17,7 @@ import {
   type ConflictInfo,
   type Draft,
 } from './saveController'
+import { toldByAll } from './saveController'
 import { saveHeaderKeys } from './headerSave'
 
 const ID = '01JD3K8Q7Z'
@@ -1067,6 +1068,21 @@ describe('after a failure that another try can change', () => {
     await two.settle()
     expect(two.c.state).toBe('conflict')
     expect(two.puts()).toHaveLength(1)
+  })
+})
+
+describe('whose changes several merges brought in', () => {
+  const who = (...names: string[]) => names.map((name, i) => ({ name, at: `2026-11-21T08:3${i}:00Z` }))
+
+  // One answer lists each person once: a name that stands twice in it is two people.
+  it('does not take two people of one name, told apart by one answer, as one', () => {
+    const all = toldByAll([{ mergedBy: who('周明', '周明') }, { mergedBy: who('周明') }])
+    expect(all!.mergedBy!.map((p) => p.name)).toEqual(['周明', '周明'])
+  })
+
+  it('names a person once who is in more than one answer', () => {
+    const all = toldByAll([{ mergedBy: who('周明') }, { mergedBy: who('暮雪', '周明') }])
+    expect(all!.mergedBy!.map((p) => p.name)).toEqual(['暮雪', '周明'])
   })
 })
 

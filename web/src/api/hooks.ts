@@ -183,6 +183,7 @@ export const keys = {
   viewedSpace: (space: string) => ['admin', 'spaces', 'view', space] as const,
   // A space open to its organization that is not in the list, and the list of those that are open.
   openedSpace: (space: string) => ['openedSpace', space] as const,
+  sharedSpaceIcon: (space: string) => ['sharedSpaceIcon', space] as const,
   openSpaces: ['openSpaces'] as const,
   sharing: (space: string) => ['space', space, 'sharing'] as const,
   space: (space: string) => ['space', space] as const,
@@ -587,6 +588,23 @@ function useOpenedSpace(space: string | null, wanted: boolean) {
       }
     },
   })
+}
+
+// The icon of a space that "Shared with me" names: that list does not carry it, so it is the one of the spaces' list,
+// or else of the space itself. Undefined while it is read. Kept apart from `openedSpace`, which carries what the person may
+// do there and is read when the space is opened.
+export function useSharedSpaceIcon(space: string): SpaceIcon | null | undefined {
+  const list = useSpaces()
+  const listed = list.data?.spaces.find((s) => s.id === space)
+  const own = useQuery({
+    queryKey: keys.sharedSpaceIcon(space),
+    enabled: !!list.data && !listed,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async ({ signal }) => (await api.openedSpace(space, signal, true)).space.icon ?? null,
+  })
+  if (list.isLoading || (!listed && own.isLoading)) return undefined
+  return (listed ? listed.icon : own.data) ?? null
 }
 
 // An administrator may do everything in every space, but a space they are not a

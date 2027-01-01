@@ -12,6 +12,7 @@ import { Plugin } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { changedLines } from '@/components/editor/code/changedLines'
 import { t } from '@/i18n'
+import { alertKind } from '@/markdown/alerts'
 import { absoluteTime } from '@/lib/time'
 
 const markName = (type: string): string => {
@@ -71,6 +72,8 @@ export function describeBlock(json: unknown): string {
   const d = t.history.describe
   try {
     const old = JSON.parse(String(json)) as { type: string; attrs?: Record<string, unknown> }
+    const callout = old.type === 'blockquote' ? alertKind(old.attrs?.alert) : null
+    if (callout) return t.alerts[callout]
     if (old.type === 'heading') return d.heading(Number(old.attrs?.level))
     if (old.type === 'taskItem') return old.attrs?.checked ? d.taskDone : d.taskOpen
     if (old.type === 'orderedList' && old.attrs?.start && old.attrs.start !== 1)

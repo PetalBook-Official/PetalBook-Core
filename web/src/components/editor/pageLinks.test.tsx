@@ -195,6 +195,41 @@ describe('the page picker', () => {
     expect(markdown()).toContain('[暮春]')
   })
 
+  it('keeps room for the drafts when more pages match than it lists', async () => {
+    await openPage('editor', ({ make, draft }) => {
+      for (let i = 1; i <= 10; i++) make(`暮雪 ${i}`, 'Tang')
+      draft(make('春晓', 'Tang').id, '暮春')
+    })
+    await typeAtEnd('[[暮')
+    await settle(() => optionTexts().includes('暮春'), 'the draft in the picker')
+    expect(options()).toHaveLength(8)
+    expect(optionTexts().at(-1)).toBe('暮春')
+  })
+
+  it('lists at most as many drafts as pages when both are many', async () => {
+    await openPage('editor', ({ make, draft }) => {
+      for (let i = 1; i <= 10; i++) make(`暮雪 ${i}`, 'Tang')
+      for (let i = 1; i <= 6; i++) draft(make(`春晓 ${i}`, 'Tang').id, `暮春 ${i}`)
+    })
+    await typeAtEnd('[[暮')
+    await settle(() => optionTexts().some((x) => x!.startsWith('暮春')), 'the drafts in the picker')
+    expect(optionTexts().filter((x) => x!.startsWith('暮雪'))).toHaveLength(4)
+    expect(optionTexts().filter((x) => x!.startsWith('暮春'))).toHaveLength(4)
+  })
+
+  it('always lists the page whose title is what was typed', async () => {
+    await openPage('editor', ({ make, draft }) => {
+      for (let i = 1; i <= 4; i++) make(`暮雪 ${i}`, 'Tang')
+      make('暮', 'Tang')
+      for (let i = 5; i <= 8; i++) make(`暮雪 ${i}`, 'Tang')
+      for (let i = 1; i <= 4; i++) draft(make(`春晓 ${i}`, 'Tang').id, `暮春 ${i}`)
+    })
+    await typeAtEnd('[[暮')
+    await settle(() => optionTexts().some((x) => x!.startsWith('暮春')), 'the drafts in the picker')
+    expect(optionTexts()).toContain('暮')
+    expect(options()).toHaveLength(8)
+  })
+
   it('moves with the arrow keys (round and round) and inserts the chosen page with Enter', async () => {
     await openPage('editor', ({ make }) => {
       make('甲', 'Tang')

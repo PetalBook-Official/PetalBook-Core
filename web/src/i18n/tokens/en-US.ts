@@ -58,7 +58,7 @@ export const tokensEn: TokensMessages = {
   revoked: 'Revoked',
   mcp: {
     title: 'Connect an MCP client',
-    help: 'MCP (the Model Context Protocol) lets a compatible client, such as Claude, read your pages, and change them when it has read and write access.',
+    help: 'MCP (the Model Context Protocol) lets your app read your pages, and change them when it has read and write access.',
     helpBoth: 'There are two ways to connect one.',
     helpOne: 'Here is how to connect one.',
     addressLabel: 'MCP server address',

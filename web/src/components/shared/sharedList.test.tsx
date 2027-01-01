@@ -133,6 +133,37 @@ describe('Shared with me', () => {
   })
 })
 
+describe('a whole space in the list', () => {
+  const whole = (s: SpaceData, me: string) => {
+    s.info.icon = { emoji: '🌸' }
+    s.access = 'linkRead'
+    s.sharing = {
+      link: { id: '01FSPLINK1', key: 'k', ends: null },
+      openers: [{ user: me, at: Date.now(), link: '01FSPLINK1', blocked: false }],
+    }
+  }
+  const row = () => document.querySelector(`[data-slot="shared-with-me"] a[href="/s/${space}/"]`)
+
+  it('has the icon of the space, which the list itself does not carry', async () => {
+    await show(() => '/shared', false, whole)
+    await settle(() => row()?.querySelector('[data-slot="space-icon"]')?.textContent === '🌸', 'the icon')
+    expect(row()!.querySelector('[data-slot="space-plain"]')).toBeNull()
+  })
+
+  it('has the book where the space has no icon', async () => {
+    await show(
+      () => '/shared',
+      false,
+      (s, me) => {
+        whole(s, me)
+        s.info.icon = null
+      },
+    )
+    await settle(() => !!row()?.querySelector('[data-slot="space-plain"]'), 'the book')
+    expect(row()!.querySelector('[data-slot="space-icon"]')).toBeNull()
+  })
+})
+
 describe('an invitation', () => {
   it('is answered at the address of the page, and accepting it opens the page', async () => {
     await show(() => `/s/${space}/p/${PAGE}`, false, invite)

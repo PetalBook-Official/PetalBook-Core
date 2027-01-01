@@ -6,13 +6,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { FileText, X } from 'lucide-react'
+import { useSharedSpaceIcon } from '@/api/hooks'
 import { useAnswerInvitation, useLeaveSharedPage, useSharedPages } from '@/api/pageSharing'
 import type { SharedItem, SharedList } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { PageHeading } from '@/components/layout/PageHeading'
-import { PlainSpace } from '@/components/spaces/SpaceMark'
+import { PlainSpace, SpaceMark } from '@/components/spaces/SpaceMark'
 import { InvitationList } from '@/components/people/InvitationList'
 import { usePersonActions } from '@/components/people/usePersonActions'
 import { TopBar } from '@/components/layout/TopBar'
@@ -31,7 +32,17 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { failureText } from '@/lib/failure'
-import { ROW, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_SECOND, ROW_TITLE, ROW_TWO } from '@/lib/listRow'
+import {
+  ROW,
+  ROW_ICON,
+  ROW_LINK,
+  ROW_LIST,
+  ROW_LIST_OUT,
+  ROW_MARK,
+  ROW_SECOND,
+  ROW_TITLE,
+  ROW_TWO,
+} from '@/lib/listRow'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { fold } from '@/lib/spaceList'
 import { shortDate } from '@/lib/time'
@@ -109,7 +120,9 @@ export default function SharedWithMePage() {
               {found.map((x) => (
                 <li key={`${x.space}/${x.page}`} className={`${ROW} ${ROW_TWO}`}>
                   <Link to={x.page ? spaceUrls(x.space).page(x.page) : spaceUrls(x.space).home()} className={ROW_LINK}>
-                    <span className={ROW_ICON}>{x.page ? <FileText aria-hidden="true" /> : <PlainSpace />}</span>
+                    <span className={ROW_ICON}>
+                      {x.page ? <FileText aria-hidden="true" /> : <SharedSpaceMark space={x.space} />}
+                    </span>
                     <span className="grid min-w-0 flex-1">
                       <span className={ROW_TITLE}>{titleOf(x)}</span>
                       <span className={ROW_SECOND}>
@@ -182,6 +195,12 @@ export default function SharedWithMePage() {
       </AlertDialog>
     </>
   )
+}
+
+function SharedSpaceMark({ space }: { space: string }) {
+  const icon = useSharedSpaceIcon(space)
+  if (icon === undefined) return <span className={ROW_MARK} />
+  return <SpaceMark icon={icon} className={ROW_MARK} fallback={<PlainSpace className={ROW_MARK} />} />
 }
 
 function Invitations({
