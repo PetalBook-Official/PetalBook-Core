@@ -12,7 +12,8 @@ import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
 import { tt } from '@/i18n/tenants'
 import { addTenant } from '@/testing/adminScene'
-import { openLines, click, installDomShims, settle } from '@/testing/harness'
+import { openLine } from '@/testing/settingsPage'
+import { click, installDomShims, openLines, settle } from '@/testing/harness'
 import { answer, asked, question } from '@/testing/question'
 
 // A link into the settings of a space names the space only: the tab goes to the organization it is in. The app is
@@ -266,7 +267,7 @@ describe('unsaved values on the page behind', () => {
 
   async function typed(hosts: Record<string, string>) {
     const fx = await boot(() => '/o/acme/admin/security', hosts)
-    await settle(() => !!field(), 'the field')
+    await openLine('security:maxFailures')
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
       set.call(field(), '12')

@@ -95,10 +95,14 @@ export function sizesOf(d: FixtureData, s: SpaceData) {
 // server's disk are not.
 export function missingOf(d: FixtureData, s: SpaceData): MissingPart[] {
   const at = d.area.remotes[s.info.id]
+  const rec = d.area.own.spaces[s.info.id]
   const out: MissingPart[] = []
-  if (!at?.remote) out.push('notes')
+  // One that is asked for a platform lacks it also while it is connected with an address alone.
+  const named = requiredOf(d) !== 'any'
+  const plain = (r: Remote | null | undefined) => named && !!r && r.credential.type !== 'connection'
+  if (!at?.remote || (rec?.deadline && plain(at.remote))) out.push('notes')
   // One without any attachment lacks a repository for them all the same, though it is not asked for one.
-  if (!at?.assets && (!at?.remote || s.apart)) out.push('assets')
+  if ((!at?.assets && (!at?.remote || s.apart)) || (rec?.assetsDeadline && plain(at?.assets))) out.push('assets')
   return out
 }
 
@@ -130,7 +134,11 @@ export function noticesOf(d: FixtureData, id: string, at: number) {
   const required = requiredOf(d)
   const notice = (deadline: string | null): RemoteNotice | null =>
     deadline ? { required, deadline, overdue: Date.parse(deadline) < at } : null
-  return { remote: notice(days.deadline), assetsRemote: notice(days.assetsDeadline) }
+  return {
+    remote: notice(days.deadline),
+    assetsRemote: notice(days.assetsDeadline),
+    ...(d.area.own.spaces[id]?.assetsDeadline ? { assetsRequired: required } : {}),
+  }
 }
 
 // A name in small letters, digits and dashes; '' for one with letters other than Latin ones.

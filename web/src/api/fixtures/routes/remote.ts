@@ -168,8 +168,13 @@ function startConnect(c: Ctx, next: Remote, play: NonNullable<ReturnType<typeof 
 function connectAssets(c: Ctx): AssetsRemote {
   const rec = recordOf(c)
   const space = spaceOf(c)
-  const body = c.body as { url?: string; sync?: { owner: string; name: string }; startAgain?: boolean }
-  const url = body.url ?? `https://github.com/${body.sync?.owner}/${body.sync?.name}.git`
+  const body = c.body as {
+    url?: string
+    sync?: { provider: string; owner: string; name: string }
+    startAgain?: boolean
+  }
+  const host = c.data.area.connections.providers.find((p) => p.id === body.sync?.provider)?.host ?? 'github.com'
+  const url = body.url ?? `https://${host}/${body.sync?.owner}/${body.sync?.name}.git`
   const name = url.slice(url.lastIndexOf('/') + 1)
   if (/large|history/.test(name))
     throw new Refusal(409, 'attachments_too_large', 'the platform would not take some attachments', {
@@ -210,7 +215,8 @@ function connectAssets(c: Ctx): AssetsRemote {
     })
   if (another && /full/.test(name))
     throw new Refusal(409, 'conflict', 'That repository has files. The attachments can only be moved to an empty one.')
-  const made = remoteFrom({ ...c, body: { ...body, url } })
+  const through = body.sync ? { credential: { type: 'connection', provider: body.sync.provider } } : {}
+  const made = remoteFrom({ ...c, body: { ...body, url, ...through } })
   if (another) {
     // A job: the space keeps the old one until the switch, and what is left out is listed then.
     const to = { ...made, move: null }

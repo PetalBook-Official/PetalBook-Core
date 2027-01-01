@@ -302,7 +302,7 @@ export function SettingsField({
   )
 }
 
-// Rows of a settings page that shows what is set now and keeps the rest behind a press: one light grey block, one thing
+// Rows of a settings page that shows what is set now and keeps the rest behind a press: one light gray block, one thing
 // per row, no lines between them.
 export function SettingsBlock({ children, className = '', ...props }: ComponentProps<'div'>) {
   return (
@@ -319,7 +319,7 @@ export function SettingsBlock({ children, className = '', ...props }: ComponentP
 const LINE_PRESS =
   'flex min-w-0 cursor-pointer items-center justify-end gap-1.5 rounded-lg py-2 text-right outline-none pointer-coarse:min-h-11 after:absolute after:inset-0 after:rounded-xl after:transition-colors after:duration-fast hover:after:bg-foreground/[0.03] keys:focus-visible:after:ring-2 keys:focus-visible:after:ring-ring/50 disabled:cursor-default disabled:hover:after:bg-transparent'
 
-// One row of a block: the name (with its "?"), what is set now in grey, and a chevron where a press does something.
+// One row of a block: the name (with its "?"), what is set now in gray, and a chevron where a press does something.
 // `panel` is what the press opens under the row (the row stays, and closes it again); `onPress` or `to` leads somewhere
 // else. A row with none of them is only read. The whole row is pressed, the "?" apart.
 export function SettingsLine({

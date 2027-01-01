@@ -180,3 +180,34 @@ export function partOf(code: string, key?: string): Part {
   if (PARTS[code]) return PARTS[code]
   return (key && partOfKey(key)) || 'page'
 }
+
+// A line of the page: one setting. Its refusal is shown in it.
+export type LimitField = (typeof LIMIT_FIELDS)[number]
+export type Line = Exclude<keyof Draft, 'limits'> | LimitField
+const LINE_OF_KEY: Record<string, Line> = {
+  'signin.mode': 'mode',
+  'signin.ssoOnly': 'ssoOnly',
+  'features.passkeys': 'pkEnabled',
+  'signin.passkeyRoles': 'pkRoles',
+  'captcha.provider': 'provider',
+  'captcha.contexts': 'contexts',
+  [K.lockoutEnabled]: 'lockEnabled',
+  [K.lockoutMinutes]: 'lockMinutes',
+  [K.lockoutScope]: 'scope',
+  [K.perMinute]: 'perMinute',
+  [K.maxFailures]: 'maxFailures',
+  [K.maxAddressFailures]: 'maxAddressFailures',
+  [K.windowMinutes]: 'windowMinutes',
+  [K.idleDays]: 'sessionIdleDays',
+  [K.maxDays]: 'sessionMaxDays',
+}
+// A code that names another setting than the one being written.
+const LINE_OF_CODE: Record<string, Line> = {
+  captcha_site_key_required: 'siteKey',
+  captcha_secret_required: 'secret',
+  captcha_needs_public_url: 'provider',
+}
+// The line a refusal is about; undefined where that cannot be told (it then shows under its part).
+export function lineOf(code: string, key?: string): Line | undefined {
+  return LINE_OF_CODE[code] ?? (key ? LINE_OF_KEY[key] : undefined)
+}

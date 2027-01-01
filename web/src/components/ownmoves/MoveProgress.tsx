@@ -27,6 +27,9 @@ const AUTHORIZE = new Set([
   'owner_not_allowed',
 ])
 
+// What is put right in the space's own sync settings, where going on without what is lost is asked about.
+const IN_SYNC = new Set(['history_incomplete', 'attachments_unreachable'])
+
 // How far the moves are, the same on every device: the failed ones first, each with what helps.
 export function MoveProgress({
   skipped,
@@ -273,14 +276,14 @@ function Row({
           </Button>
         </div>
       )}
-      {failed && code === 'history_incomplete' && (
+      {failed && IN_SYNC.has(code) && (
         <div className="flex justify-end">
           <Button variant="outline" onClick={() => onSync(item.space.id)}>
             {m.syncSettings}
           </Button>
         </div>
       )}
-      {failed && code !== 'history_incomplete' && (
+      {failed && !IN_SYNC.has(code) && (
         <div className="flex justify-end gap-2">
           {authorize && (
             <Button variant="outline" onClick={onConnect}>

@@ -92,6 +92,15 @@ export function reachOf(el: HTMLElement): number {
   return reach
 }
 
+// A setting's line that is found is opened: its control and its explanation are under it.
+function unfold(el: HTMLElement) {
+  el.closest('[data-slot="setting-row"]')
+    ?.querySelector<HTMLElement>(':scope > [data-slot="setting-line"] [data-slot="open-row"][aria-expanded="false"]')
+    ?.click()
+  // A row that keeps its control behind a press.
+  el.querySelector<HTMLElement>('[data-spot-opens][aria-expanded="false"]')?.click()
+}
+
 // Marks it: the ground comes in from nothing.
 export function mark(el: HTMLElement) {
   // (The ground is measured from inside the element's own border.)
@@ -129,8 +138,7 @@ export function showSpot(spot: Spot, path: string) {
     const found = locate(spot)
     if (!found) return
     marked = found
-    // A row that keeps its control behind a press is opened.
-    found.querySelector<HTMLElement>('[data-spot-opens][aria-expanded="false"]')?.click()
+    unfold(found)
     show()
     mark(found)
     if (found.parentElement) grown?.observe(found.parentElement)

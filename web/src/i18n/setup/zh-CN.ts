@@ -133,7 +133,7 @@ export const setupZhCN = {
     },
     save: {
       title: '检查并保存',
-      body: '保存时 PetalBook 会向平台确认这个应用可用。之后可随时在卡片上点击「重新检查」。',
+      body: '保存时 PetalBook 会向平台确认这个应用可用。之后可随时展开它的一行，点击「重新检查」。',
       action: '检查并保存',
     },
   },
