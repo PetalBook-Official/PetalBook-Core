@@ -22,7 +22,6 @@ export const forgeZhCN: ForgeMessages = {
         `你使用关联的 ${name} 账号登录，且它是你唯一的登录方式。请先设置密码或关联另一种登录方式，或使用同一个账号授权。`,
       unknown: () => '发生错误。',
     },
-    accountHelp: (name: string) => `连接到你名下的 ${name} 账号。`,
     usedByHelp: '通过你的这个连接同步的空间。',
     expiredBody: (name: string) =>
       `${name} 不再接受该连接（已过期或已被撤销）。通过它同步的空间仍可阅读；修改将暂时排队，草稿均保留，重新连接后继续同步。`,

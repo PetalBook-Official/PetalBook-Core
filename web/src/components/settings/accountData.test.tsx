@@ -9,7 +9,7 @@ import { tmx } from '@/i18n/myExports'
 import { myExportsEn } from '@/i18n/myExports/en-US'
 import { myExportsZhCN } from '@/i18n/myExports/zh-CN'
 import { tr } from '@/i18n/reverify'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted, openHelp } from '@/testing/harness'
 import { expectTapArea } from '@/testing/touch'
 import SettingsRoute from './SettingsRoute'
 
@@ -87,16 +87,18 @@ const posts = () => m!.requests.filter((r) => r.method === 'POST' && r.url === '
 const dialog = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
 
 describe('the section', () => {
-  it('is one quiet row until asked: a title, a sentence and an outline button, no list', async () => {
+  it('is one quiet row until asked: a title, a "?" and an outline button, no list', async () => {
     await open()
     expect(section()!.textContent).toContain(a.copyTitle)
-    expect(section()!.textContent).toContain(a.copyHelp)
+    expect(section()!.textContent).not.toContain(a.copyHelp)
+    expect(section()!.querySelector('[data-slot="help-popover"]')).not.toBeNull()
     expect(opener().textContent).toContain(a.open)
     expect(opener().className).not.toContain('bg-primary')
     expect(section()!.textContent).not.toContain(a.includes[0])
     expect(box()).toBeNull()
     expect(posts()).toHaveLength(0)
     expect(status()).toBeNull()
+    expect(await openHelp(section()!)).toContain(a.copyHelp)
   })
 
   it('says in its dialog what is included and what is not, and that the person is asked to verify again', async () => {

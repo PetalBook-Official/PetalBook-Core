@@ -384,3 +384,10 @@ export async function pickFromMenu(row: Element | null | undefined, item: string
   if (!el) throw new Error(`no "${item}" in the menu`)
   await click(el)
 }
+
+// Presses the "?" in a part of the page and gives the words it opens.
+export async function openHelp(root: Element): Promise<string> {
+  await click(root.querySelector<HTMLElement>('[data-slot="help-popover"]'))
+  await settle(() => document.querySelector('[data-slot="popover-content"]') !== null, 'the help')
+  return document.querySelector('[data-slot="popover-content"]')!.textContent ?? ''
+}

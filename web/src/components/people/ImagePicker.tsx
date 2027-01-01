@@ -31,6 +31,7 @@ export function ImagePicker({
   row,
   disabled = false,
   lost,
+  terse = false,
 }: {
   words: ImagePickerWords
   round: boolean
@@ -43,6 +44,8 @@ export function ImagePicker({
   disabled?: boolean
   // What heads a refusal that comes after the picker is gone (the button's words without it).
   lost?: string
+  // Without the line that says which files are taken: a file that is not is refused in words of its own.
+  terse?: boolean
 }) {
   const id = useId()
   const [picked, setPicked] = useState<{ file: File; url: string } | null>(null)
@@ -100,7 +103,7 @@ export function ImagePicker({
           </>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{words.accept}</p>
+      {!terse && <p className="text-xs text-muted-foreground">{words.accept}</p>}
       <Reveal open={!!picked}>
         {picked && (
           <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3" data-slot="image-preview">

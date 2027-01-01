@@ -266,7 +266,6 @@ export const signinZhCN = {
     help: '这个账号的所有登录方式，以及各自的添加时间和上次登录时间。',
     columns: { method: '方式', added: '添加时间', lastUsed: '上次登录', actions: '操作' },
     password: '密码',
-    passwordHelp: '使用用户名或邮箱地址加密码登录。',
     passkey: '通行密钥',
     identity: '已关联的登录方式',
     added: (date: string) => `添加于 ${date}`,

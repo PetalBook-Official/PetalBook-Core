@@ -47,8 +47,6 @@ export const publishEn: PublishMessages = {
     showFoldersHelp: 'The list of public pages shows the folder each is in.',
     index: 'Let search engines index the pages',
     indexHelp: 'Off, the pages say noindex and there is no sitemap.xml.',
-    theme: 'Look',
-    themeDefault: 'Default (light or dark, as the reader’s system)',
     pages: 'Public pages',
     pagesEmpty: 'No page is public yet. Open a page’s “…” menu and choose “Make public”.',
     unpublish: 'Unpublish',
@@ -149,19 +147,6 @@ export const publishEn: PublishMessages = {
         access_lost: 'The GitHub App’s installation there does not belong to you.',
       },
     },
-    groups: {
-      serving: 'How pages are served',
-      servingHelp: 'Where the public pages come from: this server, GitHub Pages, or neither.',
-      address: 'Address and name',
-      addressHelp:
-        'The space’s public name is unique on the whole server, and determines the address of its public pages.',
-      look: 'How it looks',
-      lookHelp: 'How the public pages are shown; both ways of serving use these settings.',
-      off: 'Off',
-      on: 'On',
-    },
-    stateOff: 'Public pages are off: nothing is public. The settings below are kept, and apply once you turn it on.',
-    stateOn: 'Public pages are on.',
     name: {
       checking: 'Checking the name…',
       available: (name: string) => `“${name}” is free.`,

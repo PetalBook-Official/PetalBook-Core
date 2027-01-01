@@ -163,7 +163,6 @@ export const homeEn: HomeMessages = {
     all: 'All languages',
     sourceLabel: 'Source',
     modes: { default: 'Not set', own: 'Pages of this space', api: 'An interface the administrators set up' },
-    defaultHelp: "When not set, the server's default text is used (if the administrators set one).",
     ownHelp: 'One of these pages is picked each day; everybody in the space sees the same one.',
     kind: { folder: 'Folder', tag: 'Tag', type: 'Type' },
     kindLabel: 'Pick by',
@@ -198,7 +197,6 @@ export const homeEn: HomeMessages = {
       remove: (name: string) => `Remove ${name}`,
     },
     apiFor: (name: string, lang: string) => (lang ? `${name} (${lang})` : `${name} (all languages)`),
-    inheritTitle: 'Server default',
     inherit: "Use the server's default when there is no source",
     inheritHelp:
       'When the administrators set a default text for the whole server, this space shows it if it has no source of its own.',

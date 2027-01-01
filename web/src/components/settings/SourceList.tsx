@@ -60,8 +60,6 @@ export function SourceList({
   const free = available.filter((a) => !items.some((x) => x.kind === 'api' && x.id === a.id))
   return (
     <div className="grid gap-2" data-slot="daily-apis">
-      <p className="text-xs text-muted-foreground">{th.settings.apisHelp}</p>
-      {items.length > 1 && <p className="text-xs text-muted-foreground">{th.settings.apisOrderHelp}</p>}
       {items.length === 0 && available.length === 0 && (
         <p className="text-sm text-muted-foreground">{th.settings.noApis}</p>
       )}

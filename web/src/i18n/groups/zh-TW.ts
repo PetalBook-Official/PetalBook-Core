@@ -208,10 +208,8 @@ export const groupsZhTW = {
   // 账号设置里的「我的组」
   mine: {
     title: '你管理的群組',
-    help: '你可以向這些群組新增和移除成員，也能檢視它們所在的空間。你不具有組織的其他管理權限。',
     pick: '群組',
-    none: '你未管理任何群組。',
-    appointOn: '你也可以將其他使用者設為這個群組的管理員。',
+    readOnlySpaces: '只能檢視；空間的成員由空間自行管理。',
     appointOff: '只有組織管理員能將使用者設為群組管理員。',
     syncedNote: '這個群組的成員來自登入同步：你可以檢視，但不能修改。',
     loadFailed: '無法載入這個群組',
@@ -220,12 +218,10 @@ export const groupsZhTW = {
     steppedDown: '你已不再管理這個群組',
     removeSelf: '離開這個群組',
     left: '你已離開這個群組',
-    readOnlySpaces: '這個群組所在的空間以及它在每個空間中的角色。你只能檢視；空間的成員由空間自行管理。',
   },
   account: {
     title: '我的群組',
     adminOf: '你是這個群組的管理員',
-    help: '你所在的群組。群組被加入空間後，你將依群組的角色存取這些空間。',
     none: '你不屬於任何群組。',
     all: (n: number) => `檢視全部 ${n} 個群組`,
     search: '搜尋群組',

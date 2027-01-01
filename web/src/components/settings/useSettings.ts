@@ -29,8 +29,8 @@ export function useOpenSettings() {
   const navigate = useNavigate()
   const { replace, state } = useSettingsLink()
   return useCallback(
-    (section?: SectionId, space?: string) =>
-      void navigate(section ? settingsPath(section, space) : '/settings', { state, replace }),
+    (section?: SectionId, space?: string, hash = '') =>
+      void navigate(section ? settingsPath(section, space) + hash : '/settings', { state, replace }),
     [navigate, state, replace],
   )
 }

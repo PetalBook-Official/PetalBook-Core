@@ -21,6 +21,8 @@ export interface Entry extends Findable {
 export interface Anchor<C> {
   at: TextOf
   help?: TextOf
+  // The key of further words it is found by (find/words).
+  words?: string
   // The same as the page's own condition for showing it; absent, it is always there.
   when?: (context: C) => boolean
   // Added to the address, for a part of a page that has one.

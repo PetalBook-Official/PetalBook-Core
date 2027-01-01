@@ -240,7 +240,7 @@ export function PickList({
             ) : found.items.length === 0 ? (
               <p className="p-3 text-sm text-muted-foreground">{none}</p>
             ) : (
-              <ScrollDown as="ul" className="max-h-[min(14rem,40dvh)] divide-y divide-border/60">
+              <ScrollDown as="ul" className="max-h-[min(14rem,40dvh)]">
                 {found.items.map((p) => {
                   const already = excluded.has(p.id)
                   return (

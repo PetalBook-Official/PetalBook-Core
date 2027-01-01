@@ -157,7 +157,10 @@ describe('a page of the settings in a narrow window', () => {
     await settle(() => page()!.querySelector('section') !== null, 'the members')
     const names = [...page()!.querySelectorAll('h1, h2, h3')].map((h) => h.textContent)
     expect(names.filter((n) => n === t.settingsUi.sections.members)).toHaveLength(1)
-    expect(page()!.querySelector(`section[aria-label="${t.settingsUi.sections.members}"]`)).not.toBeNull()
+    // Under it only how many, in words.
+    const section = page()!.querySelector('section')!
+    expect(section.getAttribute('aria-label')).toBe(t.settingsUi.sections.members)
+    expect(section.querySelector('p')!.textContent).toMatch(/^\d+ 人$/)
   })
 
   it('leads back to the list where it was, with the row marked for a moment and in focus', async () => {

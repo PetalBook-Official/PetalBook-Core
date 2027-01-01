@@ -77,14 +77,17 @@ describe('an account without an address', () => {
       () => section() !== null && section()!.textContent!.includes(tm.emails.noneNoMail),
     )
     expect(byText('button', tm.emails.add)).toBeNull()
-    expect(section()!.textContent).not.toContain(tm.emails.help)
     expect(list()).toBeNull()
+    // The "?" speaks of a link and of resetting the password: there is none without mail.
+    expect(section()!.textContent).not.toContain(tm.emails.help)
+    expect(section()!.querySelector('[data-slot="help-popover"]')).toBeNull()
   })
 
   it('on a server without mail speaks of no links when there are addresses either, and draws no rules', async () => {
     await open(noMail, () => list() !== null && section()!.textContent!.includes(tm.emails.helpNoMail))
     expect(section()!.textContent).toContain(tm.emails.helpNoMail)
     expect(section()!.textContent).not.toContain(tm.emails.help)
+    expect(section()!.querySelector('[data-slot="help-popover"]')).toBeNull()
     expect(list()!.className).not.toMatch(/divide-|border/)
   })
 })
@@ -118,6 +121,7 @@ describe('while the server has not said whether it sends mail', () => {
     )
     await settle(() => section()!.querySelector('[data-slot="error-state"]') !== null, 'the error')
     expect(section()!.textContent).not.toContain(tm.emails.help)
+    expect(section()!.querySelector('[data-slot="help-popover"]')).toBeNull()
     broken = false
     await click(byText('button', t.list.retry))
     await settle(() => byText('button', tm.emails.add) !== null, 'the button')

@@ -64,61 +64,65 @@ export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOn
   }
 
   return (
-    <SettingsSection title={w.title} id="space-icon-title" description={w.help}>
-      <div data-slot="space-icon-state">
-        <Swap on={JSON.stringify(current)} className="flex items-center gap-4">
-          <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border bg-muted/40">
-            <SpaceMark icon={current} className="size-10" />
-          </span>
-          <p className="min-w-0 text-sm text-muted-foreground">
-            {kind === 'image' ? w.imageNow : kind === 'emoji' ? w.emojiNow : kind === 'icon' ? w.iconNow : w.none}
-          </p>
-        </Swap>
-      </div>
-      {readOnly ? (
-        <p className="text-sm text-muted-foreground">{w.readOnly}</p>
-      ) : (
-        <>
-          <ImagePicker
-            words={w}
-            round={false}
-            has={kind === 'image'}
-            send={upload}
-            disabled={busy}
-            lost={t.settingsUi.notSaved(space.name)}
-            extra={
-              <>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => setPicking(true)}>
-                  <SmilePlus aria-hidden="true" />
-                  {kind === 'emoji' || kind === 'icon' ? w.pickChange : w.pick}
-                </Button>
-                {current && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    busy={icon.remove.isPending && w.removing}
-                    disabled={busy}
-                    onClick={() => void remove()}
-                  >
-                    <Trash2 aria-hidden="true" />
-                    {w.remove}
+    <SettingsSection title={w.title} id="space-icon-title">
+      <div className="flex flex-wrap items-center gap-3">
+        {/* The mark says what the icon is; in words only to a screen reader. */}
+        <div data-slot="space-icon-state">
+          <Swap on={JSON.stringify(current)} className="flex">
+            <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border bg-muted/40">
+              <SpaceMark icon={current} className="size-10" />
+            </span>
+            <p className="sr-only">
+              {kind === 'image' ? w.imageNow : kind === 'emoji' ? w.emojiNow : kind === 'icon' ? w.iconNow : w.none}
+            </p>
+          </Swap>
+        </div>
+        {readOnly ? (
+          <p className="text-sm text-muted-foreground">{w.readOnly}</p>
+        ) : (
+          <div className="min-w-0 flex-1 basis-48">
+            <ImagePicker
+              terse
+              words={w}
+              round={false}
+              has={kind === 'image'}
+              send={upload}
+              disabled={busy}
+              lost={t.settingsUi.notSaved(space.name)}
+              extra={
+                <>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => setPicking(true)}>
+                    <SmilePlus aria-hidden="true" />
+                    {kind === 'emoji' || kind === 'icon' ? w.pickChange : w.pick}
                   </Button>
-                )}
-              </>
-            }
-          />
-          <IconPicker
-            open={picking}
-            onOpenChange={setPicking}
-            title={w.pickTitle}
-            colorsOnlyForNames
-            description={w.pickHelp(space.name)}
-            icon={current && !('url' in current) ? ('emoji' in current ? current.emoji : current.icon) : ''}
-            color={current && 'color' in current && isIconColor(current.color) ? current.color : ''}
-            onSave={saveText}
-          />
-        </>
-      )}
+                  {current && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      busy={icon.remove.isPending && w.removing}
+                      disabled={busy}
+                      onClick={() => void remove()}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      {w.remove}
+                    </Button>
+                  )}
+                </>
+              }
+            />
+            <IconPicker
+              open={picking}
+              onOpenChange={setPicking}
+              title={w.pickTitle}
+              colorsOnlyForNames
+              description={w.pickHelp(space.name)}
+              icon={current && !('url' in current) ? ('emoji' in current ? current.emoji : current.icon) : ''}
+              color={current && 'color' in current && isIconColor(current.color) ? current.color : ''}
+              onSave={saveText}
+            />
+          </div>
+        )}
+      </div>
       <Reveal open={!!problem}>
         <FormMessage>{problem}</FormMessage>
       </Reveal>

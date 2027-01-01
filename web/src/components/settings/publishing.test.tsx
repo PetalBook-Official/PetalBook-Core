@@ -56,15 +56,19 @@ const open = async (data?: (d: any) => void) => {
     signIn: true,
     fixtures: { mode: 'accounts', ...(data ? { data } : {}) },
   })
-  await settle(() => dialog()?.querySelector('#publishing-slug') !== null, 'the publishing panel')
+  await settle(() => dialog()?.querySelector('#publishing-site') !== null, 'the publishing panel')
 }
 
 describe('the publishing panel of a space', () => {
   it('is off to begin with; the settings are saved whole, with the slug checked in the page first', async () => {
     await open()
     expect(switches()[0].getAttribute('aria-checked')).toBe('false')
-    expect(dialog().textContent).toContain(a.pagesEmpty)
+    // Off, the switches are all there is.
+    expect(switches()).toHaveLength(2)
+    expect(field('publishing-slug')).toBeNull()
+    expect(button(a.save)).toBeUndefined()
     await click(switches()[0])
+    expect(dialog().textContent).toContain(a.pagesEmpty)
     // A space with no name cannot serve: said before any request.
     await click(button(a.save))
     expect(dialog().textContent).toContain(a.slugRequired)
@@ -76,7 +80,7 @@ describe('the publishing panel of a space', () => {
     await type(field('publishing-slug'), 'handbook')
     await type(field('publishing-title-field'), 'Team handbook')
     await type(field('publishing-fields'), 'tags, author, tags')
-    await click(switches()[1])
+    await click(field('publishing-folders'))
     await click(button(a.save))
     await settle(() => puts().length === 1, 'the save')
     expect(body(0)).toEqual({
@@ -235,21 +239,22 @@ describe('the public name is checked while it is typed', () => {
 })
 
 describe('the sections of the publishing panel', () => {
-  it('are grouped, and say plainly that public pages are off', async () => {
+  it('shows only the switches while public pages are off, and Save only with a change', async () => {
     await open()
-    const titles = [...dialog().querySelectorAll('h3')].map((h) => h.textContent)
-    for (const g of [a.groups.serving, a.groups.address, a.groups.look, a.github.title])
-      expect(titles.some((x) => x?.includes(g))).toBe(true)
-    expect(dialog().textContent).toContain(a.stateOff)
+    expect(switches()).toHaveLength(2)
+    expect(field('publishing-slug')).toBeNull()
+    expect(button(a.save)).toBeUndefined()
     await click(switches()[0])
-    expect(dialog().textContent).not.toContain(a.stateOff)
-    expect(dialog().textContent).toContain(a.stateOn)
+    await settle(() => field('publishing-slug') !== null, 'the settings')
+    expect(button(a.save)).toBeDefined()
+    await click(switches()[0])
+    await settle(() => field('publishing-slug') === null && button(a.save) === undefined, 'gone again')
   })
 })
 
 describe('the setup guide of GitHub Pages', () => {
   const stepNow = () => dialog().querySelector('li[aria-current="step"]')
-  const mark = (ghSwitchIndex = 3) => switches()[ghSwitchIndex]
+  const mark = (ghSwitchIndex = 1) => switches()[ghSwitchIndex]
 
   it('walks through the repository, the branch and the domain, with the DNS record to copy, then saves', async () => {
     await open()
@@ -419,7 +424,7 @@ describe('the GitHub Pages part of the publishing panel', () => {
   const g = a.github
   const posts = () =>
     m!.requests.filter((r) => r.method === 'POST' && r.url.endsWith('/publishing/github-pages/publish'))
-  const ghSwitch = () => switches()[3]
+  const ghSwitch = () => switches()[1]
 
   it('saves a target with its checks, and shows the status and the address GitHub gives', async () => {
     await open()

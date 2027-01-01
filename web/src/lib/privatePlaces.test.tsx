@@ -157,6 +157,7 @@ const PLACES: Record<string, { to: () => Promise<void>; shown: () => boolean; aw
   'the code that connects a device': {
     to: async () => {
       await open('/settings/connections', (d) => void githubProvider(d, 'app'))
+      await press(tg.account.connect)
       await press(tgd.advanced)
       await press(tg.device.open)
     },

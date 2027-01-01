@@ -262,7 +262,9 @@ describe('connecting GitHub with a code', () => {
         entries: ['/settings/connections'],
       },
     )
-    // A first connection starts with the guide; these tests use the plain buttons.
+    // Connecting is in the dialog that "Connect" opens, and starts with the guide; these tests use the plain buttons.
+    await settle(() => document.querySelector('[data-connect]') !== null, 'the row')
+    await click(document.querySelector<HTMLElement>('[data-connect]'))
     await settle(() => button(tgd.advanced) !== undefined, 'the guide')
     await click(button(tgd.advanced))
   }

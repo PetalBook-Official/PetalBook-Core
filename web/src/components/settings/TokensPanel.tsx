@@ -93,7 +93,16 @@ function TokensBlock({ off = false }: { off?: boolean }) {
 
   return (
     <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
-      <SettingsSection title={tk.yours} description={off ? tk.off : tk.help}>
+      <SettingsSection
+        title={tk.yours}
+        help={
+          <div className="grid gap-2">
+            {!off && <p>{tk.help}</p>}
+            <p>{tk.listedHelp}</p>
+          </div>
+        }
+        description={off ? tk.off : undefined}
+      >
         <div className="flex w-full min-w-0 flex-col gap-3">
           <Reveal open={!!fresh}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
           <Reveal open={!off && making}>
@@ -262,7 +271,6 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
     >
       <Field
         label={tk.name}
-        help={tk.nameHelp}
         error={problems.name}
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -286,7 +294,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           {readOnly ? tk.readOnlyAccount : tk.accessHelp}
         </p>
       </div>
-      <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby="token-spaces-help">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">{tk.spaces}</legend>
         {mine.length === 0 ? (
           <p className="text-sm text-muted-foreground">{tk.noSpaces}</p>
@@ -321,9 +329,6 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           </>
         )}
         {mine.length > 0 && open.length === 0 && <p className="text-sm text-muted-foreground">{tk.noneExport}</p>}
-        <p id="token-spaces-help" className="text-xs text-muted-foreground">
-          {tk.spacesHelp}
-        </p>
         <Reveal open={!!problems.spaces}>
           <p className="text-xs text-destructive" role="alert">
             {problems.spaces}
@@ -336,7 +341,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           id="token-days"
           value={String(days)}
           onChange={(e) => setDays(Number(e.target.value))}
-          aria-describedby="token-days-help"
+          aria-describedby={days === 0 ? 'token-days-help' : undefined}
         >
           {expiry.map((n) => (
             <option key={n} value={n}>
@@ -344,9 +349,11 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
             </option>
           ))}
         </NativeSelect>
-        <p id="token-days-help" className="text-xs text-muted-foreground">
-          {days === 0 ? tk.neverHelp : tk.expiresHelp}
-        </p>
+        {days === 0 && (
+          <p id="token-days-help" className="text-xs text-muted-foreground">
+            {tk.neverHelp}
+          </p>
+        )}
       </div>
       <Reveal open={!!error}>
         <FormMessage focusRef={messageRef}>{error}</FormMessage>

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Copy, ExternalLink, EyeOff, Globe, RefreshCw, Save, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { useSettingsLink } from '@/components/settings/useSettings'
@@ -20,7 +20,6 @@ import type { ContentRefused, GithubPagesState, PublishedPage, Publishing, Publi
 import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -33,7 +32,7 @@ import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/publish'
 import PublicTraffic from './PublicTraffic'
-import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { SettingsNote, SettingsRow, SettingsRows, SettingsSave, SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
 import { RowMenu } from '@/components/people/RowMenu'
@@ -62,12 +61,7 @@ function why(e: unknown, fallback: string): string {
 export default function PublishingPanel() {
   const q = usePublishing()
   return (
-    <SettingsSection
-      title={a.title}
-      id="publishing-title"
-      description={a.description}
-      icon={<Globe className="size-4" />}
-    >
+    <SettingsSection title={a.title} id="publishing-title" icon={<Globe className="size-4" />}>
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError ? (
@@ -81,6 +75,11 @@ export default function PublishingPanel() {
 
 function Body({ v }: { v: Publishing }) {
   const { manage } = useSpacePermissions()
+  // Whether the form has a way of publishing switched on: off, the switches are all there is to see.
+  const [on, setOn] = useState(v.publish.site || !!v.publish.githubPages)
+  // A save draws the form anew: the version that was left, so that the keyboard that was in it is given a place.
+  const leftRef = useRef('')
+  const version = JSON.stringify(v.publish)
   return (
     <div className="flex flex-col gap-6">
       <Reveal open={!!v.takenDown}>
@@ -102,50 +101,15 @@ function Body({ v }: { v: Publishing }) {
         <SettingsNote>{a.targetOff}</SettingsNote>
       )}
       {!manage && <p className="text-xs text-muted-foreground">{a.noManage}</p>}
-      <Form key={JSON.stringify(v.publish)} v={v} manage={manage} />
+      <Form key={version} v={v} manage={manage} onToggle={setOn} leftRef={leftRef} />
       <Reveal open={!!v.githubPages}>{v.githubPages && <GithubStatus g={v.githubPages} manage={manage} />}</Reveal>
       <Reveal open={v.withheld.length > 0}>{v.withheld.length > 0 && <WithheldPages v={v} manage={manage} />}</Reveal>
-      <PublicPages v={v} manage={manage} />
+      {/* Who only reads has no switch to turn: the pages marked for publishing are listed for them either way. */}
+      <Reveal open={on || (!manage && v.pages.length > 0)}>
+        {(on || (!manage && v.pages.length > 0)) && <PublicPages v={v} manage={manage} />}
+      </Reveal>
       {manage && v.publish.site && v.publish.slug && <PublicTraffic />}
     </div>
-  )
-}
-
-// One group of the form: a heading, a line under it, and whether it is on, so that an off state is seen at a glance.
-function Group({
-  id,
-  title,
-  help,
-  on,
-  children,
-}: {
-  id: string
-  title: string
-  help: string
-  on?: boolean
-  children: ReactNode
-}) {
-  return (
-    <section
-      aria-labelledby={id}
-      className="flex flex-col gap-1"
-      data-state={on === undefined ? undefined : on ? 'on' : 'off'}
-    >
-      <div className="flex items-start justify-between gap-3 border-b pb-2">
-        <div className="min-w-0">
-          <h3 id={id} className="text-sm font-semibold">
-            {title}
-          </h3>
-          <p className="text-xs text-muted-foreground">{help}</p>
-        </div>
-        {on !== undefined && (
-          <Badge className="shrink-0" variant={on ? 'secondary' : 'outline'}>
-            {on ? a.groups.on : a.groups.off}
-          </Badge>
-        )}
-      </div>
-      {children}
-    </section>
   )
 }
 
@@ -165,7 +129,17 @@ function useNameSay(name: string, saved: string, ask: boolean): NameSay {
   return q.data.available ? 'available' : q.data.reason
 }
 
-function Form({ v, manage }: { v: Publishing; manage: boolean }) {
+function Form({
+  v,
+  manage,
+  onToggle,
+  leftRef,
+}: {
+  v: Publishing
+  manage: boolean
+  onToggle: (on: boolean) => void
+  leftRef: RefObject<string>
+}) {
   const toast = useOwnToast()
   const put = usePutPublishing()
   const s = v.publish
@@ -198,6 +172,8 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     if (locked) return
+    // With both ways off the fields are put away: nothing of them is checked, and what is saved of them stays.
+    if (!site && !gh) return send({ ...s, site, githubPages: null })
     if (site && name === '') return setError(a.slugRequired)
     if (name !== '' && !SLUG.test(name)) return setError(a.slugInvalid)
     if (site && say === 'taken') return setError(a.errors.slug_taken)
@@ -225,8 +201,12 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
       index,
       theme: 'default',
     }
+    send(input)
+  }
+  const send = (input: PublishSection) => {
     setError('')
     setRefusedField('')
+    leftRef.current = JSON.stringify(v.publish)
     void put.mutateAsync(input).then(
       () => toast.success(a.saved),
       (e) => {
@@ -264,28 +244,85 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
     domainBad: error === a.github.domainInvalid,
   }
   const anyOn = site || gh
+  useEffect(() => onToggle(anyOn), [anyOn, onToggle])
+  // What is put away (both ways off) is no change.
+  const dirty =
+    site !== s.site ||
+    gh !== (g0 !== null) ||
+    (anyOn &&
+      (slug !== s.slug ||
+        title !== s.title ||
+        home !== (s.home ?? '') ||
+        fields !== s.fields.join(', ') ||
+        showFolders !== s.showFolders ||
+        index !== s.index)) ||
+    (gh &&
+      (ghVia !== (g0?.via ?? 'app') ||
+        ghRepo !== (g0?.repository ?? '') ||
+        ghBranch !== (g0?.branch ?? 'gh-pages') ||
+        ghDomain !== (g0?.domain ?? '')))
+  const form = useRef<HTMLFormElement>(null)
+  const back = useCallback(() => form.current?.querySelector<HTMLElement>('[data-slot="switch"]') ?? null, [])
+  useEffect(() => {
+    if (!leftRef.current || leftRef.current === JSON.stringify(v.publish)) return
+    leftRef.current = ''
+    // Only where the keyboard was left nowhere: on the page, or on the dialog itself.
+    const at = document.activeElement
+    if (at && at !== document.body && at.getAttribute('role') !== 'dialog') return
+    form.current
+      ?.querySelector<HTMLElement>('[data-slot="switch"]:not([data-disabled])')
+      ?.focus({ preventScroll: true })
+  }, [leftRef, v.publish])
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-6">
-      <Swap on={anyOn ? 'on' : 'off'}>
-        <p
-          role="status"
-          className={`rounded-lg border p-3 text-sm ${anyOn ? 'text-muted-foreground' : 'border-dashed bg-muted/40'} ${CARD_EDGE}`}
+    <form ref={form} onSubmit={submit} noValidate className="flex flex-col gap-3">
+      <SettingsRows>
+        <SettingsRow
+          inline
+          title={a.site}
+          // Turning it off takes the pages from those who read them: said where there is something to turn off.
+          help={siteOff ? a.targetOff : s.site ? a.siteHelp : undefined}
+          more={a.description}
+          controlId="publishing-site"
         >
-          {anyOn ? a.stateOn : a.stateOff}
-        </p>
-      </Swap>
-      <Group id="publishing-group-serving" title={a.groups.serving} help={a.groups.servingHelp} on={site}>
-        <SettingsRows>
-          <SettingsRow inline title={a.site} help={siteOff ? a.targetOff : a.siteHelp} controlId="publishing-site">
-            <Switch id="publishing-site" checked={site} disabled={locked || siteOff} onCheckedChange={setSite} />
-          </SettingsRow>
-        </SettingsRows>
-      </Group>
-      <div
-        className={`grid grid-cols-[minmax(0,1fr)] gap-6 ${anyOn ? '' : 'opacity-60'}`}
-        data-off={anyOn ? undefined : ''}
-      >
-        <Group id="publishing-group-address" title={a.groups.address} help={a.groups.addressHelp}>
+          <Switch
+            id="publishing-site"
+            checked={site}
+            disabled={locked || siteOff}
+            onCheckedChange={(x) => {
+              setSite(x)
+              setError('')
+            }}
+          />
+        </SettingsRow>
+        <SettingsRow
+          inline
+          title={a.github.on}
+          help={ghOff ? a.github.targetOff : undefined}
+          more={ghOff ? undefined : a.github.onHelp}
+          controlId="publishing-github"
+        >
+          <Switch
+            id="publishing-github"
+            checked={gh}
+            disabled={locked || ghOff}
+            onCheckedChange={(x) => {
+              setGh(x)
+              setError('')
+            }}
+          />
+        </SettingsRow>
+      </SettingsRows>
+      <Reveal open={gh}>
+        {gh && (
+          <GuideSwitch
+            initial={g0 === null ? 'guide' : 'form'}
+            guide={<GithubGuide f={github} manage={manage} saving={put.isPending} onSave={() => submit()} />}
+            form={<GithubForm f={github} />}
+          />
+        )}
+      </Reveal>
+      <Reveal open={anyOn}>
+        {anyOn && (
           <SettingsRows>
             <SettingsRow title={a.slug} help={a.slugHelp(base)} controlId="publishing-slug">
               <div className="grid w-full min-w-0 gap-1 @xl:w-64">
@@ -320,7 +357,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
                 </p>
               </div>
             </SettingsRow>
-            <SettingsRow title={a.siteTitle} help={a.siteTitleHelp} controlId="publishing-title-field">
+            <SettingsRow title={a.siteTitle} more={a.siteTitleHelp} controlId="publishing-title-field">
               <div className="grid w-full min-w-0 gap-1 @xl:w-64">
                 <Input
                   id="publishing-title-field"
@@ -342,11 +379,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
                 </Reveal>
               </div>
             </SettingsRow>
-          </SettingsRows>
-        </Group>
-        <Group id="publishing-group-look" title={a.groups.look} help={a.groups.lookHelp}>
-          <SettingsRows>
-            <SettingsRow title={a.home} help={a.homeHelp} controlId="publishing-home">
+            <SettingsRow title={a.home} more={a.homeHelp} controlId="publishing-home">
               <NativeSelect
                 id="publishing-home"
                 value={home}
@@ -372,7 +405,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
                 onChange={(e) => setFields(e.target.value)}
               />
             </SettingsRow>
-            <SettingsRow inline title={a.showFolders} help={a.showFoldersHelp} controlId="publishing-folders">
+            <SettingsRow inline title={a.showFolders} more={a.showFoldersHelp} controlId="publishing-folders">
               <Switch
                 id="publishing-folders"
                 checked={showFolders}
@@ -380,55 +413,24 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
                 onCheckedChange={setShowFolders}
               />
             </SettingsRow>
-            <SettingsRow inline title={a.index} help={a.indexHelp} controlId="publishing-index">
+            <SettingsRow inline title={a.index} more={a.indexHelp} controlId="publishing-index">
               <Switch id="publishing-index" checked={index} disabled={locked} onCheckedChange={setIndex} />
             </SettingsRow>
-            <SettingsRow title={a.theme} controlId="publishing-theme">
-              <NativeSelect id="publishing-theme" value="default" disabled wrapperClassName="@xl:w-64">
-                <option value="default">{a.themeDefault}</option>
-              </NativeSelect>
-            </SettingsRow>
           </SettingsRows>
-        </Group>
-      </div>
-      <Group id="publishing-group-github" title={a.github.title} help={a.github.onHelp} on={gh}>
-        <SettingsRows>
-          <SettingsRow
-            inline
-            title={a.github.on}
-            help={ghOff ? a.github.targetOff : undefined}
-            controlId="publishing-github"
-          >
-            <Switch id="publishing-github" checked={gh} disabled={locked || ghOff} onCheckedChange={setGh} />
-          </SettingsRow>
-        </SettingsRows>
-        <Reveal open={gh}>
-          {gh && (
-            <GuideSwitch
-              initial={g0 === null ? 'guide' : 'form'}
-              guide={<GithubGuide f={github} manage={manage} saving={put.isPending} onSave={() => submit()} />}
-              form={<GithubForm f={github} />}
-            />
-          )}
-        </Reveal>
-      </Group>
+        )}
+      </Reveal>
       <Reveal open={!!error}>
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       </Reveal>
       {manage && (
-        <div>
-          <Button
-            type="submit"
-            variant="outline"
-
-            busy={put.isPending && a.save}
-          >
+        <SettingsSave dirty={dirty} back={back}>
+          <Button type="submit" variant="outline" busy={put.isPending && a.save}>
             <Save aria-hidden="true" />
             {a.save}
           </Button>
-        </div>
+        </SettingsSave>
       )}
     </form>
   )
@@ -523,13 +525,13 @@ function GithubForm({ f }: { f: GithubFields }) {
       <SettingsRow title={a.github.via} controlId="publishing-github-via">
         <ViaField f={f} />
       </SettingsRow>
-      <SettingsRow title={a.github.repository} help={a.github.repositoryHelp} controlId="publishing-github-repo">
+      <SettingsRow title={a.github.repository} more={a.github.repositoryHelp} controlId="publishing-github-repo">
         <RepoField f={f} />
       </SettingsRow>
-      <SettingsRow title={a.github.branch} help={a.github.branchHelp} controlId="publishing-github-branch">
+      <SettingsRow title={a.github.branch} more={a.github.branchHelp} controlId="publishing-github-branch">
         <BranchField f={f} />
       </SettingsRow>
-      <SettingsRow title={a.github.domain} help={a.github.domainHelp} controlId="publishing-github-domain">
+      <SettingsRow title={a.github.domain} more={a.github.domainHelp} controlId="publishing-github-domain">
         <DomainField f={f} />
       </SettingsRow>
     </SettingsRows>
@@ -660,7 +662,7 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
   const when = (iso: string) => new Date(iso).toLocaleString()
   return (
     <section aria-labelledby="github-status" className="flex flex-col gap-2">
-      <h3 id="github-status" className="border-b pb-2 text-sm font-semibold">
+      <h3 id="github-status" className="text-sm font-semibold">
         {a.github.status}
       </h3>
       <Swap on={g.state}>
@@ -754,7 +756,7 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
   const pages = [...v.pages, ...extra].filter((p) => !gone.has(p.id))
   return (
     <section aria-labelledby="published-pages" className="flex flex-col gap-2">
-      <h3 id="published-pages" className="border-b pb-2 text-sm font-semibold">
+      <h3 id="published-pages" className="text-sm font-semibold">
         {a.pages}
       </h3>
       {v.serving && v.url && (
@@ -873,7 +875,7 @@ function WithheldPages({ v, manage }: { v: Publishing; manage: boolean }) {
   })
   return (
     <section aria-labelledby="withheld-pages" className="flex flex-col gap-2 pb-2">
-      <div className="border-b pb-2">
+      <div>
         <h3 id="withheld-pages" className="text-sm font-semibold">
           {words.title}
         </h3>

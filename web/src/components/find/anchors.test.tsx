@@ -115,7 +115,7 @@ describe('every anchor leads somewhere', () => {
       canExport: true,
       administersGroup: false,
       multipleEmails: true,
-      listed: SECTIONS.filter((s) => s.id !== 'groups'),
+      listed: SECTIONS,
       space: space.id,
       spaceName: space.name,
     })

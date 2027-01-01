@@ -108,7 +108,6 @@ export const githubZhTW: GitHubMessages = {
       unknown: '發生錯誤。',
     },
     account: '帳號',
-    accountHelp: '連接到你名下的 GitHub 帳號。',
     stateOk: '已連線',
     stateExpired: '已過期',
     connectedAt: '連線時間',

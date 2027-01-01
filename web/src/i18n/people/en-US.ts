@@ -151,7 +151,6 @@ export const peopleEn: PeopleMessages = {
   picture: {
     menu: 'Picture options',
     title: 'Picture',
-    hint: 'Shown in member lists and the account menu; cropped to a square from its center.',
     choose: 'Choose an image',
     change: 'Choose another image',
     accept: 'PNG, JPEG, WebP or GIF, at most 1 MB.',
@@ -162,7 +161,6 @@ export const peopleEn: PeopleMessages = {
     saving: 'Saving…',
     saved: 'Your picture was updated.',
     github: 'Use my GitHub picture',
-    githubHelp: 'Taken once; it is not read from GitHub again.',
     remove: 'Back to initials',
     removing: 'Removing…',
     removed: 'Back to the default picture.',
@@ -189,7 +187,6 @@ export const peopleEn: PeopleMessages = {
   },
   spaceIcon: {
     title: 'Icon',
-    help: "Shown in the list of spaces, the switcher and the sidebar. It is kept with the space's files, so it goes with a sync, an export and a move.",
     none: 'There is no icon yet.',
     emojiNow: 'Showing an emoji.',
     iconNow: 'Showing an icon.',
