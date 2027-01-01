@@ -1,6 +1,6 @@
 import { useTenantDomains, useTenantProviders, useTenantSettings } from '@/api/admin'
 import { useSession } from '@/api/hooks'
-import { isOn, known } from '@/lib/known'
+import { known } from '@/lib/known'
 import { PanelSkeleton } from '@/components/skeletons'
 import { tsec } from '@/i18n/security'
 import { DomainsSection } from './DomainsSection'
@@ -64,7 +64,8 @@ export function TenantSignin({ tenant }: { tenant: string }) {
         providers={ssoOff ? undefined : providers.data?.providers}
         offered={providers.data?.offered}
       />
-      {joinRole && !domainsOff && isOn(verified) && <JoinRole tenant={tenant} setting={joinRole} />}
+      {/* Always there, whatever the domains: it can be set ahead of the first one. */}
+      {joinRole && <JoinRole tenant={tenant} setting={joinRole} />}
       {settings.isSuccess && (!domainsOff || approval) && <JoinRequests tenant={tenant} asking={asking} />}
     </div>
   )
