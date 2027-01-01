@@ -10,6 +10,7 @@
 // partner is a deletion or an insertion.
 
 import { isDiagramLanguage } from '@/components/editor/code/diagrams'
+import { alertOf } from '@/markdown/alerts'
 import { editScript } from './lcs'
 import { diffTokens, MIN_KEPT, opsToNodes, replaceAll, tokenize } from './inline'
 import { canon, DEL, INS, plainText, setDiff, type Node } from './doc'
@@ -290,7 +291,7 @@ function mergePair(a: Node, b: Node): Node | null {
     case 'list':
       return mergeList(a, b)
     case 'quote':
-      return { ...b, content: diffBlocks(a.content ?? [], b.content ?? []) }
+      return mergeQuote(a, b)
     case 'item':
       return flagged(mergeItem(a, b), a, b)
     case 'table':
@@ -341,6 +342,12 @@ function mergeCode(a: Node, b: Node): Node | null {
     else content.push({ type: 'text', text, ...(mark ? { marks: [{ type: mark }] } : {}) })
   })
   return { ...b, content }
+}
+
+// A quote by its blocks. One that became a callout, another kind of one or a plain quote again is flagged.
+function mergeQuote(a: Node, b: Node): Node {
+  const merged = { ...b, content: diffBlocks(a.content ?? [], b.content ?? []) }
+  return alertOf(a) === alertOf(b) ? merged : flagged(merged, a, b)
 }
 
 const itemTypeOf = (list: Node) => (list.type === 'taskList' ? 'taskItem' : 'listItem')

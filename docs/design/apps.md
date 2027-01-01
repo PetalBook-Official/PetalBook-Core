@@ -526,7 +526,7 @@ quick-capture box's unsent text.
 | File pickers: Chromium's own (`<input type=file>`) | Uploads |
 | Notifications: native notices, the dock or taskbar badge | What is new (the bell's polling), what a notice says |
 | Sign-in: the system browser *for providers and single sign-on*, the redirect listener, the stored credential, renewing the session (§8) | The sign-in page itself, the account pages (profile, security, tokens, sessions) |
-| Updates of the app and of the interface (§10): checking, downloading, verifying, restarting | Offering "Restart to Update" |
+| Updates of the app and of the interface (§10): checking, downloading, verifying, restarting | Offering "Restart to update" |
 | App lock, later (§8.5): covering the window, the system's authentication | Nothing; it does not know |
 | The engine process, and carrying requests (§6.9) | Choosing `/api` or `/device/api` |
 | Deep links and the single instance | Reacting to `nav.open` |
@@ -893,7 +893,7 @@ page.
 | Copying to the account | The texts are those of phones, below, on a computer too: it reads “this device” there | 同左 |
 | App too old | Update PetalBook to continue | 请更新 PetalBook 后继续 |
 | | This version can no longer open your account. | 此版本已无法打开你的账号。 |
-| Update ready, the interface / the desktop's menu | Restart to update / Restart to Update | 重启以更新 / 重启更新 |
+| Update ready, the interface and the desktop's menu | Restart to update | 重启以更新 |
 | Required update | Updating PetalBook… | 正在更新 PetalBook…… |
 | Interface failed | PetalBook could not start. Restart the app, or install it again. Your pages are not affected. | PetalBook 无法启动。请重新启动或重新安装应用。你的页面不受影响。 |
 | Stopped while a page is open (`crashTitle`): a card in the middle of the window, over the dimmed page | PetalBook stopped unexpectedly | PetalBook 意外停止 |
@@ -3138,7 +3138,7 @@ first version on every platform (owner, 2026-12-21).
    unpacks into a new folder. The private key never lies on the server, so a
    broken-into server cannot send code to apps.
 3. **It is used at the next start**, never under an open page. A desktop app left
-   running offers "Restart to Update".
+   running offers "Restart to update".
 4. If the new version does not report `app.ready` within 20 seconds, the app
    returns to the last good one and does not try that version again. The same holds
    after three starts that ended early, each in front long enough for a good interface

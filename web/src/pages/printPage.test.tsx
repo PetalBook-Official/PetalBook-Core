@@ -65,6 +65,8 @@ interface Open {
   withheld?: boolean
   // The read of the page fails with this status (true: 500).
   failRead?: boolean | number
+  // A read that is answered only when this says.
+  late?: (url: string) => Promise<void> | undefined
 }
 async function openPrint(options: Open = {}) {
   let id = ''
@@ -99,6 +101,14 @@ async function openPrint(options: Open = {}) {
             headers: { 'Content-Type': 'application/json' },
           }),
         )
+      return real(input, init)
+    }) as typeof fetch
+  }
+  if (options.late) {
+    const real = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      await options.late!(url)
       return real(input, init)
     }) as typeof fetch
   }
@@ -189,6 +199,44 @@ describe('the print view', () => {
     await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
     expect(print).toHaveBeenCalledTimes(1)
     // The bar prints again by hand.
+    await click(q('[data-slot="print-bar"] button:last-of-type'))
+    expect(print).toHaveBeenCalledTimes(2)
+  })
+
+  // A page whose type has a field, and the types not yet answered.
+  async function openWithLateTypes() {
+    let answer!: () => void
+    const late = new Promise<void>((r) => (answer = r))
+    const opened = await openPrint({
+      withheld: true,
+      scene: (s) => {
+        s.types.push({ name: 'book', title: '书', rev: 'r1', fields: [{ key: 'author', title: '作者', kind: 'text' }] })
+        const page = s.pages.find((p) => p.meta.title === '打印的页面')!
+        page.meta = { ...page.meta, type: 'book', author: '鲁迅' }
+      },
+      late: (url) => (url.includes('/types') ? late : undefined),
+    })
+    await settle(() => q('[data-slot="print-view"] .pb-prose table') !== null, 'the print view')
+    return { ...opened, answer: () => act(async () => answer()) }
+  }
+
+  it('does not print before the fields of the page type are there', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const { answer } = await openWithLateTypes()
+    await act(async () => void (await new Promise((r) => setTimeout(r, 300))))
+    expect(print).not.toHaveBeenCalled()
+    await answer()
+    await settle(() => print.mock.calls.length === 1, 'the print call')
+    expect(q('[data-slot="print-properties"]')!.textContent).toContain('鲁迅')
+  })
+
+  it('takes no press of its button meanwhile', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const { answer } = await openWithLateTypes()
+    await click(q('[data-slot="print-bar"] button:last-of-type'))
+    expect(print).not.toHaveBeenCalled()
+    await answer()
+    await settle(() => print.mock.calls.length === 1, 'the print call')
     await click(q('[data-slot="print-bar"] button:last-of-type'))
     expect(print).toHaveBeenCalledTimes(2)
   })
