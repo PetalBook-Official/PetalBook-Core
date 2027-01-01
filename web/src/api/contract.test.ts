@@ -2544,6 +2544,69 @@ function suite(target: Target) {
             }),
           60_000,
         )
+
+        // docs/api.md, "Editing without signing in".
+        it('lets somebody without an account change the text of a page, and nothing else, once the site allows it', async () => {
+          const off = await siteValue(admin, 'sharing.guestEdit')
+          try {
+            await withOrg(async ({ owner, boss, id: org }) => {
+              const { id: sp } = await ownedSpace({ browser: owner }, 'Open space')
+              const made = { folder: '', meta: { title: 'Plan' }, body: 'First.\n\nSecond.\n' }
+              const id = (await call(owner, 'POST', `/api/spaces/${sp}/pages`, made)).json.id as string
+              const at = `/api/spaces/${sp}/pages/${id}/sharing`
+              const shared = `/api/shared/${sp}/${id}`
+              const edit = { who: 'anyone', access: 'edit' }
+              expect((await putSite(admin, 'sharing.guestEdit', true)).status).toBe(200)
+              const limit = `/api/admin/tenants/${org}/settings/sharing.guestEdit`
+              expect((await call(boss, 'PUT', limit, { value: true })).status).toBe(200)
+              const opened = await call(owner, 'PUT', at, edit)
+              expect(opened.json, JSON.stringify(opened.json)).toMatchObject({ general: edit, inEffect: edit })
+              const [, link, key] = /\/l\/([0-9A-Z]{10})#([\w-]{22})$/.exec(opened.json.link.url)!
+              const guest = browser()
+              expect((await call(guest, 'POST', `/api/links/${link}/open`, { key })).status).toBe(200)
+
+              const page = (await call(guest, 'GET', shared)).json
+              expect(page).toMatchObject({ access: 'edit', guest: true, guestEdit: 'on', editTitle: false })
+              expect(page).not.toHaveProperty('maxUpload')
+              expect((await call(guest, 'POST', `${shared}/guest`, {})).json).toEqual({
+                storeAfter: expect.any(Number),
+              })
+              const draft = (body: string, prev = '') =>
+                call(guest, 'PUT', `${shared}/draft`, { prev, baseRev: page.rev, body })
+              const kept = await draft(`${page.body}\nThird.\n`)
+              expect(kept.json).toMatchObject({ baseRev: page.rev, stale: false, storeAfter: expect.any(Number) })
+              expect((await call(guest, 'GET', shared)).json.draft.body).toContain('Third.')
+              expect((await call(guest, 'GET', `${shared}/state`)).json).toMatchObject({ access: 'edit', guests: 1 })
+              const picture = `${page.body}\n![x](https://pictures.example.test/a.png)\n`
+              expect(words(await draft(picture, kept.json.version))).toEqual([400, 'guest_content'])
+              for (const refused of [
+                await call(guest, 'PUT', shared, { baseRev: page.rev, body: 'x' }),
+                await call(guest, 'POST', `${shared}/commit`, { version: kept.json.version }),
+              ])
+                expect(words(refused)).toEqual([403, 'no_permission'])
+
+              // What the people who can edit the page, and the site's administrators, are told.
+              expect((await call(owner, 'GET', '/api/meta')).json.guests).toBe(true)
+              expect((await call(guest, 'GET', '/api/meta')).json).not.toHaveProperty('guests')
+              const guests = `/api/spaces/${sp}/pages/${id}/guests`
+              expect((await call(owner, 'GET', guests)).json).toMatchObject({ paused: '', waiting: 1, held: [] })
+              expect((await call(owner, 'GET', `/api/spaces/${sp}/guests`)).json).toEqual({ items: [] })
+              expect((await call(admin, 'GET', '/api/admin/guests/held')).json).toMatchObject({ full: false })
+              expect(words(await call(owner, 'DELETE', `${guests}/held/none?version=x`))).toEqual([404, 'not_found'])
+
+              // Turned off, they only read from the next request on; the choice stays.
+              expect((await putSite(admin, 'sharing.guestEdit', false)).status).toBe(200)
+              expect((await call(guest, 'GET', shared)).json).toMatchObject({ access: 'read' })
+              expect(words(await draft('x', kept.json.version))).toEqual([403, 'no_permission'])
+              expect((await call(owner, 'GET', at)).json).toMatchObject({
+                general: edit,
+                inEffect: { who: 'anyone', access: 'read' },
+              })
+            })
+          } finally {
+            await putSite(admin, 'sharing.guestEdit', off ?? false)
+          }
+        }, 60_000)
       })
 
       describe('groups', () => {

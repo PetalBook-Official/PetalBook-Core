@@ -32,6 +32,7 @@ import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/publish'
 import PublicTraffic from './PublicTraffic'
+import { GuestTextsSection } from '@/components/guests/GuestTextsSection'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSave, SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
@@ -61,15 +62,18 @@ function why(e: unknown, fallback: string): string {
 export default function PublishingPanel() {
   const q = usePublishing()
   return (
-    <SettingsSection title={a.title} id="publishing-title" icon={<Globe className="size-4" />}>
-      {q.isPending ? (
-        <PanelSkeleton />
-      ) : q.isError ? (
-        <ErrorState error={q.error} message={errorMessage(q.error, a.loadFailed)} onRetry={() => void q.refetch()} />
-      ) : (
-        <Body v={q.data} />
-      )}
-    </SettingsSection>
+    <>
+      <SettingsSection title={a.title} id="publishing-title" icon={<Globe className="size-4" />}>
+        {q.isPending ? (
+          <PanelSkeleton />
+        ) : q.isError ? (
+          <ErrorState error={q.error} message={errorMessage(q.error, a.loadFailed)} onRetry={() => void q.refetch()} />
+        ) : (
+          <Body v={q.data} />
+        )}
+      </SettingsSection>
+      <GuestTextsSection />
+    </>
   )
 }
 

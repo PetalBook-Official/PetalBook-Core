@@ -22,6 +22,7 @@ export const pageSharingEn: PageSharingMessages = {
     organization: (org) => `Everyone in ${org} can open and edit it by its address.`,
     signedIn: (org) => `Accounts on this server that have the link can edit, and so can everyone in ${org}.`,
     signedInNoOrg: 'Accounts on this server that have the link can edit.',
+    anyone: 'The text can be edited without signing in.',
   },
   signedInAbout: 'Needs an account on this server.',
   linkSteps: 'Only people who manage this space can choose this.',
@@ -166,6 +167,10 @@ export const pageSharingEn: PageSharingMessages = {
     signedInEdit: {
       title: 'Let anyone who has the link edit?',
       text: 'Any account on this server that has the link can read and change this page. The link can be passed on.',
+    },
+    anyoneEdit: {
+      title: 'Let anyone edit without signing in?',
+      text: 'Anyone who has the link can read this page and the files it uses, and change its text, without signing in. The link can be passed on.',
     },
     allow: 'Allow',
     everyoneEdit: (org) => `So can everyone in ${org}.`,

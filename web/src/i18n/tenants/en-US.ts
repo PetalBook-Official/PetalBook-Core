@@ -687,6 +687,11 @@ export const tenantsEn: TenantsMessages = {
       'sharing.spaceDefault': 'General access of a new space',
       'sharing.newPeoplePerHour': 'New people one person may share pages with in an hour',
       'sharing.peoplePerPage': 'People one page may be shared with by name',
+      'sharing.guestEdit': 'Editing pages without signing in',
+      'sharing.guest.perPage': 'Guests who may edit one page at once',
+      'sharing.guest.writesPerHour': 'Writes by guests in one space in an hour',
+      'sharing.guest.editors': 'Guests who may edit at once on the whole site',
+      'sharing.guest.logDays': 'Days the log of editing by guests is kept',
       'people.showEmails': 'People of an organization see each other’s email address',
       'people.homeSearch': 'Finding people outside organizations',
       'exports.members': 'Who may download pages, folders and spaces as files',
@@ -793,6 +798,16 @@ export const tenantsEn: TenantsMessages = {
         'Counts people and email addresses that a page is newly shared with, and usernames that are looked up. An organization can only set a lower number.',
       'sharing.peoplePerPage':
         'Counts the people added by name and the invitations that wait. People who are over a lowered number stay. An organization can only set a lower number.',
+      'sharing.guestEdit':
+        'On: people who can manage a space may let anyone with the link edit the text of a page, without an account. Off: guests can only read at once; choices already made are kept and count again when it is turned back on. Pages on a public site and spaces with a remote repository are left out. Organizations can only be stricter than the site.',
+      'sharing.guest.perPage':
+        'Texts from guests that wait to be written count too. Once it is reached, new guests can only read. Organizations can only set a lower number.',
+      'sharing.guest.writesPerHour':
+        'Beyond it, changes by guests are kept and written later; nothing is lost. Unused writes add up, to twice this number at most. Organizations can only set a lower number.',
+      'sharing.guest.editors':
+        'Texts from guests that wait to be written count too. Once it is reached, new guests can only read. Only site administrators can set this.',
+      'sharing.guest.logDays':
+        'The log has the page, the time and the IP address of the guest; only site administrators see the address. Only site administrators can set this.',
       'people.showEmails':
         'On: where people are chosen or listed, the people of an organization are shown with their email address. Off: with their username. People outside the organization never see an address. An organization can only turn it off.',
       'people.homeSearch':

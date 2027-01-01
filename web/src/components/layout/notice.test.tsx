@@ -72,6 +72,7 @@ describe('the notices of a page', () => {
   it('has the order the letter of the design asks for', () => {
     const at = (k: NoticeKind) => ORDER.indexOf(k)
     expect(at('view-as')).toBe(0)
+    expect(at('guest-texts')).toBe(at('settings') + 1)
     expect(at('urgent')).toBeLessThan(at('lost'))
     expect(at('lost')).toBeLessThan(at('announcement'))
     expect(at('announcement')).toBeLessThan(at('offline'))

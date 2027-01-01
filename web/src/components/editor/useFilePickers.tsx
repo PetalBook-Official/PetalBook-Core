@@ -9,10 +9,10 @@ import { PictureLinkDialog } from './PictureLinkDialog'
 // selection while a picker is open, so the files go where the cursor was. `inputs` is to be drawn once, anywhere.
 //
 // Whether pictures are compressed or uploaded as they are is the person's preference, set in their settings, which pasted and dropped pictures follow too: picking one asks nothing about it.
-// What opens them. (`pickImage` is missing where no picture may be uploaded.)
+// What opens them. (`pickImage` is missing where no picture may be uploaded, and each where nothing may be added.)
 export interface Pickers {
   pickImage?: () => void
-  pickFile: () => void
+  pickFile?: () => void
   linkImage?: () => void
 }
 

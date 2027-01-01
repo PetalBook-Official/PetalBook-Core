@@ -105,6 +105,7 @@ import { remindersChanged, remindsHere } from '@/lib/reminders'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { Notice } from '@/components/layout/Notice'
+import { GuestTextsNotice } from '@/components/guests/GuestTextsNotice'
 import { History, TriangleAlert } from 'lucide-react'
 import { TopBar } from '@/components/layout/TopBar'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
@@ -1572,6 +1573,7 @@ export function EditorSession({
             data-full-height={!peek && !historyOpen && mode !== 'rich' ? '' : undefined}
             inert={historyOpen}
           >
+            {canWrite && !peek && shared && <GuestTextsNotice space={shared} page={initial.id} open={!historyOpen} />}
             <Notice
               open={mode !== 'rich' && !!sv.problem && !historyOpen}
               placed={false}

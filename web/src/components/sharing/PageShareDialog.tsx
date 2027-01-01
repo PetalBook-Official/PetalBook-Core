@@ -52,6 +52,7 @@ import { spaceUrls } from '@/lib/urls'
 import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { tps } from '@/i18n/pageSharing'
 import { tso } from '@/i18n/sendOut'
 import { tfl } from '@/i18n/filter'
@@ -330,11 +331,11 @@ function Body({
     if (!widensPage(v.general, g)) return save(g)
     ask(from, { question: stepQuestion(g, org), run: () => save(g) })
   }
-  // Another step keeps what is given, where it can.
+  // Another step keeps what is given, where it can; who needs no account starts with reading.
   const chooseWho = (who: GeneralWho) => {
     if (!v) return
     const edit: GeneralAccess = { who, access: 'edit' }
-    const keep = v.general.access === 'edit' && allows(v.choices, edit)
+    const keep = who !== 'anyone' && v.general.access === 'edit' && allows(v.choices, edit)
     choose('page-who', who === 'members' ? { who, access: '' } : keep ? edit : { who, access: 'read' })
   }
   const chooseSite = (on: boolean) => {
@@ -356,7 +357,11 @@ function Body({
         question: {
           title: tps.ask.revive.title,
           text:
-            v.general.who === 'anyone' ? `${tps.ask.anyone.text}${everyone}` : `${tps.ask.signedIn.text}${everyone}`,
+            v.general.who === 'anyone' && v.general.access === 'edit'
+              ? `${tps.ask.anyoneEdit.text}${everyone}`
+              : v.general.who === 'anyone'
+                ? `${tps.ask.anyone.text}${everyone}`
+                : `${tps.ask.signedIn.text}${everyone}`,
           confirm: tps.ask.revive.confirm,
         },
         run: () => saveEnds(ends),
@@ -563,7 +568,7 @@ function stepQuestion({ who, access }: GeneralAccess, org: string): Question {
       const q = tps.ask.organizationEdit
       return { title: q.title(org), text: q.text(org), confirm: tps.ask.allow }
     }
-    const q = tps.ask.signedInEdit
+    const q = who === 'anyone' ? tps.ask.anyoneEdit : tps.ask.signedInEdit
     return { title: q.title, text: org ? `${q.text} ${tps.ask.everyoneEdit(org)}` : q.text, confirm: tps.ask.allow }
   }
   if (who === 'organization') {
@@ -703,7 +708,8 @@ function Main({
               />
             )}
           </Reveal>
-          <Reveal open={v.site.offered && (v.general.who === 'anyone' || v.site.on)}>
+          {/* (A page on the site is edited by nobody without an account.) */}
+          <Reveal open={v.site.offered && ((v.general.who === 'anyone' && v.general.access !== 'edit') || v.site.on)}>
             <Site v={v} busy={busy || checking} onSite={onSite} onCheck={onCheck} />
           </Reveal>
           {/* A refusal puts the sharing back to what it was, which may hide the row of the site: it stands apart. */}
@@ -745,8 +751,8 @@ function General({
   }
   const about = (who: GeneralWho) => {
     if (who === 'members') return tps.about.members
-    if (who === 'anyone') return tps.about.anyone
     const say = v.general.access === 'edit' && who === now ? tps.aboutEdit : tps.about
+    if (who === 'anyone') return say.anyone
     if (who === 'organization') return say.organization(org)
     return org ? say.signedIn(org) : say.signedInNoOrg
   }
@@ -765,7 +771,9 @@ function General({
             : tsh.notAllowedByOrganization
           : v.narrowOnly
             ? tsh.narrowOnlyShort
-            : undefined,
+            : now === 'anyone' && v.site.on
+              ? apiErrorText('public_guest_edit', {})
+              : undefined,
   }))
   const levelName = v.general.access === 'edit' ? tsh.canEdit : tsh.canRead
   // Which of the two was used last: it shows that the change is on its way.
@@ -810,7 +818,7 @@ function General({
             }}
           />
           <Reveal open={now !== 'members'} className="max-sm:pt-2 sm:pl-2">
-            {now === 'anyone' ? (
+            {now === 'anyone' && v.general.access !== 'edit' && !allows(v.choices, { who: now, access: 'edit' }) ? (
               <span
                 data-slot="page-what"
                 className="pb-fade flex min-h-9 items-center px-2.5 text-sm text-muted-foreground max-sm:min-h-0 max-sm:px-0"

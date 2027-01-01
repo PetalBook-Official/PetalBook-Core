@@ -14,7 +14,15 @@ import { TODO_KEYS } from './todoOutbox'
 
 const PERSONS = [
   // Of the pages, windows and changes.
-  ...['pb.saved.', 'pb.lock.', 'pb.server-draft.', 'pb.device-side.', 'pb.since.', 'pb.device-conflicts.'],
+  ...[
+    'pb.saved.',
+    'pb.lock.',
+    'pb.server-draft.',
+    'pb.device-side.',
+    'pb.since.',
+    'pb.device-conflicts.',
+    'pb.guest-texts.',
+  ],
   // Preferences that are the person's, places, names and what was seen.
   ...[
     'pb.admin.recentScopes.',

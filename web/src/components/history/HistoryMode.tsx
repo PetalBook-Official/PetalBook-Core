@@ -50,6 +50,7 @@ import { StopButtons, useStops } from './stops'
 import { VersionList, describeVersion } from './VersionList'
 import { HISTORY_COLUMN } from '@/components/layout/frames'
 import { ScrollDown } from '@/components/ui/scroll-down'
+import { authorOf } from './authorOf'
 
 type Mode = 'previous' | 'current' | 'pick'
 const CURRENT = 'current'
@@ -328,7 +329,7 @@ export default function HistoryMode({
       )}
       {items.map((i) => (
         <option key={i.commit} value={i.commit}>
-          {when(i.time)} · {i.author} · {describeVersion(i, undefined).kind}
+          {when(i.time)} · {authorOf(i)} · {describeVersion(i, undefined).kind}
         </option>
       ))}
     </>
@@ -351,7 +352,7 @@ export default function HistoryMode({
             <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
               <History className="size-4 shrink-0 text-muted-foreground" />
               <h1 className="truncate font-medium @max-xl:sr-only">
-                {selItem ? `${whenShort(selItem.time)} · ${selItem.author}` : t.history.open}
+                {selItem ? `${whenShort(selItem.time)} · ${authorOf(selItem)}` : t.history.open}
               </h1>
             </div>
             {view === 'rendered' && result && stops.count > 0 && (
@@ -610,7 +611,7 @@ function Summary({
   const against = mode === 'previous' ? (base ? when(base.time) : null) : null
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-      <span className="font-medium">{`${when(item.time)} · ${item.author} · ${kind}`}</span>
+      <span className="font-medium">{`${when(item.time)} · ${authorOf(item)} · ${kind}`}</span>
       {mode === 'previous' && (
         <span className="text-muted-foreground">
           {against ? t.fmt.labeled(t.history.modes.previous, against) : t.history.firstVersion}
@@ -733,7 +734,7 @@ function RestoreDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{h.restoreTitle}</AlertDialogTitle>
           <AlertDialogDescription>
-            {info ?? (item ? h.restoreDescription(when(item.time), item.author) : '')}
+            {info ?? (item ? h.restoreDescription(when(item.time), authorOf(item)) : '')}
           </AlertDialogDescription>
           {!info && unsaved && <p className="text-sm font-medium text-warning">{h.restoreUnsaved}</p>}
         </AlertDialogHeader>

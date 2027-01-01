@@ -286,9 +286,27 @@ function editable(c: Ctx) {
   const may = editingOf(c.data, s, p.id, reading)
   if (!may.edit) throw new Refusal(403, 'no_permission', 'You can only read this page.')
   refuseNewer(p.meta)
-  return { s, p, may, view: () => sharedPageOf(c.data, s, p, reading, c.now()) }
+  const guest = reading === 'guest'
+  return { s, p, may, guest, view: () => sharedPageOf(c.data, s, p, reading, c.now()) }
+}
+// The page itself, its versions and its files are for people with an account.
+function withAccount(c: Ctx) {
+  const e = editable(c)
+  if (e.guest) throw new Refusal(403, 'no_permission', 'Without an account only the text can be changed.')
+  return e
 }
 type Editable = ReturnType<typeof editable>
+const placeOf = (c: Ctx) => `${c.params.space}/${c.params.id}`
+const question = (n: number) =>
+  new Refusal(403, 'captcha_required', 'Answer the picture question first.', {
+    captcha: {
+      required: true,
+      provider: 'image',
+      siteKey: '',
+      id: `q${n}`,
+      image: `data:image/svg+xml,${encodeURIComponent(PICTURE)}`,
+    },
+  })
 function typed(c: Ctx, { s, p, may }: Editable): { meta: PageMeta; body: string } {
   const { title, body } = c.body as { title?: string; body: string }
   if (title !== undefined && title !== (p.meta.title ?? '') && !may.title)
@@ -562,10 +580,24 @@ export const pageSharingRoutes: Route[] = [
     },
   ],
   [
+    'POST',
+    '/api/shared/:space/:id/guest',
+    (c) => {
+      const e = editable(c)
+      if (!e.guest) throw new Refusal(404, 'not_found', NOTHING)
+      const { guests } = c.data
+      if (guests.refuses) throw new Refusal(429, 'guest_limit', 'Nobody more can edit.', { reason: guests.refuses })
+      const { captcha } = c.body as { captcha?: { answer?: string } }
+      if (guests.asks && captcha?.answer !== 'petal') throw question(c.data.counter++)
+      guests.places.push(placeOf(c))
+      return { storeAfter: 2 }
+    },
+  ],
+  [
     'PUT',
     '/api/shared/:space/:id',
     (c) => {
-      const e = editable(c)
+      const e = withAccount(c)
       const next = typed(c, e)
       if (c.body.baseRev !== revOf(e.p)) throw sharedConflict(e)
       writePage(c.now(), e.s, e.p, next.meta, next.body)
@@ -579,6 +611,10 @@ export const pageSharingRoutes: Route[] = [
     (c) => {
       const e = editable(c)
       const { s, p } = e
+      if (e.guest && !c.data.guests.places.includes(placeOf(c)))
+        throw c.data.guests.asks
+          ? question(c.data.counter++)
+          : new Refusal(429, 'guest_limit', 'Too many people edit.', { reason: 'page' })
       const before = s.drafts[p.id]
       if ((before?.version ?? '') !== (c.body.prev ?? '')) throw sharedConflict(e)
       const next = typed(c, e)
@@ -620,7 +656,7 @@ export const pageSharingRoutes: Route[] = [
     'POST',
     '/api/shared/:space/:id/commit',
     (c) => {
-      const e = editable(c)
+      const e = withAccount(c)
       const { s, p } = e
       const d = s.drafts[p.id]
       if (!d || d.version !== c.body.version) throw sharedConflict(e)
@@ -637,7 +673,7 @@ export const pageSharingRoutes: Route[] = [
     'POST',
     '/api/shared/:space/:id/assets',
     (c) => {
-      const { s, p } = editable(c)
+      const { s, p } = withAccount(c)
       const bytes = c.raw ?? new Uint8Array()
       const given = c.query.get('name') ?? ''
       const types = attachmentTypesOf(c.data, tenantOfSpace(s))

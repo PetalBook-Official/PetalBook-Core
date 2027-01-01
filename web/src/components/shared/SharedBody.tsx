@@ -13,6 +13,7 @@ import { linkOpening } from '@/lib/fileAddress'
 import { openAddress, pressedFile } from '@/lib/openFile'
 import { createExtensions, markdownToDoc } from '@/markdown'
 import { forReading } from '@/markdown/kept'
+import { tgu } from '@/i18n/guests'
 import { tps } from '@/i18n/pageSharing'
 import { SharedCover } from './SharedCover'
 import { Updated } from './Updated'
@@ -90,9 +91,13 @@ export function SharedBody({
           {data.title || tps.reader.untitled}
         </h1>
         <Updated at={data.updated} viewOnly={data.access === 'read'} />
-        {data.readOnly && (
+        {(data.readOnly || data.guestEdit === 'full') && (
           <p className="mb-4 text-sm text-muted-foreground">
-            {data.readOnly === 'quota' ? tps.editing.quota : tps.editing.whole}
+            {data.guestEdit === 'full'
+              ? tgu.page.paused
+              : data.readOnly === 'quota'
+                ? tps.editing.quota
+                : tps.editing.whole}
           </p>
         )}
       </header>

@@ -1489,6 +1489,21 @@
           "sensitive": false
         },
         {
+          "name": "guest_changes_checked",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "guest_limit_reached",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "guest_texts_deleted",
+          "site": false,
+          "sensitive": true
+        },
+        {
           "name": "page_published",
           "site": false,
           "sensitive": false
@@ -1667,6 +1682,11 @@
     "sharing.spaceDefault",
     "sharing.newPeoplePerHour",
     "sharing.peoplePerPage",
+    "sharing.guestEdit",
+    "sharing.guest.perPage",
+    "sharing.guest.writesPerHour",
+    "sharing.guest.editors",
+    "sharing.guest.logDays",
     "people.showEmails",
     "people.homeSearch",
     "attachments.types",
@@ -1834,6 +1854,9 @@
     "registration.perHour": "lower",
     "sessions.idleDays": "lower",
     "sessions.maxDays": "lower",
+    "sharing.guest.perPage": "lower",
+    "sharing.guest.writesPerHour": "lower",
+    "sharing.guestEdit": "lower",
     "sharing.maxEdit": "order",
     "sharing.maxOpen": "order",
     "sharing.newPeoplePerHour": "lower",

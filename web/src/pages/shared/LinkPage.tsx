@@ -13,7 +13,8 @@ import { ErrorState, Spinner } from '@/components/common'
 import { ShareNotice } from '@/components/shared/Notice'
 import { Proof } from '@/components/shared/Proof'
 import { ReaderFrame } from '@/components/shared/ReaderFrame'
-import { SharedView } from '@/components/shared/SharedView'
+import { guestUnsent } from '@/components/shared/guestPlace'
+import { GuestGone, SharedView } from '@/components/shared/SharedView'
 import { Button } from '@/components/ui/button'
 import { Arrive } from '@/components/ui/motion'
 import { loginUrl } from '@/lib/auth'
@@ -139,6 +140,12 @@ function Refused({ link, error, keep, retry }: { link: string; error: Error; kee
   const signIn = code === 'sign_in_required' || status === 401
   const unfinished = UNFINISHED.includes(code)
   const dead = status === 404 || status === 400
+  // What was typed here without an account and never sent, on a page this link led to before.
+  const guest = !useSession().data?.user
+  const [kept] = useState(() => {
+    const at = guest ? linkTarget(link) : null
+    return at?.page ? guestUnsent(at.space, at.page) : null
+  })
   // Where the way on leads elsewhere and back, the key waits.
   useEffect(() => {
     if (signIn || unfinished || tenant) keep()
@@ -161,6 +168,7 @@ function Refused({ link, error, keep, retry }: { link: string; error: Error; kee
       </ShareNotice>
     )
   if (tenant) return <Proof tenant={tenant} onVerified={retry} />
+  if (dead && kept) return <GuestGone text={kept} />
   if (dead) return <ShareNotice icon={Link2Off} title={tps.reader.deadTitle} text={tps.reader.deadText} />
   if (status === 429) return <Busy error={error as ApiError} retry={retry} />
   if (code === 'view_as_read_only') return <ShareNotice icon={FileX} title={tps.reader.noTitle} text={error.message} />

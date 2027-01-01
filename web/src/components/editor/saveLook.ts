@@ -1,6 +1,7 @@
 import { ApiError } from '@/api/client'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { tgu } from '@/i18n/guests'
 import { tk } from '@/i18n/kept'
 import { tps } from '@/i18n/pageSharing'
 import { tu } from '@/i18n/usage'
@@ -154,6 +155,12 @@ export function saveLook({
       if (snapshot.again === 'offline') return off(draftSafe ? s.noNetworkDrafted : s.noNetwork)
       // The budget of who edits a shared page: its time is known, and longer than that of a fault.
       if (e instanceof ApiError && e.code === 'link_limit') return failed('warning', tps.editing.limit, 'retry')
+      // Without an account: no place to edit, for now.
+      if (e instanceof ApiError && e.code === 'guest_limit') {
+        const full = (e.body as { reason?: string } | undefined)?.reason === 'full'
+        return failed('warning', full ? tgu.page.limit.full : tgu.page.limit.place, 'retry')
+      }
+      if (e instanceof ApiError && e.code === 'captcha_required') return failed('warning', tgu.page.resume, 'retry')
       if (snapshot.again) return failed('warning', draftSafe ? s.waitingDrafted : s.waiting, 'retry')
       const code = e instanceof ApiError ? e.code : ''
       // A 5xx is an answer: the network is there, whatever failed behind it.
@@ -173,6 +180,7 @@ export function saveLook({
       if (code === 'quota_exceeded') return failed('warning', draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept)
       // On a page that is shared: what cannot be stored from outside.
       if (code === 'share_reference') return failed('destructive', tps.editing.reference, 'retry')
+      if (code === 'guest_content') return failed('destructive', tgu.page.content, 'retry')
       const big = fileTooLargeText(e)
       if (big) return failed('destructive', big, 'retry')
       // One that another try does not change: it is not sent again by itself, and no sentence may say it is.

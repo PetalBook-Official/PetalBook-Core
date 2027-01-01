@@ -159,6 +159,11 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   pin_limit: '一个文件夹最多置顶 20 个页面，请先取消一个置顶。',
   page_people_limit: '此页面分享的人数已达上限，请先移除部分用户。',
   share_reference: '文本引用了此页面以外的内容，无法保存。',
+  captcha_required: '请先完成验证。',
+  guest_content: '访客不能添加其他网站的图片，也不能添加或更改图表。',
+  guest_limit: '当前无法以访客身份编辑此页面，请稍后重试。',
+  public_guest_edit: '公开站点上的页面不能允许持有链接的任何人编辑。',
+  remote_guest_edit: '此空间连接了远程仓库，不能允许持有链接的任何人编辑。',
   link_limit: '短时间内更改过多。文本已保留，稍后将自动保存。',
   link_pages_limit: (p) =>
     p.max

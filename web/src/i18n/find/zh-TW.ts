@@ -49,6 +49,7 @@ export const findZhTW = {
     'storage/moves': '待移轉 移轉 移轉',
     'storage/rules': '遠端儲存庫 附件儲存庫 快取 規則',
     'storage/pending': '尚未完成 延長期限 移動 最後一天',
+    'storage/guests': '訪客 匿名 暫停 已滿 清除',
     'storage/budget': '預算 上限 配額 磁碟',
     'storage/site': '網站儲存組織 GitHub 組織 網站儲存',
     'storage/bucket': '附件儲存貯體 S3 物件儲存 附件',

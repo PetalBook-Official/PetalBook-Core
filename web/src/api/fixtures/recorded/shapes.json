@@ -720,6 +720,11 @@
   "message": "string",
   "request?": "string"
  },
+ "DELETE /api/spaces/{}/pages/{}/guests/held/none 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "DELETE /api/spaces/{}/pages/{}/sharing/invited/{} 200": {
   "adding": {
    "access": [
@@ -2534,6 +2539,11 @@
    }
   ],
   "next": "string"
+ },
+ "GET /api/admin/guests/held 200": {
+  "at": "string",
+  "full": "boolean",
+  "items": []
  },
  "GET /api/admin/ip-places 200": {
   "automatic": "string",
@@ -5131,6 +5141,7 @@
  },
  "GET /api/meta 200": {
   "api": "number",
+  "guests?": "boolean",
   "maxImport": "number",
   "maxUpload": "number",
   "publicUrl?": "string",
@@ -5693,6 +5704,7 @@
   },
   "editTitle?": "boolean",
   "guest?": "boolean",
+  "guestEdit?": "string",
   "id?": "string",
   "invited?": {
    "access": "string",
@@ -5738,6 +5750,8 @@
  "GET /api/shared/{}/{}/state 200": {
   "access": "string",
   "canExport": "boolean",
+  "guestEdit?": "string",
+  "guests?": "number",
   "pollAfter": "number",
   "rev": "string"
  },
@@ -6915,6 +6929,9 @@
   "message": "string",
   "request?": "string"
  },
+ "GET /api/spaces/{}/guests 200": {
+  "items": []
+ },
  "GET /api/spaces/{}/members 200": {
   "adding?": {
    "mail": "boolean",
@@ -7378,6 +7395,12 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/spaces/{}/pages/{}/guests 200": {
+  "held": [],
+  "mark": "null",
+  "paused": "string",
+  "waiting": "number"
  },
  "GET /api/spaces/{}/pages/{}/headings 200": {
   "items": [
@@ -11293,6 +11316,14 @@
   "title": "string",
   "updated": "string"
  },
+ "POST /api/shared/{}/{}/commit 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "POST /api/shared/{}/{}/guest 200": {
+  "storeAfter": "number"
+ },
  "POST /api/spaces 201": {
   "added": "boolean",
   "attachmentTypes?": [
@@ -14058,7 +14089,7 @@
   ],
   "reason?": {
    "by": "string",
-   "floor?": "string",
+   "floor?": "boolean|string",
    "max?": "number",
    "mode": "string"
   },
@@ -14215,8 +14246,19 @@
  "PUT /api/shared/{}/{}/draft 200": {
   "baseRev": "string",
   "stale": "boolean",
+  "storeAfter?": "number",
   "updated": "string",
   "version": "string"
+ },
+ "PUT /api/shared/{}/{}/draft 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PUT /api/shared/{}/{}/draft 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PUT /api/shared/{}/{}/draft 409": {
   "current": {

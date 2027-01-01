@@ -662,6 +662,11 @@ export const tenantsZhTW = {
       'sharing.spaceDefault': '新空間的一般存取權',
       'sharing.newPeoplePerHour': '每人每小時最多可新分享的人數',
       'sharing.peoplePerPage': '每個頁面最多可依姓名分享的人數',
+      'sharing.guestEdit': '無需登入即可編輯頁面',
+      'sharing.guest.perPage': '每個頁面最多可同時編輯的訪客數',
+      'sharing.guest.writesPerHour': '每個空間每小時寫入訪客變更的次數',
+      'sharing.guest.editors': '全網站最多可同時編輯的訪客數',
+      'sharing.guest.logDays': '訪客編輯記錄保留的天數',
       'people.showEmails': '組織成員可以看到彼此的電子郵件地址',
       'people.homeSearch': '尋找組織之外的使用者',
       'exports.members': '可將頁面、資料夾和空間下載為檔案的對象',
@@ -760,6 +765,14 @@ export const tenantsZhTW = {
         '新分享的使用者和電子郵件地址，以及依使用者名稱進行的尋找，均計入此數量。組織只能設定得更低。',
       'sharing.peoplePerPage':
         '依姓名新增的使用者和等待中的邀請均計入此數量。降低後，已超出的使用者會保留。組織只能設定得更低。',
+      'sharing.guestEdit':
+        '開啟後，可以管理空間的人可以允許持有連結的任何人編輯某個頁面的內文，無需帳號。關閉後，訪客立即只能閱讀；已有的選擇會保留，重新開啟後生效。公開網站上的頁面和連接遠端儲存庫的空間不適用。組織只能設定得比網站更嚴格。',
+      'sharing.guest.perPage': '等待寫入的訪客文字也計入此數量。達到上限後，新的訪客只能閱讀。組織只能設定得更低。',
+      'sharing.guest.writesPerHour':
+        '超出後，訪客的變更會保留並稍後寫入，不會遺失。未使用的次數可以累積，最多為此數量的兩倍。組織只能設定得更低。',
+      'sharing.guest.editors': '等待寫入的訪客文字也計入此數量。達到上限後，新的訪客只能閱讀。只有網站管理員可設定。',
+      'sharing.guest.logDays':
+        '記錄包含頁面、時間和訪客的 IP 位址，其中 IP 位址僅網站管理員可以看到。只有網站管理員可設定。',
       'people.showEmails':
         '開啟：在選擇或列出使用者的位置，組織成員顯示電子郵件地址。關閉：顯示使用者名稱。組織以外的使用者始終看不到電子郵件地址。組織只能關閉此選項。',
       'people.homeSearch':

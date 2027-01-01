@@ -27,6 +27,7 @@ import { SectionSkeleton } from '@/components/skeletons'
 import type { PermissionKey } from '@/api/types'
 import { tc } from '@/i18n/console'
 import { tfl } from '@/i18n/filter'
+import { tgu } from '@/i18n/guests'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
@@ -64,6 +65,7 @@ const TrafficPanel = named(() => import('./TrafficPanel'), 'TrafficPanel')
 const AccessPanel = named(() => import('./AccessPanel'), 'AccessPanel')
 const StorageRules = named(() => import('./StorageRules'), 'StorageRules')
 const StoragePending = named(() => import('./StoragePending'), 'StoragePending')
+const GuestTextsPanel = named(() => import('./GuestTextsPanel'), 'GuestTextsPanel')
 const StorageBudget = named(() => import('./StorageBudget'), 'StorageBudget')
 const ConnectionsSection = named(() => import('./ConnectionsSection'), 'ConnectionsSection')
 const OrgGitHub = named(() => import('./OrgGitHub'), 'OrgGitHub')
@@ -324,6 +326,15 @@ export const NAV: readonly NavSection[] = [
         siteOnly: true,
         render: () => later(StoragePending),
         preload: StoragePending.ahead,
+      },
+      // What guests typed that could not be written into a page: how much each space holds, never what it says.
+      {
+        key: 'guests',
+        label: tgu.admin.tab,
+        siteOnly: true,
+        needs: 'site.storage.manage',
+        render: () => later(GuestTextsPanel),
+        preload: GuestTextsPanel.ahead,
       },
       {
         key: 'budget',

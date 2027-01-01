@@ -260,6 +260,8 @@ export interface SharedPage {
   merged?: true
   // As in `Page`; `access` is then `read`.
   newerFormat?: boolean
+  // For somebody without an account, where such people may change the page: `full` while it takes nothing of theirs.
+  guestEdit?: 'on' | 'full'
 }
 // A draft of a shared page: `PageDraft` with the title in place of the header.
 export type SharedDraft = Omit<PageDraft, 'meta'> & { title: string }
@@ -282,6 +284,44 @@ export interface SharedPageState {
   pollAfter: number
   // As in `SharedPage`.
   canExport?: boolean
+  // How many people without an account change the page now; absent for none.
+  guests?: number
+}
+// What people without an account typed and could not be written into the page (docs/api.md, "Editing without signing
+// in"), for those who can edit it.
+export interface HeldGuestText {
+  id: string
+  version: string
+  at: string
+  until: string
+  why: 'conflict' | 'access' | 'content'
+  baseRev: string
+  body: string
+  // The text they started from; absent when it is not known any more.
+  base?: string
+}
+export type GuestsPaused = '' | 'held' | 'size' | 'space' | 'site' | 'quota'
+export interface PageGuests {
+  mark: { before: string; since: string; last: string } | null
+  paused: GuestsPaused
+  waiting: number
+  held: HeldGuestText[]
+}
+// A page of a space with some of them, or where guests wrote as much as they may.
+export interface GuestTextsOfPage {
+  page: string
+  count: number
+  bytes: number
+  oldest?: string
+  paused?: 'held' | 'size'
+}
+// A space with some of them, for the site's administrators: how much, never what.
+export interface GuestTextsOfSpace {
+  space: string
+  count: number
+  bytes: number
+  oldest: string
+  paused?: 'space' | 'held'
 }
 // What both answer to a person who can read the space: the page's address in the app.
 export interface SharedRedirect {
@@ -396,6 +436,9 @@ export interface MetaResponse {
   // The address people reach the server at, without a trailing slash (on an organization's host: that host's). Absent
   // from the engine and from a server without one. What is given to another person is made by lib/publicAddress.
   publicUrl?: string
+  // Somebody without an account may change a page somewhere on the site, or what was typed that way is still there
+  // (docs/api.md, "Editing without signing in").
+  guests?: true
   spaces: SpaceInfo[]
 }
 
@@ -1139,7 +1182,8 @@ export interface HistoryItem {
   rev?: string
   change: VersionChange
   // How the change was made, when it did not come from the web app.
-  via?: 'mcp' | 'token' | 'offline'
+  // `link`: by somebody without an account, by the page's link.
+  via?: 'mcp' | 'token' | 'offline' | 'link'
 }
 export interface HistoryList {
   items: HistoryItem[]
@@ -1811,6 +1855,11 @@ export type ErrorCode =
   | 'pin_limit'
   | 'page_people_limit'
   | 'share_reference'
+  | 'captcha_required'
+  | 'guest_content'
+  | 'guest_limit'
+  | 'public_guest_edit'
+  | 'remote_guest_edit'
   | 'link_limit'
   | 'link_pages_limit'
   | 'list_limit'

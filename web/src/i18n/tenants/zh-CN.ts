@@ -659,6 +659,11 @@ export const tenantsZhCN = {
       'sharing.spaceDefault': '新空间的常规访问权限',
       'sharing.newPeoplePerHour': '每人每小时最多可新分享的人数',
       'sharing.peoplePerPage': '每个页面最多可按姓名分享的人数',
+      'sharing.guestEdit': '无需登录即可编辑页面',
+      'sharing.guest.perPage': '每个页面最多可同时编辑的访客数',
+      'sharing.guest.writesPerHour': '每个空间每小时写入访客更改的次数',
+      'sharing.guest.editors': '全站最多可同时编辑的访客数',
+      'sharing.guest.logDays': '访客编辑记录保留的天数',
       'people.showEmails': '组织成员可以看到彼此的邮箱地址',
       'people.homeSearch': '查找组织之外的用户',
       'exports.members': '可将页面、文件夹和空间下载为文件的对象',
@@ -755,6 +760,14 @@ export const tenantsZhCN = {
       'sharing.newPeoplePerHour': '新分享的用户和邮箱地址，以及按用户名进行的查找，均计入此数量。组织只能设置得更低。',
       'sharing.peoplePerPage':
         '按姓名添加的用户和等待中的邀请均计入此数量。降低后，已超出的用户会保留。组织只能设置得更低。',
+      'sharing.guestEdit':
+        '开启后，可以管理空间的人可以允许持有链接的任何人编辑某个页面的正文，无需账号。关闭后，访客立即只能阅读；已有的选择会保留，重新开启后生效。公开站点上的页面和连接远程仓库的空间不适用。组织只能设置得比站点更严格。',
+      'sharing.guest.perPage': '等待写入的访客文本也计入此数量。达到上限后，新的访客只能阅读。组织只能设置得更低。',
+      'sharing.guest.writesPerHour':
+        '超出后，访客的更改会保留并稍后写入，不会丢失。未使用的次数可以累积，最多为此数量的两倍。组织只能设置得更低。',
+      'sharing.guest.editors': '等待写入的访客文本也计入此数量。达到上限后，新的访客只能阅读。只有站点管理员可设置。',
+      'sharing.guest.logDays':
+        '记录包含页面、时间和访客的 IP 地址，其中 IP 地址仅站点管理员可以看到。只有站点管理员可设置。',
       'people.showEmails':
         '开启：在选择或列出用户的位置，组织成员显示邮箱地址。关闭：显示用户名。组织以外的用户始终看不到邮箱地址。组织只能关闭此选项。',
       'people.homeSearch':
