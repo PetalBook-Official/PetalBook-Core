@@ -25,8 +25,8 @@ import {
   useRemovedAttachments,
 } from '@/api/hooks'
 import { useBucketAllowed } from '@/api/siteBucket'
-import type { AssetMove, AssetsRemote, RemoteState, ConnectRemoteInput } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import type { AssetMove, AssetsRemote, RemoteState, ConnectAssetsInput } from '@/api/types'
+import { FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import {
@@ -47,12 +47,13 @@ import { momentText } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { tor } from '@/i18n/ownRepo'
+import { AssetsRepositoryFields, useAssetsRepository } from './AssetsRepositoryFields'
 import { AnotherRepository, MissingFiles } from './AssetsOtherRepository'
 import { RemovedDialog } from '@/components/checks/AttachmentCleanup'
 import { placeOf } from '@/lib/attachmentPlace'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { ProgressBar } from '@/components/ui/progress-bar'
-import { dropKept, useKept } from '@/lib/kept'
+import { dropKept } from '@/lib/kept'
 import { moveReason, usePassed, withFile } from './jobView'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Swap, useOpening } from '@/components/ui/motion'
@@ -101,7 +102,7 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
   // Held here, so that it is there again when the dialog was closed by accident; gone with the page.
   const [token, setToken] = useState('')
   // What was last sent towards another repository, held in the same way.
-  const [sent, setSent] = useState<ConnectRemoteInput | null>(null)
+  const [sent, setSent] = useState<ConnectAssetsInput | null>(null)
   const row = useRef<HTMLButtonElement>(null)
   const inBucket = v?.provider === 'bucket'
   const size = storage?.bytes ?? 0
@@ -278,8 +279,8 @@ function AssetsBody({
   large: number | null
   token: string
   setToken: (token: string) => void
-  sent: ConnectRemoteInput | null
-  setSent: (input: ConnectRemoteInput) => void
+  sent: ConnectAssetsInput | null
+  setSent: (input: ConnectAssetsInput) => void
 }) {
   // The space was made at a storage target: it stays at what it has there.
   const credential = useRemote(space).data?.credential
@@ -292,8 +293,14 @@ function AssetsBody({
       {v === null ? (
         <>
           {large !== null && <LargeNotice size={large} how={offered ? 'toEither' : 'toConnect'} />}
-          <p className="text-sm text-muted-foreground">{onDisk ? a.introDisk : a.intro}</p>
-          <ConnectAssets space={space} token={token} setToken={setToken} />
+          {bound ? (
+            <p className="text-sm text-muted-foreground">{tor.assets.atTarget}</p>
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">{onDisk ? a.introDisk : a.intro}</p>
+              <ConnectAssets space={space} token={token} setToken={setToken} />
+            </>
+          )}
           {offered && <BucketOffer space={space} />}
           {/* What was missed by a move stays listed after the repository is let go. */}
           <MissingFiles space={space} />
@@ -310,6 +317,8 @@ function AssetsBody({
               space={space}
               v={v}
               bound={bound}
+              token={token}
+              setToken={setToken}
               last={sent}
               onSent={setSent}
               // Only while nothing has been moved into it, or all has come back.
@@ -406,15 +415,15 @@ function ConnectAssets({
   const connect = useConnectAssets(space)
   const a = ts.assets
   const form = `assets:${space}:`
-  const [url, setUrl] = useKept(`${form}url`, '')
+  const f = useAssetsRepository({ space, form, token, current: null })
   const [error, setError] = useRefusal()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (connect.isPending) return
-    if (url.trim() === '') return setError(t.remote.urlRequired)
+    if (!f.input) return setError(t.remote.urlRequired)
     setError('')
     try {
-      await connect.mutateAsync({ url: url.trim(), credential: { type: 'token', ...(token ? { token } : {}) } })
+      await connect.mutateAsync(f.input)
       setToken('')
       dropKept(form)
       toast.success(a.connected)
@@ -424,26 +433,12 @@ function ConnectAssets({
   }
   return (
     <form className="flex max-w-xl flex-col gap-3" onSubmit={(e) => void submit(e)} noValidate>
-      <Field
-        label={a.address}
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        placeholder="https://github.com/owner/notes-assets.git"
-        autoComplete="off"
-        spellCheck={false}
-      />
-      <Field
-        label={a.token}
-        type="password"
-        value={token}
-        onChange={(e) => setToken(e.target.value)}
-        autoComplete="off"
-      />
+      <AssetsRepositoryFields f={f} token={token} setToken={setToken} />
       <Reveal open={!!error}>
         <FormMessage>{error}</FormMessage>
       </Reveal>
       <div>
-        <Button type="submit" busy={connect.isPending && a.connecting}>
+        <Button type="submit" disabled={f.way === 'account' && !f.input} busy={connect.isPending && a.connecting}>
           <Link2 aria-hidden="true" />
           {a.connect}
         </Button>
