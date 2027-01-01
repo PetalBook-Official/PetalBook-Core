@@ -241,9 +241,11 @@ export const apiErrorsEn: ApiErrorTexts = {
     'The organization does not allow the place where the attachments are kept. Move the attachments first, or change the setting of the organization.',
   // With `count`: the old repository is gone or cannot be read.
   attachments_unreachable: (p) =>
-    p.count
-      ? `The old attachment repository cannot be read. Attachments the server has no copy of: ${p.count}${p.size ? ` (${p.size})` : ''}. Nothing was changed.`
-      : 'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
+    p.replaced
+      ? 'Another repository is now at the old address. To get back files that only the old repository has, rename the repositories back first, if the old one still exists. Nothing was changed.'
+      : p.count
+        ? `The old attachment repository cannot be read. Attachments the server has no copy of: ${p.count}${p.size ? ` (${p.size})` : ''}. Nothing was changed.`
+        : 'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
   attachments_too_large: (p) =>
     p.inHistory
       ? `Old versions hold files over the platform’s ${p.limit ? `limit of ${p.limit} a file` : 'size limit for a file'}. Removing the current attachments does not help. Ask an administrator.`

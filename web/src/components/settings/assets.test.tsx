@@ -476,6 +476,25 @@ describe('another attachment repository', () => {
     expect(sent().map((b) => b.startAgain)).toEqual([undefined])
   })
 
+  it('says that another repository is at the old address, and never that the server has every file', async () => {
+    for (const [name, count, size] of [
+      ['remade-assets', 1, formatBytes(2 * 1024 * 1024)],
+      ['remade-copied', 0, formatBytes(0)],
+    ] as const) {
+      await open(true, { repository: old(name) })
+      await settle(() => !!button(tor.assets.another), 'the offer')
+      await change(old('new-assets'))
+      await settle(() => asked() !== null, 'the question')
+      expect(asked()!.textContent).toContain(tor.assets.againReplaced(count, size))
+      expect(asked()!.textContent).not.toContain(tor.assets.againNone)
+      expect(sent().map((b) => b.startAgain)).toEqual([undefined])
+      await click(inBody(tor.assets.again))
+      await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the move')
+      expect(sent().map((b) => b.startAgain)).toEqual([undefined, true])
+      await m!.unmount()
+    }
+  })
+
   it('shows the server sentence for a conflict it has no words of its own for', async () => {
     await open(true, { repository: old('old-assets') })
     await settle(() => !!button(tor.assets.another), 'the offer')

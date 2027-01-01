@@ -185,11 +185,19 @@ export const ownRepoZhCN: OwnRepoMessages = {
     againTitle: '不带缺失的文件，改用新仓库？',
     saved: '已保存',
     againNoneTitle: '改用新仓库？',
-    againNone: '原仓库无法读取。服务器有全部文件的副本；读不出的会列为缺失文件。',
+    againNone: '原仓库无法读取。服务器知道的文件都有副本；读不出的会列为缺失文件。',
     againBody: (count, size) =>
       count === null
         ? '原仓库无法读取。部分文件在服务器上没有副本，数量未知。'
         : `原仓库无法读取。有 ${count} 个文件${size ? `（${size}）` : ''}在服务器上没有副本。`,
+    againReplaced: (count, size) =>
+      `原地址上现在是另一个仓库。只有旧仓库才有的文件，要先把仓库名改回来才能取回（旧仓库还在时）。${
+        count === null
+          ? '部分文件在服务器上没有副本，数量未知。'
+          : count > 0
+            ? `有 ${count} 个文件${size ? `（${size}）` : ''}在服务器上没有副本。`
+            : ''
+      }`,
     againKeeps: '其他文件移到新仓库。缺失的文件会列在这里，以相同名称重新上传即可补回；页面不做改动。',
     again: '改用新仓库',
     missing: (n, more) => `缺失的文件（${n}${more ? '+' : ''}）`,
