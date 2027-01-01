@@ -31,6 +31,11 @@ const routes = (
 )
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
 const text = () => dialog()?.textContent ?? ''
+// The space's sections are one entry until it is opened.
+const spaceFold = () => document.querySelector<HTMLElement>('[data-slot="space-fold"]')
+const unfold = async () => {
+  if (spaceFold()?.getAttribute('aria-expanded') === 'false') await act(async () => spaceFold()!.click())
+}
 const navLinks = () => [...document.querySelectorAll('nav a')].map((a) => a.textContent?.trim())
 // Anything in the list that is no section: a placeholder would say that something is to come.
 const others = () => document.querySelectorAll('nav [data-slot="skeleton"], nav li[aria-hidden]').length
@@ -146,6 +151,7 @@ describe('sections that wait for what the server offers', () => {
       },
       (url) => url.endsWith('/publishing'),
     )
+    await unfold()
     expect(navLinks()).not.toContain(sec.publishing)
     expect(navLinks()).toContain(sec.general)
     expect(others()).toBe(0)
@@ -217,10 +223,11 @@ describe('an address without a section', () => {
 describe('the next opening', () => {
   it('has the sections of last time at once, those of the space as well, before any answer', async () => {
     const h = await secondVisit(all, asksWhatIsOffered)
+    await unfold()
     expect(navLinks()).toEqual(expect.arrayContaining(optional))
     const w = watchNav()
     h.release()
-    await settle(() => text().includes('· '), 'the name of the space')
+    await settle(() => !!spaceFold()!.textContent.replace(t.remote.spaceSettings, ''), 'the name of the space')
     w.stop()
     expect(w.seen.every((s) => optional.every((x) => s.includes(x!)))).toBe(true)
   })
