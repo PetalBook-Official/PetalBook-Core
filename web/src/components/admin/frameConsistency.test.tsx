@@ -161,7 +161,10 @@ describe('the header component', () => {
       expect(line).not.toBeNull()
       // A phone reserves two lines (the text wraps and is cut at two), a tablet and a desktop one.
       expect(tokens(line)).toEqual(expect.arrayContaining(['h-10', 'md:h-5', 'line-clamp-2', 'md:truncate']))
-      shapes.add(`${row!.className}|${line!.className}|${d.host.querySelector('header')!.className}`)
+      // (With neither a line nor an action the title is the phone's bar's alone.)
+      shapes.add(
+        `${row!.className}|${line!.className}|${d.host.querySelector('header')!.className.replace('phone:sr-only', '').replace(/ +/g, ' ')}`,
+      )
       d.done()
     }
     expect(shapes.size).toBe(1)

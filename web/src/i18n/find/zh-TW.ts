@@ -72,7 +72,7 @@ export const findZhTW = {
     'links/settings': '條款 隱私',
     'audit/settings': '稽核 記錄 保留',
     'reports/settings': '內容審核 檢舉',
-    'feedback/settings': '意見意見回饋',
+    'feedback/settings': '意見回饋設定',
     'status/settings': '速率 頻率 限額 工作',
     'status/secrets': '金鑰 密碼',
     'settings/general': '徽標 條款 隱私 組織設定',

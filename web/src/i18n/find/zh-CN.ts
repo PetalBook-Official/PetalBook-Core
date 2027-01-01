@@ -70,7 +70,7 @@ export const findZhCN = {
     'links/settings': '条款 隐私',
     'audit/settings': '审计 记录 保留',
     'reports/settings': '内容审核 举报',
-    'feedback/settings': '意见反馈',
+    'feedback/settings': '反馈设置',
     'status/settings': '速率 频率 限额 任务',
     'status/secrets': '密钥 密码',
     'settings/general': '徽标 条款 隐私 组织设置',
