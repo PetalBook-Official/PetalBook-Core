@@ -5663,6 +5663,7 @@
     "at": "string",
     "by": "string",
     "icon?": {
+     "color?": "string",
      "emoji?": "string",
      "icon?": "string",
      "url?": "string"

@@ -144,7 +144,7 @@ describe('a whole space in the list', () => {
   }
   const row = () => document.querySelector(`[data-slot="shared-with-me"] a[href="/s/${space}/"]`)
 
-  it('has the icon of the space, which the list itself does not carry', async () => {
+  it('has the icon of the space, as the list says it', async () => {
     await show(() => '/shared', false, whole)
     await settle(() => row()?.querySelector('[data-slot="space-icon"]')?.textContent === '🌸', 'the icon')
     expect(row()!.querySelector('[data-slot="space-plain"]')).toBeNull()
