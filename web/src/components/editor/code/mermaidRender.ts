@@ -79,7 +79,7 @@ export function renderDiagram(text: string, dark: boolean): Promise<string> {
         // cannot show in every browser.
         htmlLabels: false,
         flowchart: { htmlLabels: false },
-        // The colours themselves instead of CSS variables in the root's `style`, which withNaturalSize removes: without
+        // The colors themselves instead of CSS variables in the root's `style`, which withNaturalSize removes: without
         // them every shape is black.
         output: { cssVariables: false },
         // An error is reported to the caller, not drawn into the page.

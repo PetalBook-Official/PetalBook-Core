@@ -6,7 +6,7 @@ import { renderDiagram } from './mermaidRender'
 const draw = async (text: string, dark = false) => decodeURIComponent((await renderDiagram(text, dark)).split(',')[1]!)
 
 describe('a picture made by mermaid', () => {
-  it.each([false, true])('has its colours in itself, not in variables (dark: %s)', async (dark) => {
+  it.each([false, true])('has its colors in itself, not in variables (dark: %s)', async (dark) => {
     for (const text of [
       'flowchart LR\n  A[One] -->|yes| B{Two}',
       'sequenceDiagram\n  A->>B: hello',

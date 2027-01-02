@@ -1185,6 +1185,8 @@ describe('on a phone', () => {
       expect(bar()).toBeNull()
       await pass(100)
       expect(bar()).not.toBeNull()
+      // (A frame asked for by this clock would never come by the real one, nor would any after it.)
+      await pass(50)
     } finally {
       vi.useRealTimers()
     }

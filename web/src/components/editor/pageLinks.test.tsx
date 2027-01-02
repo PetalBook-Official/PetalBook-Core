@@ -372,6 +372,11 @@ describe('the page picker', () => {
       dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
       await new Promise((r) => setTimeout(r, 30))
     })
+    // Safari, which jsdom says it is, ends the composition before the Enter that ended it: that one picks nothing either.
+    await key('Enter')
+    expect(markdown()).toBe('正文\\[\\[')
+    expect(picker()).not.toBeNull()
+    await act(() => new Promise<void>((r) => setTimeout(r, 250)))
     await key('Enter')
     expect(markdown()).toMatch(/^正文\[暮雪\]/)
   })
