@@ -139,6 +139,12 @@ describe('the title bar', () => {
     expect(marks()).toEqual([])
   })
 
+  it('sends the height of the row as the stylesheet has it', () => {
+    document.head.querySelector('style')!.textContent += 'html{--top-row:3.25rem}'
+    start()
+    expect(sent().at(-1)).toMatchObject({ height: 51 })
+  })
+
   it('sends the colors once per real change, and again after a zoom', async () => {
     start()
     expect(sent()).toEqual([{ height: 55, color: '#ffffff', symbolColor: '#111111' }])

@@ -1719,7 +1719,8 @@ window there or back, so the motion goes by the pictures that were drawn and not
 the clock. As the controls come back, the room they had before is used until the area
 has said another one for as long.
 
-**The row.** The window's top 56 px belong to one row, and only these reach it:
+**The row.** The window's top 52 px, or 56 where a finger is the main pointer
+(`--top-row`), belong to one row, and only these reach it:
 the docked sidebar's head, the top bar, the notice at the top, or, on a page
 with none of them (sign-in, errors, loading), a bare strip
 in the page's own color, which what scrolls goes under. In the administration
@@ -1786,8 +1787,8 @@ and on popups, each by name. The property is inherited, an element with
 explicit `none` counts as `no-drag`: a rule that reaches the page's content makes
 holes in the row above it.
 
-**Height.** `titlebar.set` sends 55 CSS px: the bar is 56 with its line, which
-so runs on under the controls. The controls keep their own size when the page
+**Height.** `titlebar.set` sends 51 CSS px, or 55: the bar is one more with its
+line, which so runs on under the controls. The controls keep their own size when the page
 is zoomed, so the shell multiplies the height by the window's zoom factor, and
 the web calls again after a zoom. The call applies to the calling window.
 

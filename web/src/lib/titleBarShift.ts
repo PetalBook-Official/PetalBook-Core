@@ -3,8 +3,10 @@
 import { flushSync } from 'react-dom'
 import { EASE, flow, MS } from './motion'
 
-// The height of the row the controls are in.
-const TOP_ROW = 55
+// The height of the row the controls are in, as the stylesheet has it (--top-row), less its bottom line: that runs on
+// under the controls.
+export const rowHeight = () =>
+  (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top-row')) || 3.5) * 16 - 1
 
 // What the change moves: the controls of the rows at the top, and what hangs below them in the sidebar.
 const moving = (): Element[] => [
@@ -61,11 +63,12 @@ export function shiftRows(change: () => void, width: number) {
   flushSync(change)
   const back = document.documentElement.hasAttribute('data-titlebar-start')
   const started: Animation[] = []
+  const row = rowHeight()
   for (const [key, { el, x, y }] of places()) {
     const was = before.get(key)
     if (!was || (Math.abs(was.x - x) < 0.5 && Math.abs(was.y - y) < 0.5)) continue
     // What stood where the controls are now would come out from under them.
-    const under = back && was.x < width && was.y < TOP_ROW
+    const under = back && was.x < width && was.y < row
     const from = under ? { opacity: 0 } : { translate: `${was.x - x}px ${was.y - y}px` }
     const motion = flow(el, from, { ms: MS.base, ease: EASE.move })
     motion.pause()

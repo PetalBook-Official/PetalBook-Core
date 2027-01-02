@@ -102,7 +102,7 @@ html[data-palette="gruvbox"].dark {
     /* A scroller of its own beside the head of a panel (topBarPanelFrame) begins at the head's top, and keeps its height free
        above what it holds. */
     .bar-strip + [data-under-bar] {
-        --under-bar: calc(3.5rem + var(--bar-raise));
+        --under-bar: calc(var(--top-row) + var(--bar-raise));
         margin-top: calc(-1 * var(--under-bar));
         padding-top: var(--under-bar);
         scroll-padding-top: var(--under-bar);
@@ -124,7 +124,7 @@ html[data-palette="gruvbox"].dark {
         --low-room: calc(var(--topbar-h) - var(--app-top));
     }
     [data-slot="peek"] [data-editor-shell] {
-        --low-room: calc(3.5rem + var(--bar-raise) - var(--app-top));
+        --low-room: calc(var(--top-row) + var(--bar-raise) - var(--app-top));
     }
     [data-editor-shell][data-low] {
         padding-top: var(--app-top);

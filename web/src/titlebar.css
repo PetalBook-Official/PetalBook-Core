@@ -2,7 +2,7 @@
    the page's top row. Everything here hangs on the attributes lib/titleBar sets on <html>, which are never set in a
    browser, so a browser sees none of it.
 
-   The window's top 56 px belong to one row: the docked sidebar's head and the top bar (side by side), a banner above
+   The window's top 52 px (56 under a finger: --top-row) belong to one row: the docked sidebar's head and the top bar (side by side), a banner above
    the app, or, on a page with neither, an empty strip. Each row clears only the controls over its own part, and drags
    the window; every control in it, and every popup over it, does not. */
 
@@ -18,7 +18,7 @@
     --row-r: 0px;
 }
 html[data-titlebar] {
-    --titlebar-h: 3.5rem;
+    --titlebar-h: var(--top-row);
     --row-l: var(--tb-l);
     --row-r: var(--tb-r);
     /* What is behind the controls (a colored row sets it, lib/titleBar), and the line under the row. */
@@ -36,7 +36,7 @@ html[data-titlebar-end] {
 
 /* The notice above the app is the row, and as tall; the rows under it clear nothing and do not drag. */
 html[data-titlebar][data-titlebar-covered] {
-    --banner-h: 3.5rem;
+    --banner-h: var(--top-row);
     --app-top: var(--banner-h);
     --row-l: 0px;
     --row-r: 0px;
@@ -53,7 +53,7 @@ html[data-titlebar] body::before {
     content: "";
     position: fixed;
     inset: 0 0 auto 0;
-    height: 55px;
+    height: calc(var(--top-row) - 1px);
     z-index: -1;
     -webkit-app-region: drag;
     app-region: drag;
