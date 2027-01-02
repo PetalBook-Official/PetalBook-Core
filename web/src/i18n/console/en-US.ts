@@ -252,10 +252,6 @@ export const consoleEn: ConsoleMessages = {
     'status/jobs': 'What the server works on in the background. Jobs that ended are kept for 30 days.',
     'tenants/plans': 'Capacity and feature rules for organizations, and the organizations that use each plan.',
     'tenants/domains': 'The email domains that organizations have claimed, and their transfer between organizations.',
-    'storage/waits': "This organization's usage, and the spaces that are waiting.",
-    'storage/moves': "The spaces that are not where this organization's new ones go, and their move.",
-    'storage/github': 'The GitHub organization and installations this organization connects.',
-    'storage/target': "Where this organization's new spaces are kept by default.",
     'settings/hosts': "This organization's addresses: the one the site gives it and its own domains.",
     'settings/mail': "This organization's own mail server, and whether it may borrow the site's.",
     'settings/daily': "This organization's own daily text interfaces, and whether it may borrow the site's.",
@@ -283,7 +279,9 @@ export const consoleEn: ConsoleMessages = {
   pageHelpTenant: {
     'users/all': (name) => `See, filter and manage everyone in ${name ?? 'this organization'}.`,
     'spaces/all': (name) => `Every space in ${name ?? 'this organization'}, its state and who it belongs to.`,
-    'storage/usage': (name) => `How much each person in ${name ?? 'this organization'} uses.`,
+    'storage/usage': () => "This organization's usage and waits, and how much each person uses.",
+    'storage/pending': () => "The spaces that are not where this organization's new ones go, and their move.",
+    'storage/connections': () => 'The GitHub accounts this organization connects, and where its new spaces are kept.',
     'reports/reports': (name) => `What people reported inside ${name ?? 'this organization'}, the earliest due first.`,
     'reports/words': (name) =>
       `Words that are refused or reported in public text and names of ${name ?? 'this organization'}.`,
@@ -315,12 +313,8 @@ export const consoleEn: ConsoleMessages = {
     storage: {
       manage: 'Storage management',
       usage: 'Usage',
-      usageWaits: 'Usage and waits',
-      moves: 'To move',
       pending: 'Not done',
       connections: 'Connections',
-      github: 'GitHub',
-      target: 'Storage target',
     },
     audit: { log: 'Log', places: 'IP locations' },
     security: {

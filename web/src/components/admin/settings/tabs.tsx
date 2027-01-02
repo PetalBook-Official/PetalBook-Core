@@ -11,7 +11,8 @@ import type { AdminSection } from '@/lib/urls'
 import { SecretsSection } from '../SecretsSection'
 import { TenantLogo } from '../TenantLogo'
 import { UsagePanel } from '../UsagePanel'
-import { useAcrossSite, useScope } from '../TenantScope'
+import { TenantStorageUsage } from '../TenantStorageUsage'
+import { useAcrossSite, useConsoleOrganization, useScope } from '../TenantScope'
 import { SettingsDraft } from './draft'
 import { onOrgPage, OrgLines, SiteSettingsTab } from './Sections'
 
@@ -65,13 +66,16 @@ export function OrgSecrets() {
   return <SecretsSection key={id} tenant={id} name={name} />
 }
 
-// What is used, and at the site, above it, the budget it counts against: for who may manage the site's storage.
+// What is used. At the site, above it, the budget it counts against (for who may manage the site's storage); in an
+// organization's console, its own figures and waits.
 export function UsageTab({ budget }: { budget: ReactNode }) {
   const site = useAcrossSite()
   const me = useSession().data?.user
+  const organization = useConsoleOrganization() !== null
   return (
     <div className={`grid min-w-0 ${SECTION_STACK}`}>
       {site && can(me, 'site.storage.manage') && budget}
+      {organization && <TenantStorageUsage />}
       <UsagePanel />
     </div>
   )

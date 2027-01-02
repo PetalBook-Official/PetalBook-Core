@@ -24,7 +24,7 @@ export function OrgGitHub() {
   return (
     <div className={`max-w-3xl ${SECTION_STACK_Y}`}>
       <OrgGitHubProviders />
-      <GitHubInstallations of="org" returnTo={path('storage', 'github')} />
+      <GitHubInstallations of="org" returnTo={path('storage', 'connections')} />
     </div>
   )
 }

@@ -98,6 +98,14 @@ const STORAGE: Record<string, readonly [tab: string, name: string, value: string
   bucket: ['connections', 'open', 'bucket'],
 }
 
+// An organization's storage pages that are parts of the ones the site has too.
+const ORG_STORAGE: Readonly<Record<string, string>> = {
+  waits: 'usage',
+  moves: 'pending',
+  github: 'connections',
+  target: 'connections',
+}
+
 const UNKNOWN: readonly [To, To] = [
   ['users', 'settings'],
   ['settings', 'general'],
@@ -149,6 +157,8 @@ export function newAddress(
     q.set(name, value)
     return { section: 'storage', tab: to, search: written(q) }
   }
+  if (section === 'storage' && !site && tab !== undefined && Object.hasOwn(ORG_STORAGE, tab))
+    return { section: 'storage', tab: ORG_STORAGE[tab]!, search: written(q) }
   if (section !== 'settings' || asDefault) return null
   const category = q.get('category') ?? q.get('tenantCategory')
   const organization = site ? q.get('tenant') : null

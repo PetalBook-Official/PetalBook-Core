@@ -415,7 +415,7 @@ describe('mode site in the moves', () => {
           d.spaces.push(s)
         },
       },
-      entries: () => [`/admin/t/${tenant}/storage/moves`],
+      entries: () => [`/admin/t/${tenant}/storage/pending`],
     })
     await settle(() => slot('tenant-storage-moves') !== null, 'the moves part')
     await settle(() => document.querySelectorAll('[data-slot="move-row"]').length === 1, 'the space')

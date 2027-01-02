@@ -37,7 +37,6 @@ import { GroupsPanel } from './GroupsPanel'
 import { SpacesPanel } from './SpacesPanel'
 import { StatusPanel } from './StatusPanel'
 import { TenantsPanel } from './TenantsPanel'
-import { TenantStorageUsage } from './TenantStorageUsage'
 import { TenantStorageMoves } from './TenantStorageMoves'
 import { HomePanel } from './home/HomePanel'
 import { InvitesPanel } from './users/InvitesPanel'
@@ -60,8 +59,7 @@ const AccessPanel = named(() => import('./AccessPanel'), 'AccessPanel')
 const StoragePending = named(() => import('./StoragePending'), 'StoragePending')
 const StorageBudget = named(() => import('./StorageBudget'), 'StorageBudget')
 const StorageConnections = named(() => import('./StorageConnections'), 'StorageConnections')
-const OrgGitHub = named(() => import('./OrgGitHub'), 'OrgGitHub')
-const OrgStorageTarget = named(() => import('./OrgStorageTarget'), 'OrgStorageTarget')
+const OrgStorageConnections = named(() => import('./OrgStorageConnections'), 'OrgStorageConnections')
 const MailPanel = named(() => import('./MailPanel'), 'MailPanel')
 const PushPanel = named(() => import('./PushPanel'), 'PushPanel')
 const OrgMail = named(() => import('./TenantMail'), 'OrgMail')
@@ -336,17 +334,10 @@ export const NAV: readonly NavSection[] = [
         render: () => <UsageTab budget={later(StorageBudget)} />,
         preload: StorageBudget.ahead,
       },
-      // A tenant's own usage and waits, in an organization's console; the site's page is the budget.
+      // The spaces that are not where an organization's new ones go, and their move.
       {
-        key: 'waits',
-        label: tc.tabs.storage.usageWaits,
-        orgOnly: true,
-        render: () => <TenantStorageUsage />,
-      },
-      // The spaces that are not where the organization's new ones go, and their move.
-      {
-        key: 'moves',
-        label: tc.tabs.storage.moves,
+        key: 'pending',
+        label: tc.tabs.storage.pending,
         orgOnly: true,
         render: () => <TenantStorageMoves />,
       },
@@ -366,18 +357,11 @@ export const NAV: readonly NavSection[] = [
         preload: StorageConnections.ahead,
       },
       {
-        key: 'github',
-        label: tc.tabs.storage.github,
+        key: 'connections',
+        label: tc.tabs.storage.connections,
         orgOnly: true,
-        render: () => later(OrgGitHub),
-        preload: OrgGitHub.ahead,
-      },
-      {
-        key: 'target',
-        label: tc.tabs.storage.target,
-        orgOnly: true,
-        render: () => later(OrgStorageTarget),
-        preload: OrgStorageTarget.ahead,
+        render: () => later(OrgStorageConnections),
+        preload: OrgStorageConnections.ahead,
       },
       ...settingsTab('storage'),
     ],

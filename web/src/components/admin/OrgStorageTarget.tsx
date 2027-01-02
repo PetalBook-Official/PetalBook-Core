@@ -247,7 +247,7 @@ function Choose({ tenant, target }: { tenant: string; target: StorageTarget | nu
     return (
       <p className="text-sm text-muted-foreground" data-slot="no-installations">
         {tst.noInstallations}{' '}
-        <Link className="underline underline-offset-2" to={path('storage', 'github')}>
+        <Link className="underline underline-offset-2" to={path('storage', 'connections')}>
           {tst.goInstall}
         </Link>
       </p>
