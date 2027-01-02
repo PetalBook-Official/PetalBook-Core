@@ -224,7 +224,7 @@ export function AdminLayout({
               </button>
             )}
             <p ref={name} className="min-w-0 flex-1 truncate text-sm font-medium">
-              {current?.label ?? tc.title}
+              {(active === 'settings' && detail) || (current?.label ?? tc.title)}
             </p>
           </header>
           <Crumbs
@@ -356,14 +356,14 @@ function Nav({
   const groups = NAV_GROUPS.map((g) => ({ ...g, sections: shown.filter((s) => s.group === g.key) })).filter(
     (g) => g.sections.length > 0,
   )
-  const item = ({ key, label, Icon, badge, tabs }: NavSection) => {
+  const item = ({ key, label, Icon, badge, tabs, to }: NavSection) => {
     const on = key === active
     // The section opens at its first page.
     const preload = tabs[0]?.preload
     return (
       <li key={key} data-listed={key}>
         <Link
-          to={path(key)}
+          to={to ?? path(key)}
           onClick={onNavigate}
           onPointerEnter={preload}
           onPointerDown={preload}
@@ -514,7 +514,7 @@ function Crumbs({
   const page = tab && tab !== label ? tab : undefined
   const trail: { key: string; label: string; to?: string; scope?: boolean; pending?: boolean }[] = []
   if (scope) trail.push({ key: 'scope', label: scope.name, scope: true, pending: scope.pending })
-  trail.push({ key: 'section', label, to: (page || detail) && section ? path(section.key) : undefined })
+  trail.push({ key: 'section', label, to: (page || detail) && section ? (section.to ?? path(section.key)) : undefined })
   if (page) trail.push({ key: 'tab', label: page })
   if (detail) trail.push({ key: 'detail', label: detail })
   return (

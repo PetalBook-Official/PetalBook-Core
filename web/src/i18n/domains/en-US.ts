@@ -5,8 +5,6 @@ import type { DomainsMessages } from '../domainsTypes.ts'
 
 export const domainsEn: DomainsMessages = {
   title: 'Email domains',
-  // The organization console's Sign-in tab: its single sign-on and its email domains.
-  signinTab: 'Sign-in',
   // A verified domain routed to one of the organization's own sign-in providers (3.6 d3).
   route: {
     label: (domain: string) => `Sign-in provider for ${domain}`,
@@ -126,14 +124,6 @@ export const domainsEn: DomainsMessages = {
     modes: { off: 'Off', auto: 'Join automatically', request: 'Request, then administrator approval' },
     help: 'Users who sign up with an address on this domain either become members of this organization at once, or request to join and wait for an administrator. Verified domains only; subdomains do not count.',
     badge: { auto: 'Joins automatically', request: 'Approval needed' },
-    saved: 'Saved',
-  },
-  // The role of a person who joins by domain, automatically or by approval (domains.joinRole).
-  joinRole: {
-    title: 'Role of users who join',
-    help: 'The role given to a user who joins this organization by the domain of their address, at once or when an administrator approves the request. Administrators are never created this way.',
-    label: 'Role at joining',
-    roles: { member: 'Member', viewer: 'Viewer' } as Record<string, string>,
     saved: 'Saved',
   },
   // Turning join off or removing the domain cancels the requests that wait (domain_join_off).

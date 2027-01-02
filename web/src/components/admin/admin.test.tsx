@@ -81,7 +81,6 @@ describe('who can reach the administration', () => {
       tc.sections.spaces,
       tc.sections.storage,
       tc.sections.exports,
-      tc.sections.settings,
       tc.sections.security,
       tc.sections.mail,
       tc.sections.push,
@@ -422,7 +421,14 @@ describe('server status and users', () => {
     // The invites are a page of the section, with the form.
     expect(
       [...document.querySelectorAll('nav[aria-label="' + tc.tabsLabel + '"] a')].map((a) => a.textContent),
-    ).toEqual([tc.tabs.users.all, tc.tabs.users.invites, tc.tabs.users.deleted, tc.tabs.users.approvals])
+    ).toEqual([
+      tc.tabs.users.all,
+      tc.tabs.users.invites,
+      tc.tabs.users.deleted,
+      tc.tabs.users.approvals,
+      tc.tabs.users.welcome,
+      tc.sections.settings,
+    ])
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.invites))
     // Adding is behind a button: the dialog opens on the invitation link, with the file import beside it.
     await settle(() => text().includes(tp.add), 'the add button')

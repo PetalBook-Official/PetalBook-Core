@@ -150,8 +150,15 @@ describe('the administration frame', () => {
   it("puts a section's pages along its top, and none when it has one", async () => {
     m = await open('/admin/users')
     await settle(() => locationText() === '/admin/users', 'the section')
-    await settle(() => tabs().length === 4, 'the tabs')
-    expect(tabs()).toEqual([tc.tabs.users.all, tc.tabs.users.invites, tc.tabs.users.deleted, tc.tabs.users.approvals])
+    await settle(() => tabs().length === 6, 'the tabs')
+    expect(tabs()).toEqual([
+      tc.tabs.users.all,
+      tc.tabs.users.invites,
+      tc.tabs.users.deleted,
+      tc.tabs.users.approvals,
+      tc.tabs.users.welcome,
+      tc.sections.settings,
+    ])
     expect(document.querySelector('nav a[aria-current="page"][href="/admin/users/all"]')).not.toBeNull()
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.deleted))
     await settle(() => locationText() === '/admin/users/deleted', 'the page')
@@ -162,8 +169,8 @@ describe('the administration frame', () => {
     expect(tabs()).toEqual([])
     await m.unmount()
     m = await open('/admin/statistics')
-    await settle(() => tabs().length === 2, 'the statistics')
-    expect(tabs()).toEqual([tc.tabs.statistics.usage, tc.tabs.statistics.traffic])
+    await settle(() => tabs().length === 3, 'the statistics')
+    expect(tabs()).toEqual([tc.tabs.statistics.usage, tc.tabs.statistics.traffic, tc.sections.settings])
   })
 
   it("opens the home at /admin, and takes an unknown address there, or a section's own to the section", async () => {
@@ -305,7 +312,7 @@ describe('the trail along the top', () => {
 
   it('follows the page chosen from the tabs, and has no search box', async () => {
     m = await open('/admin/users')
-    await settle(() => tabs().length === 4, 'the tabs')
+    await settle(() => tabs().length === 6, 'the tabs')
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.deleted))
     await settle(() => crumbs().at(-1) === tc.tabs.users.deleted, 'the trail follows')
     expect(bar()!.querySelector('input')).toBeNull()
@@ -318,13 +325,11 @@ describe('the trail along the top', () => {
       asOrgAdmin(d, addTenant(d, 'ours', 'Ours'))
     })
     await settle(() => tabs().length > 1, 'the tabs')
-    expect(tabs()[0]).toBe(tt.settings.groupTabs.features)
+    expect(tabs()[0]).toBe(tc.tabs.settings.general)
     expect(tabs()).not.toContain(tc.sections.settings)
-    expect(crumbs().at(-1)).toBe(tt.settings.groupTabs.features)
+    expect(crumbs().at(-1)).toBe(tc.tabs.settings.general)
     expect(crumbs().filter((c) => c === tc.sections.settings)).toHaveLength(1)
-    expect(document.title.startsWith(`${tt.settings.groupTabs.features} · ${tc.sections.settings} · ${tc.title}`)).toBe(
-      true,
-    )
+    expect(document.title.startsWith(`${tc.tabs.settings.general} · ${tc.sections.settings} · ${tc.title}`)).toBe(true)
   })
 
   describe('on a detail page', () => {
@@ -402,14 +407,7 @@ describe('the sidebar in groups', () => {
       { label: tc.groups.content, items: [tc.sections.spaces, tc.sections.storage, tc.sections.exports] },
       {
         label: tc.groups.settings,
-        items: [
-          tc.sections.settings,
-          tc.sections.security,
-          tc.sections.mail,
-          tc.sections.push,
-          tc.sections.daily,
-          tc.sections.links,
-        ],
+        items: [tc.sections.security, tc.sections.mail, tc.sections.push, tc.sections.daily, tc.sections.links],
       },
       {
         label: tc.groups.oversight,

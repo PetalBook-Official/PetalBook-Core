@@ -73,7 +73,7 @@ export function AttachmentTypesValue({
         {choice === 'own' && (
           <div className="grid justify-items-start gap-2">
             <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]" data-slot="types-summary">
-              {typeWords(list)}
+              {typeWords(list).replace(/^./, (c) => c.toUpperCase())}
             </p>
             <Button variant="outline" size="sm" disabled={disabled} onClick={edit}>
               {ts.edit}

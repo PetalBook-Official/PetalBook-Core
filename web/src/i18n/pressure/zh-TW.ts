@@ -90,6 +90,7 @@ export const pressureZhTW: PressureMessages = {
     customSize: '自訂容量',
     invalid: { maxFile: '請填寫檔案大小。', days: '請填寫 1 到 365 之間的整數。', cap: '請填寫不小於 16 MB 的容量。' },
   },
+  activity: '清理與等待',
   recent: { title: '最近清理', empty: '尚未執行過清理。' },
   next: { title: '接下來可能清理', empty: '目前沒有候選項。' },
   steps: {
@@ -130,8 +131,6 @@ export const pressureZhTW: PressureMessages = {
   },
   advanced: {
     title: '進階',
-    show: '顯示進階設定',
-    hide: '收合進階設定',
     help: '預設決定各層級和天數。手動設定的值優先於預設；重設後還原為跟隨預設。',
     preset: '預設',
     presets: { conservative: '保守', balanced: '均衡', aggressive: '積極' },

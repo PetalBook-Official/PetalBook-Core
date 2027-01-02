@@ -20,7 +20,7 @@ export function Limits({ data, rows }: { data: Dashboard; rows: Mark[] }) {
   // A row is a link for whom may open its page.
   const pages: Record<Mark['page'], string | null> = {
     usage: can(me, 'tenant.usage.read') ? `${path('storage', 'usage')}?near=1` : null,
-    budget: can(me, 'site.storage.manage') ? path('storage', 'budget') : null,
+    budget: can(me, 'site.storage.manage') ? `${path('storage', 'usage')}?open=budget` : null,
     manage: can(me, 'tenant.storage.read') ? path('storage', 'manage') : null,
   }
   return (

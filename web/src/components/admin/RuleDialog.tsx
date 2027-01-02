@@ -239,6 +239,7 @@ export function RuleDialog({
             </SettingsRow>
             <SettingsRow title={tx.lowerLabel} help={capped ? tx.capHelp : tx.lowerHelp} controlId="rule-lower">
               <RuleEditor
+                settingKey={s.key}
                 kind={s.kind}
                 lower={lower}
                 disabled={false}

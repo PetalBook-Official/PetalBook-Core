@@ -14,10 +14,13 @@ import { tk } from '@/i18n/tokens'
 import { relativeTime, shortDate } from '@/lib/time'
 import { AdminGate } from './AdminGate'
 import { hostOf } from './thirdParty/Policy'
+import { tt } from '@/i18n/tenants'
+import { savePage } from '@/testing/settingsPage'
 
 // The administration's "Third-party apps and tokens" (docs/api.md, "Third-party apps and tokens"), against the fixture server.
 
 beforeAll(installDomShims)
+const ts = tt.settings
 beforeAll(async () => void (await import('./AccessPanel')), 30_000)
 beforeEach(() => localStorage.clear())
 
@@ -61,8 +64,43 @@ const writes = (method: string, start: string) =>
   m!.requests
     .filter((r) => r.method === method && r.url.startsWith(start))
     .map((r) => [r.url, r.body ? JSON.parse(r.body) : null] as const)
-const ready = () =>
-  settle(() => part('third-party-level') !== undefined && part('third-party-apps') !== undefined, 'the page')
+const ready = () => settle(() => part('third-party-apps') !== undefined, 'the page')
+
+// How far apps and tokens may go, and for how long, are lines of "Sign-in and security"'s settings.
+const line = (key: string) => document.querySelector<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)
+const openLines = async (data?: (d: FixtureData) => void, scope = '') => {
+  const out = await mount(routes, {
+    entries: [`/admin${scope}/security/settings`],
+    signIn: true,
+    fixtures: { mode: 'accounts', data },
+  })
+  m = out
+  // A line that is always there, whatever is shut above.
+  await settle(() => line('sessions.maxDays') !== null || fold('sessions.maxDays') !== null, 'the lines')
+  await openAll()
+  return out
+}
+const fold = (key: string) => document.querySelector(`[data-slot="fold"][data-keys~="${key}"]`)
+const openAll = async () => {
+  for (const b of all('[data-slot="fold"] > button[aria-expanded="false"]')) await click(b)
+}
+// One line is open at a time.
+const show = async (key: string) => {
+  const b = line(key)!.querySelector('[data-slot="open-row"][aria-expanded="false"]')
+  if (b) await click(b)
+}
+const follow = (key: string) =>
+  line(key)!.querySelector<HTMLElement>(`[role="switch"][aria-label="${ts.names[key]}: ${ts.follow}"]`)!
+const offered = (label: string) => {
+  const group = document.querySelector(`[role="radiogroup"][aria-label="${label}"]`)
+  return (
+    group &&
+    [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+      .filter((r) => r.dataset.value !== 'custom')
+      .map((r) => [r.dataset.value === 'null' ? '' : r.dataset.value!, r.disabled] as const)
+  )
+}
+const held = (key: string) => line(key)!.querySelector('[data-slot="above-rule"]')
 
 // `n` people connected to `client`, each once.
 const connect = (d: FixtureData, client: string, names: string[], extra = {}) => {
@@ -81,36 +119,40 @@ describe('the page of third-party apps and tokens', () => {
     m = await open(apps)
     await ready()
     await settle(() => slot('third-party-app').length === 2, 'the apps')
+    // The levels and durations are on the settings lines, with a way there.
+    expect(part('third-party-rules').getAttribute('href')).toBe('/admin/security/settings?setting=thirdParty.access')
+    expect(radio(ttp.admin.level, 'read')).toBeNull()
+    expect(document.querySelector(`select[aria-label="${ttp.admin.duration}"]`)).toBeNull()
     expect(['Third-party apps and tokens', '第三方应用与令牌']).toContain(tc.tabs.security.access)
     const headings = all('h2, h3').map((h) => h.textContent)
     const order = [ttp.admin.appsTitle, ttp.admin.connected, ttp.tokens.title]
     expect(headings.filter((h) => order.includes(h!))).toEqual(order)
-    const at = [ttp.admin.level, ttp.admin.allowed, ttp.admin.duration].map((s) => text().indexOf(s))
-    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(text()).toContain(ttp.admin.allowed)
     expect(
       all('input[type="text"], input[type="search"], textarea, input:not([type])', part('third-party-access')),
     ).toEqual([])
     expect(text()).not.toMatch(/MCP|OAuth|grant/i)
   })
 
-  it('sets what third-party apps may do at once', async () => {
-    m = await open()
-    await ready()
+  it('sets what third-party apps may do on its line, with the page', async () => {
+    await openLines()
+    await show('thirdParty.access')
     expect(radio(ttp.admin.level, 'write').getAttribute('aria-checked')).toBe('true')
     await click(radio(ttp.admin.level, 'read'))
     await settle(() => radio(ttp.admin.level, 'read').getAttribute('aria-checked') === 'true', 'read only')
-    await settle(() => writes('PUT', '/api/admin/settings/').length === 1, 'sent')
+    await savePage()
     expect(writes('PUT', '/api/admin/settings/')).toEqual([
       ['/api/admin/settings/thirdParty.access', { value: 'read' }],
     ])
   })
 
   it('sets how long a connection and a token last', async () => {
-    m = await open()
-    await ready()
-    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!, '90')
-    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.tokens.age}"]`)!, '30')
-    await settle(() => writes('PUT', '/api/admin/settings/').length === 2, 'sent')
+    await openLines()
+    await show('thirdParty.maxDays')
+    await click(radio(ttp.admin.duration, '90'))
+    await show('tokens.maxDays')
+    await click(radio(ttp.tokens.age, '30'))
+    await savePage()
     expect(writes('PUT', '/api/admin/settings/')).toEqual([
       ['/api/admin/settings/thirdParty.maxDays', { value: 90 }],
       ['/api/admin/settings/tokens.maxDays', { value: 30 }],
@@ -354,19 +396,23 @@ describe('a site administrator in an organization’s scope', () => {
     setSite(d, 'thirdParty.access', site, lower ?? { mode: 'tighten' })
   }
 
-  it('has the page, where what the site shuts cannot be chosen', async () => {
-    m = await inScope(org('read'))
-    await ready()
+  const inLines = (data: (d: FixtureData) => void) => openLines(data, `/t/${ACME}`)
+
+  it('has the line, where what the site shuts cannot be chosen', async () => {
+    await inLines(org('read'))
+    await show('thirdParty.access')
+    await click(follow('thirdParty.access'))
     expect(radio(ttp.admin.level, 'write').disabled).toBe(true)
     expect(radio(ttp.admin.level, 'read').getAttribute('aria-checked')).toBe('true')
-    expect(text()).toContain(ttp.admin.limitedBySite)
+    expect(held('thirdParty.access')).not.toBeNull()
     await click(radio(ttp.admin.level, 'off'))
-    await settle(() => writes('PUT', `/api/admin/tenants/${acme}/settings/`).length === 1, 'sent')
+    await savePage()
     expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)[0][1]).toEqual({ value: 'off' })
     // Its own value can be given up again.
-    await settle(() => button(ttp.admin.followSite) !== undefined, 'the way back')
-    await click(button(ttp.admin.followSite))
-    await settle(() => writes('PUT', `/api/admin/tenants/${acme}/settings/`).length === 2, 'sent')
+    await show('thirdParty.access')
+    expect(follow('thirdParty.access').getAttribute('aria-checked')).toBe('false')
+    await click(follow('thirdParty.access'))
+    await savePage()
     expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)[1][1]).toEqual({ value: null })
   })
 
@@ -496,31 +542,34 @@ describe('a site administrator in an organization’s scope', () => {
   })
 
   it('offers only the days a restriction of the site leaves, and no "no limit" but to follow it', async () => {
-    m = await inScope((d) => {
+    await inLines((d) => {
       org('write')(d)
       setSite(d, 'thirdParty.maxDays', 60, { mode: 'restrict', max: 60 })
     })
-    await ready()
-    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!
-    expect([...select.options].map((o) => [o.value, o.disabled])).toEqual([
-      ['', true],
+    await show('thirdParty.maxDays')
+    await click(follow('thirdParty.maxDays'))
+    expect(offered(ttp.admin.duration)).toEqual([
       ['30', false],
       ['60', false],
       ['90', true],
-      ['180', true],
       ['365', true],
+      ['', true],
     ])
-    expect(part('third-party-access').textContent).toContain(ttp.admin.limitedBySite)
+    expect(held('thirdParty.maxDays')).not.toBeNull()
   })
 
   it('has "no limit" shut where the site has a number of days', async () => {
-    m = await inScope((d) => {
+    await inLines((d) => {
       org('write')(d)
       setSite(d, 'thirdParty.maxDays', 90, { mode: 'allow' })
     })
-    await ready()
-    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!
-    expect([...select.options].filter((o) => o.disabled).map((o) => o.value)).toEqual([''])
+    await show('thirdParty.maxDays')
+    await click(follow('thirdParty.maxDays'))
+    expect(
+      offered(ttp.admin.duration)!
+        .filter(([, shut]) => shut)
+        .map(([v]) => v),
+    ).toEqual([''])
   })
 
   it('shows what the site lists and blocks, with no way to remove it', async () => {
@@ -549,40 +598,54 @@ describe('an organization’s administrator, where the site holds a setting', ()
       setSite(d, key, value, { mode })
   const radios = (label: string) =>
     all(`[role="radiogroup"][aria-label="${label}"] [role="radio"]`).map((r) => r.dataset.value)
-  const choices = (label: string) => {
-    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)
-    return select && [...select.options].map((o) => [o.value, o.disabled] as const)
-  }
+  const choices = offered
   const settled = () => settle(() => part('third-party-access') !== undefined, 'the page')
   const headings = () => all('h2, h3').map((h) => h.textContent)
-  const navItem = () => all('a').find((a) => a.textContent === tc.tabs.security.access)
+  // The page's tab among "Sign-in and security"'s.
+  const navItem = () => all('a').find((a) => a.getAttribute('href') === '/admin/security/access')
+  const strip = () => all('a').some((a) => a.getAttribute('href') === '/admin/security/sso')
+
+  // Its own value of each line in place of the site's, to see what it may be.
+  const own = async (...keys: string[]) => {
+    for (const key of keys) {
+      await show(key)
+      await click(follow(key))
+    }
+  }
 
   it('is offered only what can still be chosen, with no word of the site', async () => {
-    m = await open(org(site('thirdParty.access', 'read'), site('tokens.access', 'read')))
-    await settled()
+    await openLines(org(site('thirdParty.access', 'read'), site('tokens.access', 'read')))
+    await own('thirdParty.access')
     await settle(() => radios(ttp.admin.level).length > 0, 'the level')
     expect(radios(ttp.admin.level)).toEqual(['off', 'read'])
+    expect(all('[role="radio"]').filter((r) => (r as HTMLButtonElement).disabled)).toEqual([])
+    await own('tokens.access')
     expect(radios(ttp.tokens.level)).toEqual(['off', 'read'])
     expect(all('[role="radio"]').filter((r) => (r as HTMLButtonElement).disabled)).toEqual([])
     expect(text()).not.toContain(ttp.admin.limitedBySite)
     expect(text()).not.toContain(ttp.admin.setBySite)
+    expect([held('thirdParty.access'), held('tokens.access')]).toEqual([null, null])
   })
 
   it('has no row for what the site locks', async () => {
-    m = await open(
-      org(
-        site('thirdParty.access', 'read', 'lock'),
-        site('thirdParty.maxDays', 90, 'lock'),
-        site('thirdParty.apps', { mode: 'any', allow: [], block: ['bad.example'] }, 'lock'),
-        site('tokens.access', 'write', 'lock'),
-      ),
+    const locks = org(
+      site('thirdParty.access', 'read', 'lock'),
+      site('thirdParty.maxDays', 90, 'lock'),
+      site('thirdParty.apps', { mode: 'any', allow: [], block: ['bad.example'] }, 'lock'),
+      site('tokens.access', 'write', 'lock'),
     )
-    await settled()
-    expect(part('third-party-level')).toBeUndefined()
-    expect(part('third-party-apps')).toBeUndefined()
-    expect(part('token-level')).toBeUndefined()
+    await openLines(locks)
+    expect(line('thirdParty.access')).toBeNull()
+    expect(line('thirdParty.maxDays')).toBeNull()
+    expect(line('tokens.access')).toBeNull()
+    expect(line('tokens.maxDays')).not.toBeNull()
+    await own('tokens.maxDays')
     expect(choices(ttp.admin.duration)).toBeNull()
     expect(choices(ttp.tokens.age)).not.toBeNull()
+    await m!.unmount()
+    m = await open(locks)
+    await settled()
+    expect(part('third-party-apps')).toBeUndefined()
     // Nothing is left under the first heading: it is not drawn. The connected apps are there.
     expect(headings()).not.toContain(ttp.admin.appsTitle)
     expect(headings()).toContain(ttp.admin.connected)
@@ -590,9 +653,9 @@ describe('an organization’s administrator, where the site holds a setting', ()
   })
 
   it('lists the days up to the site’s, and no row where one is left', async () => {
-    m = await open(org(site('thirdParty.maxDays', 90), site('tokens.maxDays', 30)))
-    await settled()
-    await settle(() => choices(ttp.admin.duration) !== null, 'the days')
+    await openLines(org(site('thirdParty.maxDays', 90), site('tokens.maxDays', 30)))
+    await own('thirdParty.maxDays')
+    expect(line('tokens.maxDays')).toBeNull()
     expect(choices(ttp.admin.duration)).toEqual([
       ['30', false],
       ['90', false],
@@ -601,11 +664,11 @@ describe('an organization’s administrator, where the site holds a setting', ()
   })
 
   it('has no "no limit" where following the site gives a number of days', async () => {
-    m = await open(org(site('thirdParty.maxDays', 90, 'allow')))
-    await settled()
-    await settle(() => choices(ttp.admin.duration) !== null, 'the days')
-    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '90', '180', '365'])
+    await openLines(org(site('thirdParty.maxDays', 90, 'allow')))
+    await own('thirdParty.maxDays')
+    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '90', '365'])
     // The token's age has nothing above it.
+    await own('tokens.maxDays')
     expect(choices(ttp.tokens.age)!.map(([v]) => v)).toContain('')
   })
 
@@ -614,10 +677,9 @@ describe('an organization’s administrator, where the site holds a setting', ()
       ownRule(d, '01TNACMEXX', key, {
         rules: [{ source: 'manual', value, lower: null, inEffect: true }],
       })
-    m = await open(org(site('thirdParty.maxDays', null, 'allow'), rule('thirdParty.maxDays', 45)))
-    await settled()
-    await settle(() => choices(ttp.admin.duration) !== null, 'the days')
-    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '45', '90', '180', '365'])
+    await openLines(org(site('thirdParty.maxDays', null, 'allow'), rule('thirdParty.maxDays', 45)))
+    await own('thirdParty.maxDays')
+    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '90', '365'])
   })
 
   it('has neither the apps nor their connections while the site has third-party apps off', async () => {
@@ -660,12 +722,12 @@ describe('an organization’s administrator, where the site holds a setting', ()
     let release: () => void = () => undefined
     const gate = new Promise<void>((r) => (release = r))
     m = await mount(routes, {
-      entries: ['/admin/users'],
+      entries: ['/admin/security/sso'],
       signIn: true,
       fixtures: { mode: 'accounts', data: org() },
       delay: (_m, url) => (url.startsWith('/api/admin/third-party') ? gate : 0),
     })
-    await settle(() => all('a').some((a) => a.textContent === tc.sections.users), 'the menu')
+    await settle(strip, 'the tabs')
     expect(navItem()).toBeDefined()
     release()
   })
@@ -674,12 +736,12 @@ describe('an organization’s administrator, where the site holds a setting', ()
     let release: () => void = () => undefined
     const gate = new Promise<void>((r) => (release = r))
     m = await mount(routes, {
-      entries: ['/admin/users'],
+      entries: ['/admin/security/sso'],
       signIn: true,
       fixtures: { mode: 'accounts', data: org() },
       delay: (_m, url) => (url.startsWith('/api/admin/third-party') ? gate : 0),
     })
-    await settle(() => all('a').some((a) => a.textContent === tc.sections.users), 'the menu')
+    await settle(strip, 'the tabs')
     expect(navItem()).toBeUndefined()
     release()
     await settle(() => navItem() !== undefined, 'the entry')
@@ -782,14 +844,13 @@ describe('an organization’s administrator, where the site holds a setting', ()
   })
 
   it('keeps the way back after the fewer days of a site’s most were picked', async () => {
-    m = await open(
+    await openLines(
       org(
         (d) => setSite(d, 'tokens.maxDays', null, { mode: 'restrict', max: 60 }),
         (d) => ownRule(d, d.admin.tenants.find((x) => x.slug === 'acme')!.id, 'tokens.maxDays', { value: 30 }),
       ),
     )
-    await settled()
-    await settle(() => choices(ttp.tokens.age) !== null, 'the days')
+    await show('tokens.maxDays')
     expect(choices(ttp.tokens.age)).toEqual([
       ['30', false],
       ['60', false],

@@ -4,8 +4,6 @@
 
 export const domainsZhTW = {
   title: '電子郵件網域',
-  // 组织控制台的「登录」页：单点登录和邮箱域名。
-  signinTab: '登入',
   // 把已验证的域名路由到组织自己的登录提供方（3.6 d3）。
   route: {
     label: (domain: string) => `${domain} 的登入提供者`,
@@ -122,14 +120,6 @@ export const domainsZhTW = {
     modes: { off: '關閉', auto: '自動加入', request: '申請後由管理員核准' },
     help: '使用該網域電子郵件註冊的使用者：自動加入則直接成為本組織成員；申請加入則須等待管理員核准。僅對已驗證的網域生效，不含子網域。',
     badge: { auto: '自動加入', request: '需核准' },
-    saved: '已儲存',
-  },
-  // 按邮箱域名加入的人得到的角色（domains.joinRole），自动加入和批准申请都用它。
-  joinRole: {
-    title: '加入者的角色',
-    help: '透過電子郵件網域加入本組織的使用者所獲得的角色，無論是直接加入，還是在管理員核准申請之後。透過此方式加入的使用者不會成為管理員。',
-    label: '加入時的角色',
-    roles: { member: '成員', viewer: '唯讀' } as Record<string, string>,
     saved: '已儲存',
   },
   // 关闭加入方式或移除域名会取消正在等待的申请（domain_join_off）。

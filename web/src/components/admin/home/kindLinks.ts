@@ -19,13 +19,13 @@ export function viewAllPath(kind: DashboardKind, site: boolean, path: PathFn): s
     case 'mailNotSent':
       return site ? path('mail', 'mail') : path('settings', 'mail')
     case 'certificateExpiring':
-      return site ? path('security', 'providers') : path('settings', 'signin')
+      return site ? path('security', 'providers') : path('security', 'sso')
     case 'repoProviderFailing':
       return path('storage', 'connections')
     case 'tokenExpiring':
       return path('security', 'access')
     case 'domainTrouble':
-      return site ? path('tenants', 'domains') : path('settings', 'signin')
+      return site ? path('tenants', 'domains') : path('security', 'sso')
     case 'jobsFailed':
       // The page of jobs is the site's. An organization follows its jobs where they were started.
       return site ? `${path('status', 'jobs')}?state=trouble` : path('storage', 'manage')

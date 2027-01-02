@@ -128,14 +128,16 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   heir_required: '这个用户仍拥有空间，请先指定接手的用户。',
   range_not_satisfiable: '所请求的部分超出文件范围。',
   quota_exceeded: (p) =>
-    p.quota === 'spaces' && p.limit
-      ? `空间数量已达上限（最多 ${p.limit} 个${p.used ? `，已有 ${p.used} 个` : ''}）。`
-      : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? '组织' : '空间的所有者'}的${p.quota === 'bytes' ? '磁盘' : '页数'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，这个空间现在是只读的：可以阅读和删除，不能保存或添加。`
-        : p.quota
-          ? '已达到上限，不能再创建了。'
-          : // Who has only a link or one page is told neither which quota nor any number.
-            '此空间已满，暂时无法保存。',
+    p.quota === 'spaces' && String(p.limit) === '0'
+      ? '这个组织不能有空间：空间数上限为 0。'
+      : p.quota === 'spaces' && p.limit
+        ? `空间数量已达上限（最多 ${p.limit} 个${p.used ? `，已有 ${p.used} 个` : ''}）。`
+        : p.quota === 'bytes' || p.quota === 'pages'
+          ? `${p.scope === 'tenant' ? '组织' : '空间的所有者'}的${p.quota === 'bytes' ? '磁盘' : '页数'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，这个空间现在是只读的：可以阅读和删除，不能保存或添加。`
+          : p.quota
+            ? '已达到上限，不能再创建了。'
+            : // Who has only a link or one page is told neither which quota nor any number.
+              '此空间已满，暂时无法保存。',
   group_not_found: '没有这个组。',
   group_in_use: (p) => `这个组仍在使用中${p.spaces ? `（${p.spaces} 个空间）` : ''}，请先移除对它的引用。`,
   group_limit: '组的数量已达上限。',
@@ -241,7 +243,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   needs_mail: '尚未配置发信，因此现在不能开启。',
   welcome_space_unknown: '找不到这个可用作欢迎页面的空间。请选择本组织的一个共享空间。',
   welcome_too_large: '这个空间过大，不能用作欢迎页面：最多 200 页、50 MB 附件。',
-  needs_tenancy: '「多个组织」开关尚未开启，因此暂时无法开启此项。',
+  needs_tenancy: '「允许有多个组织」开关尚未开启，因此暂时无法开启此项。',
   slug_reserved: '这个名称为保留名称，请更换。',
   slug_taken: '这个地址已被占用，请更换。',
   publishing_off: '这个空间未开启公开页面，请先到它的公开设置中开启。',

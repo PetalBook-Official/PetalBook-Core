@@ -14,11 +14,12 @@ export const thirdPartyZhCN = {
   cancel: '取消',
   actionsFor: (what: string) => `${what} 的操作`,
   admin: {
+    limits: '级别与期限在「设置」中',
     appsTitle: '第三方应用',
     level: '第三方应用的权限',
     limitedBySite: '全站已限制',
     setBySite: '全站设定',
-    followSite: '沿用全站设置',
+    followSite: '按全站的设置',
     allowed: '允许的应用',
     modeAll: '全部',
     modeListed: '仅列表内',

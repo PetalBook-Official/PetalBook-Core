@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openGroup, savePage, openRows } from '@/testing/settingsPage'
+import { openSetting, savePage, settingAddress } from '@/testing/settingsPage'
 import { addPerson, addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -42,10 +42,12 @@ const putOf = (key: string, tenant?: string) =>
       r.url === (tenant ? `/api/admin/tenants/${tenant}/settings/${key}` : `/api/admin/settings/${key}`),
   )
 
-// The organization whose layer the page shows under the site's: the default organization has none (it follows the
-// site's), so one is picked.
+// The organization whose page the site is shown: the default organization has none (it follows the site's), so one is
+// picked.
 const ORG = '01TNOURSXX'
-async function open(scene?: (d: FixtureData) => void) {
+// The line of `key`, on the site's page or on the organization's.
+async function open(scene?: (d: FixtureData) => void, org?: string, key = 'legal.version') {
+  await m?.unmount()
   m = await mount(routes, {
     signIn: true,
     fixtures: {
@@ -55,10 +57,9 @@ async function open(scene?: (d: FixtureData) => void) {
         scene?.(d)
       },
     },
-    entries: () => [`/admin/settings/records?tenant=${ORG}`],
+    entries: () => [settingAddress(key, org)],
   })
-  await settle(() => rows('legal.version').length === 2, 'both layers')
-  await openRows()
+  await openSetting(key, org)
 }
 // The administrator alone has agreed to 2026-12, so far.
 const agreedOnce = (d: FixtureData) => {
@@ -102,15 +103,16 @@ describe('the terms version at the site layer', () => {
   })
 
   it('sends no notify without the box being ticked, and none for the other settings', async () => {
-    await open(agreedOnce)
-    await openGroup('people', () => rows('registration.approval').length === 2)
+    await open(agreedOnce, undefined, 'registration.approval')
     const [approval] = rows('registration.approval')
     expect(notifyBox(approval)).toBeNull()
     await click(approval.querySelector('[role="switch"]'))
     await savePage()
     await settle(() => putOf('registration.approval').length === 1, 'the write')
     expect(JSON.parse(putOf('registration.approval')[0].body!)).toEqual({ value: true })
-    await openGroup('records', () => rows('legal.version').length === 2)
+    // No mail so far; the version is on another page.
+    expect(m!.fx.sent.mail.filter((x) => x.kind === 'terms_notice')).toHaveLength(0)
+    await open(agreedOnce)
     const [site] = rows('legal.version')
     await type(site.querySelector<HTMLInputElement>(`input[aria-label="${names['legal.version']}"]`)!, '2027-01')
     await savePage()
@@ -145,8 +147,8 @@ describe("the terms version at a tenant's layer", () => {
       d.admin.tenantRules[ORG] = {
         'legal.version': { value: 'v1', lower: null, inEffect: true, siteLocked: false },
       }
-    })
-    const [, tenant] = rows('legal.version')
+    }, ORG)
+    const [tenant] = rows('legal.version')
     await settle(() => tenant.querySelector('[data-slot="terms-counts"]') !== null, 'the counts')
     expect(tenant.querySelector('[data-slot="terms-counts"]')!.textContent).toBe(
       tt.settings.termsCounts('v1', 0, m!.fx.data.admin.members[ORG].length),
@@ -162,20 +164,20 @@ describe("the terms version at a tenant's layer", () => {
   })
 
   it('offers no notice while the tenant follows the layer above', async () => {
-    await open()
-    const [, tenant] = rows('legal.version')
+    await open(undefined, ORG)
+    const [tenant] = rows('legal.version')
     // The inherited value is shown, grayed out: there is nothing to type, so nothing to tell anyone about.
     expect(tenant.querySelector<HTMLInputElement>(`input[aria-label="${names['legal.version']}"]`)!.disabled).toBe(true)
     expect(notifyBox(tenant)).toBeNull()
   })
 
   it('has the approval of new members as a switch with its help, in both layers', async () => {
-    await open()
-    await openGroup('people', () => rows('registration.approval').length === 2)
-    for (const row of rows('registration.approval')) {
+    for (const org of [undefined, ORG]) {
+      await open(undefined, org, 'registration.approval')
+      const [row] = rows('registration.approval')
       expect(row.textContent).toContain(names['registration.approval'])
       expect(row.textContent).toContain(tt.settings.helps['registration.approval'])
+      if (org === undefined) expect(row.querySelector('[role="switch"]')).not.toBeNull()
     }
-    expect(rows('registration.approval')[0].querySelector('[role="switch"]')).not.toBeNull()
   })
 })

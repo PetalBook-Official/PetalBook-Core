@@ -82,6 +82,9 @@ async function open(path: string) {
   )
 }
 
+// The name of the space as its row on General shows it.
+const nameShown = () => document.querySelector('[aria-labelledby="space-name-title"]')?.textContent ?? ''
+
 describe('the settings link of a space', () => {
   it('opens that space on its export section (the address in the account data still names General)', async () => {
     const scrolled: string[] = []
@@ -204,7 +207,7 @@ describe('the settings of a space that cannot be opened', () => {
     expect(localStorage.getItem('pb.space')).toBe(id)
     expect(await asked(`/api/admin/spaces/${id}`)).toBe(1)
     await click(retry())
-    await settle(() => [...dialog()!.querySelectorAll('input')].some((i) => i.value === 'Someone else'), 'the space')
+    await settle(() => nameShown().includes('Someone else'), 'the space')
   })
 
   it('says the list of spaces failed, not that there is no space', async () => {
@@ -221,7 +224,7 @@ describe('the settings of a space that cannot be opened', () => {
     expect(dialog()!.querySelector('header h2')!.textContent).toBe(t.settingsUi.sections.general)
     expect(await asked('/api/spaces')).toBe(1)
     await click(retry())
-    await settle(() => [...dialog()!.querySelectorAll('input')].some((i) => i.value === 'Space 02'), 'the space')
+    await settle(() => nameShown().includes('Space 02'), 'the space')
   })
 
   // An app asks what was thrown: a fault of the interface is not the server's answer (lib/appReady).
@@ -246,7 +249,7 @@ describe('the settings of a space that cannot be opened', () => {
 
   it('says so when the space leaves the list while they are open', async () => {
     await open('/settings/general?space=01FMANY002')
-    await settle(() => [...(dialog()?.querySelectorAll('input') ?? [])].some((i) => i.value === 'Space 02'), 'it')
+    await settle(() => nameShown().includes('Space 02'), 'it')
     // Deleted: an administrator, who could open one they are not a member of, finds nothing either.
     m!.fx.fail('GET', '/api/spaces/01FMANY002', 404, { code: 'not_found' })
     m!.fx.fail('GET', '/api/admin/spaces/01FMANY002', 404, { code: 'not_found' })
@@ -280,6 +283,7 @@ describe('a save that is refused after the person has gone to another space', ()
       'the name',
       'general',
       async () => {
+        await click(await until(() => q('[aria-labelledby="space-name-title"] [data-spot-opens]'), 'the row'))
         const name = await until(() => all<HTMLInputElement>('input').find((i) => i.value === 'Space 01'), 'the name')
         await type(name, 'Renamed')
         await click(name.closest('form')!.querySelector('button[type="submit"]'))
@@ -366,6 +370,7 @@ describe('a save that is refused after the person has gone to another space', ()
       'the icon image',
       'general',
       async () => {
+        await click(await until(() => q('[aria-labelledby="space-icon-title"] [data-spot-opens]'), 'the row'))
         const input = await until(() => q<HTMLInputElement>('input[type="file"]'), 'the chooser')
         const file = new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' })
         Object.defineProperty(input, 'files', { value: [file], configurable: true })
@@ -646,8 +651,7 @@ describe('settings that are open', () => {
   it('draw their forms anew when a jump in the history changes their space', async () => {
     await overPage('/s/01FMANY001')
     await act(async () => void nav('/settings/general', over))
-    const name = () =>
-      [...(dialog()?.querySelectorAll('input') ?? [])].find((i) => i.value.startsWith('Space 0'))?.value
+    const name = () => /Space 0\d/.exec(nameShown())?.[0]
     await settle(() => name() === 'Space 01', 'the first')
     await act(async () => void nav('/s/01FMANY002'))
     await act(async () => void nav('/settings/general', { state: { from: '/s/01FMANY002' } }))

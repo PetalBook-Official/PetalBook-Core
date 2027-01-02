@@ -159,18 +159,16 @@ describe("an organization's GitHub installations, in its console", () => {
     })
   }
 
-  it("is a tab of the organization's console, not of the site's", async () => {
-    await openOrg(() => '/admin/storage/manage')
+  it("is part of the organization's connections, not of the site's", async () => {
+    await openOrg(() => '/admin/storage/connections')
     await settle(() => document.querySelector('[role="tablist"], nav') !== null, 'the console')
-    expect([...document.querySelectorAll('a')].some((a) => a.textContent?.trim() === tc.tabs.storage.github)).toBe(
-      false,
-    )
+    expect(document.querySelector('[data-testid="org-github-providers"]')).toBeNull()
   })
 
   it("is not a tab of the default tenant's console, which is no organization", async () => {
     await openOrg(() => '/admin/t/0000000000/storage/manage')
     await settle(() => text().includes(tc.tabs.storage.manage), 'the console in the default tenant')
-    expect([...document.querySelectorAll('a')].some((a) => a.textContent?.trim() === tc.tabs.storage.github)).toBe(
+    expect([...document.querySelectorAll('a')].some((a) => a.textContent?.trim() === tc.tabs.storage.connections)).toBe(
       false,
     )
   })
@@ -178,7 +176,7 @@ describe("an organization's GitHub installations, in its console", () => {
   it('guides the installation on an organization: who may install, the name, then GitHub', async () => {
     const assign = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
-    await openOrg((id) => `/admin/t/${id}/storage/github`)
+    await openOrg((id) => `/admin/t/${id}/storage/connections`)
     await settle(() => text().includes(tsg.org.title), 'the guide')
     const step = () => document.querySelector('li[aria-current="step"]')!
     expect(step().textContent).toContain(tsg.org.owner.title)
@@ -192,7 +190,7 @@ describe("an organization's GitHub installations, in its console", () => {
     await click(button(tg.installs.install))
     await settle(() => m!.requests.some((r) => r.url === '/api/admin/github/install'), 'the start')
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/admin/github/install')!.body!)).toEqual({
-      return: expect.stringContaining('/storage/github'),
+      return: expect.stringContaining('/storage/connections'),
       account: 'kazuhahub',
     })
   })
@@ -200,7 +198,7 @@ describe("an organization's GitHub installations, in its console", () => {
   it('names the GitHub organization, installs, lists it as the organization’s and disconnects it', async () => {
     const assign = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
-    await openOrg((id) => `/admin/t/${id}/storage/github`)
+    await openOrg((id) => `/admin/t/${id}/storage/connections`)
     await settle(() => row(5001) !== null, "the organization's installations")
     expect(row(5001)!.textContent).toContain(tg.installs.ownerOrg)
     expect(row(5101)).toBeNull()
@@ -213,7 +211,7 @@ describe("an organization's GitHub installations, in its console", () => {
     await click(button(tg.installs.install))
     await settle(() => m!.requests.some((r) => r.url === '/api/admin/github/install'), 'the start')
     const req = m!.requests.find((r) => r.url === '/api/admin/github/install')!
-    expect(JSON.parse(req.body!)).toEqual({ return: `/admin/t/${tenant}/storage/github`, account: 'kazuhahub' })
+    expect(JSON.parse(req.body!)).toEqual({ return: `/admin/t/${tenant}/storage/connections`, account: 'kazuhahub' })
     expect(req.scope).toBe(`tenant:${tenant}`)
     await settle(() => assign.mock.calls.length === 1, 'the trip to GitHub')
     // Disconnecting names the space that loses access.
@@ -227,17 +225,17 @@ describe("an organization's GitHub installations, in its console", () => {
   })
 
   it('shows what GitHub sent back when it was not connected', async () => {
-    await openOrg((id) => `/admin/t/${id}/storage/github?connection_error=installation_taken`)
+    await openOrg((id) => `/admin/t/${id}/storage/connections?connection_error=installation_taken`)
     await settle(() => text().includes(tg.installs.returned.installation_taken), 'the explanation')
   })
 
   it('says only the person who installed it on GitHub connects it', async () => {
-    await openOrg((id) => `/admin/t/${id}/storage/github?connection_error=not_installer`)
+    await openOrg((id) => `/admin/t/${id}/storage/connections?connection_error=not_installer`)
     await settle(() => text().includes(tg.installs.returned.not_installer), 'the explanation')
   })
 
   it('shows a claim waiting for GitHub as connecting, and one GitHub refused with why', async () => {
-    await openOrg((id) => `/admin/t/${id}/storage/github?connection_pending=acme-labs`, githubPendingClaims)
+    await openOrg((id) => `/admin/t/${id}/storage/connections?connection_pending=acme-labs`, githubPendingClaims)
     const pending = (id: number) => document.querySelector<HTMLElement>(`[data-pending="${id}"]`)
     await settle(() => pending(5003) !== null, 'the waiting claim')
     expect(pending(5003)!.textContent).toContain('acme-labs')
@@ -258,7 +256,7 @@ describe("an organization's GitHub installations, in its console", () => {
   }
 
   it('re-reads the list a few times after GitHub sends the browser back, so the claim shows connected', async () => {
-    await openOrg((id) => `/admin/t/${id}/storage/github?connection_pending=acme-labs`, githubPendingClaims)
+    await openOrg((id) => `/admin/t/${id}/storage/connections?connection_pending=acme-labs`, githubPendingClaims)
     await settle(() => document.querySelector('[data-pending="5003"]') !== null, 'the waiting claim')
     eventCame()
     await settle(() => row(5003) !== null, 'the claim connected, without a reload')
@@ -266,7 +264,7 @@ describe("an organization's GitHub installations, in its console", () => {
   })
 
   it('does not poll while a claim waits: it re-reads on request', async () => {
-    await openOrg((id) => `/admin/t/${id}/storage/github`, githubPendingClaims)
+    await openOrg((id) => `/admin/t/${id}/storage/connections`, githubPendingClaims)
     await settle(() => document.querySelector('[data-pending="5003"]') !== null, 'the waiting claim')
     await act(() => new Promise((r) => setTimeout(r, 1500)))
     expect(listReads()).toHaveLength(1)

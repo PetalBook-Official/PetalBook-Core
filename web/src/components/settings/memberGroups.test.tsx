@@ -231,9 +231,11 @@ describe('my groups', () => {
         return ['/settings/profile']
       },
     })
-    await settle(() => dialog()?.querySelector('[data-slot="my-groups"]') !== null, 'the groups')
-    expect(dialog().querySelector('[data-slot="my-groups"]')!.textContent).toBe(
-      `Engineering · ${tg.account.source.local}`,
+    await settle(() => dialog()?.querySelector('button[data-slot="my-groups"]') !== null, 'the groups')
+    await click(dialog().querySelector('button[data-slot="my-groups"]'))
+    await settle(() => document.querySelector('[data-slot="all-groups"] li') !== null, 'the list')
+    expect(document.querySelector('[data-slot="all-groups"] li')!.textContent).toBe(
+      `Engineering${tg.account.source.local}`,
     )
   })
 

@@ -78,29 +78,21 @@ describe('the default organization follows the site', () => {
     expect(m!.fx.call('PUT', '/api/admin/tenants/01TNACMEXX/settings/quota.spaces', { value: 3 }).status).toBe(200)
   })
 
+  const siteLines = () => document.querySelectorAll('[data-slot="setting-row"][data-setting-id^="site:"]')
+  const organizationLines = () => document.querySelectorAll('[data-slot="setting-row"][data-setting-id^="tenant:"]')
+
   it("is not a layer of the site's settings page: the site administrator's own organization shows the site's alone", async () => {
-    await open('/admin/settings/people')
-    await settle(() => layers().length >= 1, "the site's layer")
-    // The site's layer settles first; the organization's would follow it.
-    await settle(() => m!.requests.some((r) => r.url.startsWith('/api/admin/settings')), 'read')
-    expect(layers()).toHaveLength(1)
+    await open('/admin/users/settings')
+    await settle(() => siteLines().length >= 1, "the site's lines")
+    expect(organizationLines()).toHaveLength(0)
     expect(m!.requests.some((r) => r.url.startsWith(`/api/admin/tenants/${HOME_TENANT}/settings`))).toBe(false)
     expect(note()).toBeNull()
   })
 
-  it('is not offered by the picker of the settings page, and named in the address it is the note', async () => {
-    await open('/admin/settings/people')
-    const pick = () => document.querySelector<HTMLInputElement>('#settings-tenant-pick')!
-    await settle(() => document.querySelector('#settings-tenant-pick') !== null, 'the picker')
-    await click(pick())
-    const options = () => [...document.querySelectorAll<HTMLElement>('#settings-tenant-pick-list [role="option"]')]
-    await settle(() => options().some((o) => o.textContent?.includes('Acme')), 'the list')
-    expect(options().some((o) => o.textContent?.includes('Default'))).toBe(false)
-    await m!.unmount()
+  it('named in the address of the former settings page, it is the note', async () => {
     await open(`/admin/settings/people?tenant=${HOME_TENANT}`)
     await settle(() => note() !== null, 'the note')
-    await settle(() => layers().length === 1, "the site's layer")
-    expect(note()!.querySelector('a')).toBeNull()
+    expect(organizationLines()).toHaveLength(0)
   })
 
   it("is a note on the site's page of the organization, in place of its settings, plan and rules", async () => {
@@ -109,7 +101,7 @@ describe('the default organization follows the site', () => {
     expect(note()!.textContent).toContain(tt.scope.defaultSettings.body)
     const link = note()!.querySelector<HTMLAnchorElement>('a')!
     expect(link.textContent).toBe(tt.scope.defaultSettings.link)
-    expect(link.getAttribute('href')!.startsWith('/admin/settings/')).toBe(true)
+    expect(link.getAttribute('href')).toBe('/admin/users/settings')
     expect(layers()).toHaveLength(0)
     const tab = [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label] a')].find(
       (a) => a.getAttribute('href') === `/admin/tenants/${HOME_TENANT}/plan`,

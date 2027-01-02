@@ -19365,7 +19365,11 @@ Measured per person and per tenant: spaces owned, bytes, pages.
   or the tenant's `quota.spaces` answers `403 quota_exceeded` with
   `{"quota": "spaces", "limit": 20, "used": 20}`; while the person's or the
   tenant's bytes or pages are over, it answers `507 quota_exceeded` with that
-  quota. A limit of `0` is none. The check reads the person's usage row (and the
+  quota. For a person's spaces `0` is no limit. For a tenant's totals it is a
+  limit like any other number: a tenant whose `quota.spaces` is `0` has no new
+  space, and nothing that would add to a total of `0` moves in; only `null` is
+  no limit.
+  The check reads the person's usage row (and the
   tenant's, when it has a total): one primary-key lookup each, however many
   spaces there are. The tenant's people keep `409 people_limit`. Uploads keep
   3.1's `507 space_full` for its own limit.

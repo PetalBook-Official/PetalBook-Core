@@ -266,7 +266,6 @@ export const signinZhTW = {
   methods: {
     title: '登入方式',
     help: '這個帳號的所有登入方式，以及各自的新增時間和上次登入時間。',
-    columns: { method: '方式', added: '新增時間', lastUsed: '上次登入', actions: '操作' },
     password: '密碼',
     passkey: '通行密鑰',
     identity: '已關聯的登入方式',
@@ -275,7 +274,6 @@ export const signinZhTW = {
     // Of sign-ins alone, not of verifications (docs/api.md, `methods`).
     lastUsed: (date: string) => `上次登入 ${date}`,
     neverUsed: '還沒有用它登入過',
-    actionsFor: (name: string) => `${name} 的操作`,
     onlyWay: '這是你唯一的登入方式，請先新增另一種。',
     addTitle: '新增登入方式',
     addHelp: '新增後即可用它登入這個帳號。',

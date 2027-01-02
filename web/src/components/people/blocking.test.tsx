@@ -43,7 +43,10 @@ async function openBlocked(n: number) {
       },
     },
   )
-  await settle(() => text().includes(tbl.section.about), 'the section')
+  await settle(
+    () => document.querySelector('[data-slot="settings-dialog"] [data-slot="help-popover"]') !== null,
+    'the section',
+  )
 }
 
 describe('blocked people', () => {

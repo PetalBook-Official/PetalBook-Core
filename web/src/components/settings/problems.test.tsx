@@ -73,8 +73,9 @@ describe('the problems of a space', () => {
     expect(dialog()!.textContent).toContain(t.general.checkTitle)
     expect(t.general.checkTitle).toBe('问题')
     expect(document.querySelector('[data-testid="problem-count"]')!.textContent).toBe(t.general.checkCount(1))
-    const link = [...dialog()!.querySelectorAll('a')].find((a) => a.textContent === t.general.checkLink)!
-    expect(link.getAttribute('href')).toBe('/s/default/check')
+    // The row leads to the list.
+    const link = dialog()!.querySelector('a[href="/s/default/check"]')!
+    expect(link.textContent).toBe(t.general.checkCount(1))
     // The dot is on the settings entry of the dialog's navigation, too.
     expect(dots().length).toBeGreaterThan(0)
   })

@@ -167,18 +167,19 @@ describe('a person in a hundred groups with long names', () => {
     for (let i = 1; i <= 100; i++) addGroup(d, name(i), 'local', { members: [me.id], adminIds: i <= 12 ? [me.id] : [] })
   }
 
-  it('shows six on the profile and all of them, searchable, in a dialog', async () => {
+  it('shows how many on the profile and all of them, searchable, in a dialog', async () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: hundred },
       entries: ['/settings/profile'],
     })
-    await settle(() => document.querySelector('[data-slot="my-groups"]') !== null, 'the groups')
-    expect(document.querySelectorAll('[data-slot="my-groups"] li')).toHaveLength(6)
+    await settle(() => document.querySelector('button[data-slot="my-groups"]') !== null, 'the groups')
     const rows = () => document.querySelectorAll('[data-slot="all-groups"] li')
     expect(rows()).toHaveLength(0)
     const total = m.fx.data.admin.groups.filter((g) => g.members.includes(m!.fx.data.auth.users[0].id)).length
-    await click(button(tg.account.all(total)))
+    const press = document.querySelector('button[data-slot="my-groups"]')!
+    expect(press.textContent).toBe(String(total))
+    await click(press)
     await settle(() => rows().length === total, 'all of them')
     await type(document.querySelector<HTMLInputElement>('[data-slot="all-groups"] input')!, 'number 042')
     expect([...rows()].map((li) => li.querySelector('[title]')!.getAttribute('title'))).toEqual([name(42)])

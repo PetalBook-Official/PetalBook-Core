@@ -18,7 +18,7 @@ import { checkFolderPath } from '@/lib/folders'
 import { can } from '@/lib/permissions'
 import { inPlace } from '@/lib/place'
 import { spaceUrls } from '@/lib/urls'
-import { SettingsField, SettingsNote, SettingsSave } from './SettingsParts'
+import { SettingsField, SettingsLine, SettingsNote, SettingsSave } from './SettingsParts'
 import { StorageCard } from './StorageCard'
 
 // What a space owner sees under Sync: where the space is stored, and its attachments.
@@ -77,48 +77,45 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
   const field = useRef<HTMLInputElement>(null)
   const back = useCallback(() => field.current, [])
   const errorId = useId()
-  const whyId = useId()
-  return (
-    <form onSubmit={(e) => void submit(e)} noValidate>
-      <SettingsField
-        title={t.inboxSetting.title}
-        id="inbox-title"
-        controlId="inbox-folder"
-        helpId={whyId}
-        more={readOnly ? undefined : t.inboxSetting.help}
-        // Why it cannot be changed here is how things stand: it stays in view.
-        help={readOnly ? (why ?? inPlace(t.inboxSetting.readOnly, t.local.inboxReadOnly)) : undefined}
-        below={
-          <div className="flex flex-col gap-3 empty:hidden">
-            <Reveal open={!!error}>
-              <p id={errorId} className="text-xs text-destructive">
-                {error}
-              </p>
-            </Reveal>
-            {!readOnly && (
-              <SettingsSave dirty={value !== space.inbox} back={back}>
-                <Button type="submit" busy={update.isPending && t.inboxSetting.save}>
-                  <Save aria-hidden="true" />
-                  {t.inboxSetting.save}
-                </Button>
-              </SettingsSave>
-            )}
-          </div>
-        }
-      >
-        <Input
-          ref={field}
-          id="inbox-folder"
-          className="w-full @xl:w-56"
-          value={readOnly ? space.inbox : value}
-          onChange={(e) => setValue(e.target.value)}
-          readOnly={readOnly}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={[readOnly && whyId, error && errorId].filter(Boolean).join(' ') || undefined}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </SettingsField>
+  // Why it cannot be changed here is how things stand: it stays in view.
+  const said = readOnly ? (why ?? inPlace(t.inboxSetting.readOnly, t.local.inboxReadOnly)) : undefined
+  const form = (
+    <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)} noValidate>
+      <Input
+        ref={field}
+        id="inbox-folder"
+        className="bg-background"
+        aria-labelledby="inbox-title"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        autoComplete="off"
+        spellCheck={false}
+      />
+      <div className="flex flex-col gap-3 empty:hidden">
+        <Reveal open={!!error}>
+          <p id={errorId} className="text-xs text-destructive">
+            {error}
+          </p>
+        </Reveal>
+        <SettingsSave dirty={value !== space.inbox} back={back}>
+          <Button type="submit" busy={update.isPending && t.inboxSetting.save}>
+            <Save aria-hidden="true" />
+            {t.inboxSetting.save}
+          </Button>
+        </SettingsSave>
+      </div>
     </form>
+  )
+  return (
+    <SettingsLine
+      title={t.inboxSetting.title}
+      headingId="inbox-title"
+      help={readOnly ? undefined : t.inboxSetting.help}
+      value={space.inbox}
+      note={said}
+      panel={readOnly ? undefined : form}
+    />
   )
 }

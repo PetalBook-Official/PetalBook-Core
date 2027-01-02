@@ -12,8 +12,8 @@ import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
 import { tt } from '@/i18n/tenants'
 import { addTenant } from '@/testing/adminScene'
-import { openLine } from '@/testing/settingsPage'
-import { click, installDomShims, settle } from '@/testing/harness'
+import { customValue, openLine, revealSetting } from '@/testing/settingsPage'
+import { click, installDomShims, openLines, settle } from '@/testing/harness'
 import { answer, asked, question } from '@/testing/question'
 
 // A link into the settings of a space names the space only: the tab goes to the organization it is in. The app is
@@ -95,7 +95,9 @@ async function boot(at: (fx: FixtureServer) => string, hosts: Record<string, str
 }
 
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
-const named = (name: string) => () => [...(dialog()?.querySelectorAll('input') ?? [])].some((i) => i.value === name)
+// The name on General, as its row shows it.
+const named = (name: string) => () =>
+  !!dialog()?.querySelector('[aria-labelledby="space-name-title"]')?.textContent?.includes(name)
 const text = () => document.body.textContent ?? ''
 const wait = (ms = 300) => act(async () => void (await new Promise((r) => setTimeout(r, ms))))
 const handoffs = (fx: FixtureServer) =>
@@ -261,17 +263,20 @@ describe('an organization served at another host', () => {
 })
 
 describe('unsaved values on the page behind', () => {
-  const field = () => document.querySelector<HTMLInputElement>('#security-limit-maxFailures')
+  const field = () =>
+    document.querySelector<HTMLInputElement>('[data-key="signin.maxFailures"] input:not([type="checkbox"])')
 
   async function typed(hosts: Record<string, string>) {
-    const fx = await boot(() => '/o/acme/admin/security', hosts)
-    await openLine('security:maxFailures')
+    const fx = await boot(() => '/o/acme/admin/security/settings', hosts)
+    await revealSetting('signin.maxFailures')
+    await openLine('site:signin.maxFailures')
+    await customValue(document.querySelector('[data-key="signin.maxFailures"]'))
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
       set.call(field(), '12')
       field()!.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    await follow('/o/acme/settings/security', '/admin/security')
+    await follow('/o/acme/settings/security', '/admin/security/settings')
     await settle(() => dialog() !== null, 'the settings')
     return fx
   }
@@ -281,9 +286,9 @@ describe('unsaved values on the page behind', () => {
     ['by a handoff', GLOBEX],
   ])('are asked about before the tab moves %s, and kept on a no', async (_name, hosts) => {
     const fx = await typed(hosts)
-    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security/settings', true)
     await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
-    await settle(() => window.location.pathname === '/o/acme/admin/security', 'the page behind')
+    await settle(() => window.location.pathname === '/o/acme/admin/security/settings', 'the page behind')
     await wait()
     expect(question()).toBeNull()
     expect(field()!.value).toBe('12')
@@ -292,7 +297,7 @@ describe('unsaved values on the page behind', () => {
 
   it('are asked about once when another host is the target', async () => {
     const fx = await typed(GLOBEX)
-    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security/settings', true)
     await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(() => assigned.length === 1, 'the handoff')
     const left = new Event('beforeunload', { cancelable: true })
@@ -303,7 +308,7 @@ describe('unsaved values on the page behind', () => {
 
   it('are left on a yes', async () => {
     const fx = await typed({})
-    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security/settings', true)
     await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(named('Globex 公告'), "the space's settings")
     expect(question()).toBeNull()
@@ -318,10 +323,10 @@ describe('unsaved values on the page behind', () => {
   it('are no longer asked about once the settings are closed, and asked about again when they are back', async () => {
     const q = { title: tt.settings.leaveUnsaved.title(1) }
     const fx = await typed({})
-    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security/settings', true)
     await asked(q)
     await go('back')
-    expect(window.location.pathname).toBe('/o/acme/admin/security')
+    expect(window.location.pathname).toBe('/o/acme/admin/security/settings')
     expect(dialog()).toBeNull()
     expect(question()).toBeNull()
     expect(field()!.value).toBe('12')
@@ -334,12 +339,30 @@ describe('unsaved values on the page behind', () => {
   it('are no longer asked about for signing out once the settings that began it are closed', async () => {
     const fx = await typed({})
     // This device is the first of the list.
-    const end = () => [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === tcl.devices.end)
+    await settle(() => !!dialog()?.querySelector('[data-slot="devices"] [data-spot-opens]'), 'the list')
+    await openLines(dialog()!.querySelector('[data-slot="devices"] li')!)
+    const end = () =>
+      [...(dialog()?.querySelectorAll('[data-slot="settings-page"] button') ?? [])].find(
+        (b) => b.textContent === tcl.devices.end,
+      )
     await settle(() => !!end(), 'the devices')
     await click(end()!)
     const sure = () => document.querySelector('[data-slot="alert-dialog-action"]:not([data-answer])')
     await settle(() => !!sure(), 'whether to end this device')
     await click(sure()!)
+    await asked({ title: tt.settings.leaveUnsaved.title(1) })
+    await go('back')
+    expect(dialog()).toBeNull()
+    expect(question()).toBeNull()
+    expect(field()!.value).toBe('12')
+    expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
+  })
+
+  it('are no longer asked about for signing out from the list once the settings are closed', async () => {
+    const fx = await typed({})
+    const out = () => dialog()?.querySelector<HTMLElement>('[data-slot="sign-out"]')
+    await settle(() => !!out(), 'the way out')
+    await click(out()!)
     await asked({ title: tt.settings.leaveUnsaved.title(1) })
     await go('back')
     expect(dialog()).toBeNull()

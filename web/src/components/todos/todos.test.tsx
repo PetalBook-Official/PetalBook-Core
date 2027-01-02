@@ -662,14 +662,15 @@ describe('the reminder on a page', () => {
       await boot(off('organization'))
       await openPicker()
       expect(sentence().textContent).toContain(ttd.picker.emailOffOrganization)
-      expect(link()!.getAttribute('href')).toBe('/admin/settings/features?tenantCategory=todos')
+      // The default organization follows the site: its setting is the site's.
+      expect(link()!.getAttribute('href')).toBe('/admin/mail/settings?setting=todos.email')
     })
     it('says the site turned it off where the site did', async () => {
       await boot(off('site'))
       await openPicker()
       expect(sentence().textContent).toContain(ttd.picker.emailOffSite)
       expect(sentence().textContent).not.toContain(ttd.picker.emailOffOrganization)
-      expect(link()!.getAttribute('href')).toBe('/admin/settings/features?category=todos')
+      expect(link()!.getAttribute('href')).toBe('/admin/mail/settings?setting=todos.email')
     })
     it('says only that it is off when the server does not say who turned it off', async () => {
       await boot((d) => {

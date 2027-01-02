@@ -216,7 +216,7 @@ describe('the administration', () => {
     })
     await settle(() => document.querySelector('[data-slot="tenant-signin"] section') !== null, 'the page')
     await rest()
-    expect(document.querySelector('[data-setting-id$="domains.joinRole"], [data-slot="join-role"]')).toBeNull()
+    expect(document.querySelector('[data-setting-id$="domains.joinRole"]')).toBeNull()
     h.release()
   })
 

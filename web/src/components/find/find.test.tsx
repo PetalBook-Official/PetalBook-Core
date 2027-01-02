@@ -105,6 +105,15 @@ describe('the search of the settings', () => {
 })
 
 describe('the search of the administration', () => {
+  it.each([
+    ['sessions.idleDays', '会话闲置失效天数'],
+    ['signin.maxFailures', '每个用户名的失败上限'],
+  ])('still finds %s by what it was called before', async (key, before) => {
+    await boot(() => {}, '/admin')
+    await search(before)
+    await settle(() => hit(`setting:${key}`) !== undefined, 'the setting')
+  })
+
   it('finds a tab and a setting of the scope, and marks the setting', async () => {
     await boot(() => {}, '/admin')
     await search('邀请')
@@ -113,7 +122,7 @@ describe('the search of the administration', () => {
     await settle(() => hit('setting:quota.people') !== undefined, 'the setting')
     await click(hit('setting:quota.people'))
     await settle(() => marked() !== null, 'the mark')
-    expect(at()).toBe('/admin/settings/limits')
+    expect(at()).toBe('/admin/tenants/settings')
     expect(marked()!.dataset.key).toBe('quota.people')
   })
 })

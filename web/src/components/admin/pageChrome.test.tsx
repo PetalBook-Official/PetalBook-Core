@@ -45,7 +45,7 @@ describe('the page header', () => {
   })
 
   it('is on every section, above the tab strip', async () => {
-    for (const key of ['groups', 'spaces', 'settings', 'audit', 'status'] as const) {
+    for (const key of ['groups', 'spaces', 'links', 'audit', 'status'] as const) {
       m = await open(`/admin/${key}`)
       await settle(() => header() !== null, key)
       expect(header()!.querySelector('h1')!.textContent).toBe(tc.sections[key])

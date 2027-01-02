@@ -158,7 +158,7 @@ describe("an organization's own GitHub providers", () => {
           scene(d)
         },
       },
-      entries: () => [`/admin/t/${tenant}/storage/github`],
+      entries: () => [`/admin/t/${tenant}/storage/connections`],
     })
   }
 

@@ -36,9 +36,10 @@ export const ownRepoEn: OwnRepoMessages = {
     inHistory: 'Attachments in earlier versions still take up room on the site.',
     refused: {
       noPlatform: 'No platform is set up. Set one up under Connections first.',
-      noOwnPlace: 'The storage places under Settings leave no repository of one’s own. Allow one first.',
-      bucketLocked: 'Attachments are locked to the site’s bucket. Unlock them under Settings first.',
-      spaceLocked: 'Attachments are locked to stay with the notes. Unlock them under Settings first.',
+      noOwnPlace:
+        'The storage places under Storage & sync → Settings leave no repository of one’s own. Allow one first.',
+      bucketLocked: 'Attachments are locked to the site’s bucket. Unlock them under Storage & sync → Settings first.',
+      spaceLocked: 'Attachments are locked to stay with the notes. Unlock them under Storage & sync → Settings first.',
       noBucket: 'The site has no bucket, so attachments would have no unified place. Set up a bucket first.',
     },
     affectedAssets: (inGrace, overdue) => `Attachments: ${inGrace} in their grace period, ${overdue} past it.`,
