@@ -216,7 +216,9 @@ describe('the advanced settings', () => {
     await pressSave()
     await settle(() => puts().length === 1, 'the save')
     expect(puts()).toEqual([['storage.advanced', { preset: 'aggressive', protectHours: 48 }]])
-    await settle(() => byLabel(tp.advanced.resetFor(tp.advanced.fields.protectHours)) !== null, 'the reset button')
+    // It is there from the typing on, and can be pressed again once the save has ended.
+    const reset = () => byLabel(tp.advanced.resetFor(tp.advanced.fields.protectHours)) as HTMLButtonElement | null
+    await settle(() => saveBar() === null && reset()?.disabled === false, 'the reset button')
     expect(byLabel(tp.advanced.resetFor(tp.advanced.fields.evictDays))).toBeNull()
     await click(byLabel(tp.advanced.resetFor(tp.advanced.fields.protectHours)))
     expect((byLabel(tp.advanced.fields.protectHours) as HTMLInputElement).value).toBe('24')

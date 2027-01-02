@@ -63,9 +63,12 @@ const SIGNIN_REFUSALS = new Set([
   'passkey_requirement_unsatisfiable',
 ])
 
+const SAID_IN_FULL = new Set(['invalid', 'not_found', 'rate_limited'])
+
 export function settingError(e: unknown, key?: string): string {
-  // The daily text's refusals say what they are about with a reason of their own.
-  if (key?.startsWith('daily.') && e instanceof ApiError && e.reason) return dailyReason(e.reason) ?? e.message
+  // The daily text's refusals say what they are about: with a reason of their own, else in the server's sentence.
+  if (key?.startsWith('daily.') && e instanceof ApiError && (e.reason || SAID_IN_FULL.has(e.code)))
+    return dailyReason(e.reason) ?? e.message
   if (e instanceof UnsendableValueError) return ts.invalidSize
   if (!(e instanceof ApiError)) return ts.errors.other
   const own = (ts.errors as Record<string, string>)[e.code]
