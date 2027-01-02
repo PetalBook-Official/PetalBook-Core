@@ -48,6 +48,8 @@ const start = (options: Parameters<typeof installFakeShell>[0] = {}) => {
   fake = installFakeShell(options)
   uninstall = installTitleBar()
 }
+// The page has been painted.
+const twoFrames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
 const marks = () => [...root.attributes].map((a) => a.name).filter((n) => n.startsWith('data-titlebar'))
 
 describe('the title bar', () => {
@@ -92,6 +94,41 @@ describe('the title bar', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  // What macOS tells at each step of a window that is pulled: its buttons where they usually are, of the new width while
+  // the page still has the old one, and then where they really are.
+  it('holds the room for the controls while the window is pulled', async () => {
+    start({ controls: 'left' })
+    await twoFrames()
+    const area = (navigator as unknown as { windowControlsOverlay: EventTarget & { getTitlebarAreaRect: unknown } })
+      .windowControlsOverlay
+    const held = () => ['--held-l', '--held-r'].map((n) => root.style.getPropertyValue(n))
+    const first = held()
+    expect(first[1]).toBe('0px')
+    const x = parseFloat(first[0]!)
+    const say = (left: number, width: number) => {
+      area.getTitlebarAreaRect = () => ({ x: left, width })
+      area.dispatchEvent(new Event('geometrychange'))
+    }
+    for (let w = window.innerWidth; w > window.innerWidth - 50; w -= 10) {
+      say(x - 9, w - x - 10)
+      expect(held()).toEqual(first)
+      expect(titleBarState()).toMatchObject({ start: true, end: false })
+      say(x, w - x)
+      expect(held()).toEqual(first)
+    }
+  })
+
+  it('takes another room for the controls once it stays', async () => {
+    start({ controls: 'left' })
+    await twoFrames()
+    const area = (navigator as unknown as { windowControlsOverlay: EventTarget & { getTitlebarAreaRect: unknown } })
+      .windowControlsOverlay
+    area.getTitlebarAreaRect = () => ({ x: 60, width: window.innerWidth - 60 })
+    area.dispatchEvent(new Event('geometrychange'))
+    expect(root.style.getPropertyValue('--held-l')).not.toBe('60px')
+    await vi.waitFor(() => expect(root.style.getPropertyValue('--held-l')).toBe('60px'))
   })
 
   it('stops looking when it is taken down', () => {
@@ -193,7 +230,13 @@ describe('the title bar', () => {
 // Full screen: the controls go and come, and what stands beside them moves there.
 describe('the room for the controls as they go and come', () => {
   let still = false
-  const moves: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions }[] = []
+  const moves: {
+    el: Element
+    frames: Keyframe[]
+    options: KeyframeAnimationOptions
+    state: string
+    anim: { currentTime?: number }
+  }[] = []
   // Two frames: the page has been painted.
   const painted2 = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
   // The button stands after the controls where there are any at the left.
@@ -213,8 +256,18 @@ describe('the room for the controls as they go and come', () => {
     exitGhostSwitch.off = false
     window.matchMedia = ((query: string) => ({ matches: still && query.includes('reduce') })) as never
     Element.prototype.animate = function (this: Element, frames: unknown, options: unknown) {
-      moves.push({ el: this, frames: frames as Keyframe[], options: options as KeyframeAnimationOptions })
-      return {} as Animation
+      const move = {
+        el: this,
+        frames: frames as Keyframe[],
+        options: options as KeyframeAnimationOptions,
+        state: 'running',
+        anim: {},
+      }
+      moves.push(move)
+      const to = (state: string) => () => void (move.state = state)
+      const anim = { pause: to('paused'), finish: to('finished'), cancel: to('idle') }
+      move.anim = anim
+      return anim as unknown as Animation
     }
   })
   afterEach(() => {
@@ -232,7 +285,143 @@ describe('the room for the controls as they go and come', () => {
     expect(moves[0]!.frames[0]).toEqual({ translate: '78px 0px' })
     expect(moves[0]!.options).toMatchObject({ duration: MS.base, easing: EASE.move })
     fake!.area('left')
-    expect(moves[1]!.frames[0]).toEqual({ translate: '-78px 0px' })
+    // From under the controls it does not slide.
+    expect(moves[1]!.frames[0]).toEqual({ opacity: 0 })
+  })
+
+  // The system holds the page's clock while it takes the window to full screen: a motion that began with it would be over
+  // at the first picture after.
+  it('goes by the pictures that were drawn, not by the clock', async () => {
+    button()
+    start({ controls: 'left' })
+    await painted2()
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
+    try {
+      fake!.area('none')
+      const draw = (now: number) => frames.splice(0).forEach((f) => f(now))
+      const at = () => moves[0]!.anim.currentTime as number
+      expect(moves[0]!.state).toBe('paused')
+      // It begins with the first picture, however late that is.
+      draw(5000)
+      expect(at()).toBe(0)
+      draw(5016)
+      expect(at()).toBe(16)
+      // The page is held for half a second: that is one picture.
+      draw(5516)
+      expect(at()).toBeLessThan(60)
+      expect(moves[0]!.state).toBe('paused')
+      for (let now = 5532; now < 5532 + MS.base; now += 16) draw(now)
+      expect(moves[0]!.state).toBe('finished')
+      expect(frames).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  // As they come back macOS says them where they usually are, and of a width the page does not have yet.
+  // macOS takes half a second from the one to the other, and draws nothing in between.
+  it('does not take a wrong room for a real one while the page is held', async () => {
+    button()
+    start({ controls: 'left' })
+    await painted2()
+    const held = () => root.style.getPropertyValue('--held-l')
+    const first = held()
+    fake!.area('none')
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
+    vi.stubGlobal('cancelAnimationFrame', (n: number) => void (frames[n - 1] = () => {}))
+    try {
+      fake!.area('left')
+      const area = (navigator as unknown as { windowControlsOverlay: EventTarget & { getTitlebarAreaRect: unknown } })
+        .windowControlsOverlay
+      area.getTitlebarAreaRect = () => ({ x: 71, width: window.innerWidth - 71 })
+      area.dispatchEvent(new Event('geometrychange'))
+      const draw = (now: number) => frames.splice(0).forEach((f) => f(now))
+      draw(1000)
+      draw(1530)
+      draw(1546)
+      expect(held()).toBe(first)
+      for (let now = 1562; now < 1800; now += 16) draw(now)
+      expect(held()).toBe('71px')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('follows what is said as the controls come for the first time, until it is quiet', async () => {
+    button()
+    start({ controls: 'none' })
+    await painted2()
+    const held = () => ['--held-l', '--held-r'].map((n) => root.style.getPropertyValue(n))
+    const area = (
+      navigator as unknown as {
+        windowControlsOverlay: EventTarget & { getTitlebarAreaRect: unknown; visible: boolean }
+      }
+    ).windowControlsOverlay
+    const say = (x: number, width: number) => {
+      area.visible = true
+      area.getTitlebarAreaRect = () => ({ x, width })
+      area.dispatchEvent(new Event('geometrychange'))
+    }
+    say(71, window.innerWidth - 300)
+    say(80, window.innerWidth - 80)
+    expect(held()).toEqual(['80px', '0px'])
+    expect(titleBarState()).toMatchObject({ start: true, end: false })
+    // Quiet for a while: from then on the room is held.
+    for (let i = 0; i < 20; i++) await painted2()
+    say(71, window.innerWidth - 80)
+    expect(held()).toEqual(['80px', '0px'])
+    uninstall!()
+    uninstall = null
+    expect(held()).toEqual(['', ''])
+  })
+
+  it('takes the room it knows as the controls come back, and the real one if that is another', async () => {
+    const overlay = navigator as unknown as { windowControlsOverlay: unknown }
+    button()
+    start({ controls: 'left' })
+    await painted2()
+    const held = () => ['--held-l', '--held-r'].map((n) => root.style.getPropertyValue(n))
+    const first = held()
+    fake!.area('none')
+    const area = overlay.windowControlsOverlay as EventTarget & { getTitlebarAreaRect: unknown; visible: boolean }
+    area.visible = true
+    area.getTitlebarAreaRect = () => ({ x: 71, width: window.innerWidth - 300 })
+    area.dispatchEvent(new Event('geometrychange'))
+    expect(held()).toEqual(first)
+    expect(titleBarState()).toMatchObject({ start: true, end: false })
+    area.getTitlebarAreaRect = () => ({ x: 64, width: window.innerWidth - 64 })
+    area.dispatchEvent(new Event('geometrychange'))
+    await vi.waitFor(() => expect(held()).toEqual(['64px', '0px']))
+  })
+
+  it('begins anew from where things are when it turns round before that', async () => {
+    button()
+    start({ controls: 'left' })
+    await painted2()
+    fake!.area('none')
+    fake!.area('left')
+    expect(moves.map((m) => m.state)).toEqual(['idle', 'paused'])
+    await painted2()
+    await painted2()
+    expect(moves[0]!.state).toBe('idle')
+    expect(moves[0]!.anim.currentTime).toBeUndefined()
+    expect(moves[1]!.anim.currentTime).toBeGreaterThanOrEqual(0)
+  })
+
+  it('fades in what would come out from under the controls', async () => {
+    const b = button()
+    b.getBoundingClientRect = () =>
+      (root.hasAttribute('data-titlebar-start')
+        ? { x: 40, y: 64, width: 100, height: 28 }
+        : { x: 40, y: 8, width: 100, height: 28 }) as DOMRect
+    start({ controls: 'left' })
+    await painted2()
+    fake!.area('none')
+    expect(moves[0]!.frames[0]).toEqual({ translate: '0px 56px' })
+    fake!.area('left')
+    expect(moves[1]!.frames[0]).toEqual({ opacity: 0 })
   })
 
   it('does not move at the first paint, on a change of size, or at the right side', async () => {
