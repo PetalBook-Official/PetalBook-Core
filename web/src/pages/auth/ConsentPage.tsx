@@ -179,6 +179,7 @@ function ConsentForm({
           <Button
             type="button"
             variant="outline"
+            className="min-h-10"
             busy={busy === 'deny' && oa.consent.denying}
             disabled={busy !== null || left}
             onClick={() => void decide(false)}
@@ -207,12 +208,15 @@ function ConsentForm({
             <dd className="font-medium break-words">{info.client.name}</dd>
             <dd className="text-xs text-muted-foreground">{oa.consent.nameNote}</dd>
           </div>
-          <div className="grid min-w-0 gap-0.5">
-            <dt className="text-xs text-muted-foreground">{oa.consent.clientLabel}</dt>
-            <dd>
-              <code className="text-xs break-all">{info.client.host || info.client.id}</code>
-            </dd>
-          </div>
+          {/* One that registered itself has no address of its own: only where the answer goes says who it is. */}
+          {info.client.host && (
+            <div className="grid min-w-0 gap-0.5">
+              <dt className="text-xs text-muted-foreground">{oa.consent.clientLabel}</dt>
+              <dd>
+                <code className="text-xs break-all">{info.client.host}</code>
+              </dd>
+            </div>
+          )}
           <div className="grid min-w-0 gap-0.5">
             <dt className="text-xs text-muted-foreground">{oa.consent.redirectLabel}</dt>
             <dd>
@@ -328,9 +332,10 @@ function ConsentForm({
           {error}
         </FormNotice>
         <FormNotice tone="info">{left ? oa.consent.going : ''}</FormNotice>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <Button
             type="submit"
+            className="min-h-10"
             busy={busy === 'allow' && oa.consent.allowing}
             disabled={busy !== null || left || open.length === 0}
           >
@@ -339,6 +344,7 @@ function ConsentForm({
           <Button
             type="button"
             variant="outline"
+            className="min-h-10"
             busy={busy === 'deny' && oa.consent.denying}
             disabled={busy !== null || left}
             onClick={() => void decide(false)}

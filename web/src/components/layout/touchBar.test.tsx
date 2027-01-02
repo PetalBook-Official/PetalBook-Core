@@ -5,7 +5,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { bootApp } from '@/testing/shellApp'
 import { installDomShims, settle } from '@/testing/harness'
-import { squareFrom } from './topBarFold'
+import { smallSquareFrom, squareFrom } from './topBarFold'
 import { topBarFrame, topBarGroupItem, topBarPanelFrame } from './topBarStyles'
 
 // The top bar and the sidebar's head on a touch screen, and the line the two share on every screen. jsdom has no layout:
@@ -140,7 +140,8 @@ describe('the buttons of the bar on a touch screen', () => {
 
   it('are square once their words are folded away', () => {
     for (const step of [1, 4] as const)
-      expect(squareFrom[step]).toBe(`pointer-coarse:fold-${step}:w-9 pointer-coarse:fold-${step}:px-0`)
+      expect(squareFrom[step]).toBe(`fold-${step}:w-9 fold-${step}:px-0`)
+    expect(smallSquareFrom[1]).toBe('fold-1:w-7 pointer-coarse:fold-1:w-9 fold-1:px-0')
     const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx'], {
       query: '?raw',
       import: 'default',
@@ -151,7 +152,7 @@ describe('the buttons of the bar on a touch screen', () => {
       .filter(
         ([, text]) =>
           (text.match(/<span className=\{hideFrom\[FOLD\.words\]\}/g) ?? []).length >
-          (text.match(/squareFrom\[FOLD\.words\]/g) ?? []).length,
+          (text.match(/squareFrom\[FOLD\.words\]/gi) ?? []).length,
       )
       .map(([file]) => file)
     expect(bad).toEqual([])
