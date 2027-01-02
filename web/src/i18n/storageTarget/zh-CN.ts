@@ -6,7 +6,7 @@ export const storageTargetZhCN = {
   intro:
     '组织的空间可以把仓库建在组织自己的 GitHub 组织中：每个空间一个私有仓库，由组织自己安装的 PetalBook 应用创建。在此选择使用哪个安装；已有的空间不会被移动。',
   loadFailed: '无法加载存储目标',
-  noInstallations: '尚无可用的 GitHub 安装。请先在「GitHub」页将应用安装到组织的 GitHub 组织上。',
+  noInstallations: '尚无可用的 GitHub 安装。请先在「连接」标签中将应用安装到组织的 GitHub 组织上。',
   goInstall: '前往连接 GitHub',
   current: '正在使用',
   none: '尚未设置存储目标：新空间不能建在组织自己的 GitHub 中。',

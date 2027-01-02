@@ -2,7 +2,7 @@ import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { BAR_AHEAD_MS, TOLD_MS, useBarAhead, useBarPlace } from './barPlace'
 
@@ -18,6 +18,11 @@ vi.mock('@/hooks/use-visual-viewport', () => ({
 let editor: Editor
 let root: Root
 let page: HTMLElement
+beforeAll(() => {
+  // jsdom measures no text; the editor does when the cursor is set.
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect()
+})
 beforeEach(() => {
   vi.useFakeTimers()
   const element = document.body.appendChild(document.createElement('div'))

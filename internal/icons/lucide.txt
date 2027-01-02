@@ -47,8 +47,10 @@ app-window
 app-window-mac
 app-window-mac-minus
 app-window-mac-plus
+app-window-mac-x
 app-window-minus
 app-window-plus
+app-window-x
 apple
 archive
 archive-arrow-down
@@ -134,6 +136,7 @@ badge-indian-rupee
 badge-info
 badge-japanese-yen
 badge-minus
+badge-off
 badge-percent
 badge-plus
 badge-pound-sterling
@@ -157,7 +160,9 @@ banknote-check
 banknote-x
 barcode
 barrel
+baseball
 baseline
+basketball
 bath
 battery
 battery-charging
@@ -166,6 +171,7 @@ battery-full
 battery-low
 battery-medium
 battery-plus
+beach-ball
 beaker
 bean
 bean-off
@@ -190,6 +196,7 @@ between-horizontal-start
 between-vertical-end
 between-vertical-start
 biceps-flexed
+big-wave
 bike
 binary
 binoculars
@@ -252,6 +259,7 @@ bot-x
 bottle-wine
 bow-arrow
 bowl-chopsticks
+bowling
 box
 box-dashed
 boxes
@@ -283,6 +291,8 @@ bubbles
 bug
 bug-off
 bug-play
+bug-stop
+bug-x
 building
 building-complex
 building-complex-plus
@@ -305,7 +315,10 @@ calendar-chevrons-left
 calendar-chevrons-right
 calendar-clock
 calendar-cog
+calendar-day-first
+calendar-day-last
 calendar-days
+calendar-dot
 calendar-fold
 calendar-heart
 calendar-minus
@@ -314,11 +327,14 @@ calendar-off
 calendar-plus
 calendar-plus-2
 calendar-range
+calendar-rss
 calendar-search
 calendar-sync
 calendar-x
 calendar-x-2
 calendars
+camcorder
+camcorder-off
 camera
 camera-off
 can
@@ -334,7 +350,9 @@ captions-off
 car
 car-battery
 car-front
+car-plug
 car-taxi-front
+car-zap
 caravan
 card-sim
 carets-from-axis-dashed-horizontal
@@ -450,6 +468,7 @@ circle-dashed
 circle-dashed-check
 circle-divide
 circle-dollar-sign
+circle-dollar-sign-off
 circle-dot
 circle-dot-dashed
 circle-ellipsis
@@ -488,6 +507,7 @@ circle-letter-w
 circle-letter-x
 circle-letter-y
 circle-letter-z
+circle-list
 circle-minus
 circle-off
 circle-pause
@@ -502,12 +522,14 @@ circle-question-mark
 circle-slash
 circle-slash-2
 circle-small
+circle-small-off
 circle-speed-lines
 circle-star
 circle-stop
 circle-user
 circle-user-round
 circle-x
+circles-small
 circuit-board
 citrus
 clapperboard
@@ -547,6 +569,7 @@ clock-check
 clock-exclamation-point
 clock-fading
 clock-plus
+clock-x
 closed-caption
 cloud
 cloud-backup
@@ -666,6 +689,7 @@ disc
 disc-2
 disc-3
 disc-album
+display-port
 divide
 dna
 dna-off
@@ -692,6 +716,7 @@ droplet-off
 droplets
 drum
 drumstick
+duck
 dumbbell
 ear
 ear-off
@@ -701,6 +726,7 @@ earth
 earth-lock
 eclipse
 egg
+egg-crack
 egg-fried
 egg-off
 eighth-note
@@ -824,6 +850,7 @@ focus
 folder
 folder-archive
 folder-bookmark
+folder-box
 folder-check
 folder-clock
 folder-closed
@@ -857,6 +884,8 @@ folder-user
 folder-users
 folder-x
 folders
+football
+football-helmet
 footprints
 forklift
 form
@@ -915,6 +944,7 @@ globe-off
 globe-plus
 globe-x
 goal
+golf-ball
 gpu
 graduation-cap
 grape
@@ -929,6 +959,9 @@ grid-2x-2-x
 grid-3x-2
 grid-3x-3
 grid-3x-3-off
+grid-lines
+grid-lines-horizontal
+grid-lines-vertical
 grip
 grip-horizontal
 grip-vertical
@@ -940,6 +973,7 @@ half-note
 ham
 hamburger
 hammer
+hammer-ball-peen
 hand
 hand-coins
 hand-fist
@@ -951,6 +985,7 @@ hand-platter
 hand-truck
 handbag
 handle-bottom-right
+hands-folded
 handshake
 hard-drive
 hard-drive-download
@@ -996,17 +1031,21 @@ house
 house-arrow-left
 house-arrow-right
 house-cog
+house-crack-ground
 house-heart
 house-plug
 house-plus
+house-plus-center
 house-wifi
 houses
 ice-cream-bowl
 ice-cream-cone
+ice-skate
 id-card
 id-card-lanyard
 image
 image-down
+image-exclamation-point
 image-minus
 image-off
 image-play
@@ -1050,6 +1089,8 @@ languages
 laptop
 laptop-minimal
 laptop-minimal-check
+laptop-minimal-off
+laptop-minimal-x
 laser
 lasso
 lasso-select
@@ -1074,6 +1115,8 @@ layout-panel-top
 layout-template
 leaf
 leafy-green
+leather
+leather-off
 lectern
 lens
 lens-concave
@@ -1123,6 +1166,12 @@ line-style
 link
 link-2
 link-2-off
+link-broken
+link-horizontal
+link-horizontal-broken
+link-horizontal-off
+link-interlocked
+link-off
 list
 list-check
 list-checks
@@ -1322,6 +1371,8 @@ navigation
 navigation-2
 navigation-2-off
 navigation-off
+navigation-vertical
+navigation-vertical-off
 nepali-rupee
 network
 newspaper
@@ -1389,6 +1440,7 @@ panels-right-bottom
 panels-top-left
 paper-bag
 paperclip
+parallelogram
 parasol
 parentheses
 park
@@ -1409,7 +1461,21 @@ pencil-sparkles
 pentagon
 percent
 perfume-bottle
+person
+person-arms-spread
+person-cycling
+person-ellipse
+person-height
+person-running
+person-sitting
 person-standing
+person-swimming
+person-walking
+person-walking-cane
+person-walking-stick
+person-wheelchair
+person-wheelchair-mobility
+persons-holding-hands
 phi
 philippine-peso
 phone
@@ -1499,6 +1565,7 @@ rectangle-horizontal
 rectangle-horizontal-play
 rectangle-horizontal-plus
 rectangle-vertical
+rectangle-vertical-arrow-down
 recycle
 redo
 redo-2
@@ -1591,7 +1658,9 @@ search
 search-check
 search-code
 search-exclamation-point
+search-plus
 search-slash
+search-sparkles
 search-x
 section
 send
@@ -1614,6 +1683,7 @@ sheet
 shell
 shelving-unit
 shield
+shield-arrow-right-enter
 shield-ban
 shield-check
 shield-cog
@@ -1647,6 +1717,7 @@ shrimp-off
 shrink
 shrub
 shuffle
+shuttlecock
 sigma
 signal
 signal-high
@@ -1784,6 +1855,7 @@ square-letter-x
 square-letter-y
 square-letter-z
 square-library
+square-list
 square-menu
 square-minus
 square-mouse-pointer
@@ -1892,13 +1964,16 @@ table-2
 table-cells-merge
 table-cells-split
 table-columns-split
+table-dictionary
 table-of-contents
 table-properties
 table-rows-split
+table-tennis
 tablet
 tablet-smartphone
 tablets
 tag
+tag-cog
 tag-plus
 tag-x
 tags
@@ -1910,6 +1985,7 @@ tally-5
 tangent
 target
 telescope
+tennis-ball
 tent
 tent-tree
 terminal
@@ -1989,6 +2065,7 @@ triangle-dashed
 triangle-exclamation-point
 triangle-right
 trophy
+trowel
 truck
 truck-electric
 tube-lotion
@@ -2016,6 +2093,7 @@ usb
 usb-cport
 user
 user-check
+user-clock
 user-cog
 user-exclamation-point
 user-group
@@ -2024,6 +2102,7 @@ user-lock
 user-minus
 user-pen
 user-plus
+user-question-mark
 user-round
 user-round-arrow-left
 user-round-check
@@ -2035,9 +2114,11 @@ user-round-key
 user-round-minus
 user-round-pen
 user-round-plus
+user-round-question-mark
 user-round-search
 user-round-shield
 user-round-star
+user-round-stethoscope
 user-round-x
 user-search
 user-shield
@@ -2068,6 +2149,7 @@ view
 virus
 virus-off
 voicemail
+volcano
 volleyball
 volume
 volume-1
@@ -2081,6 +2163,7 @@ wallet-minimal
 wallpaper
 wand
 wand-sparkles
+wardrobe
 warehouse
 warehouse-waves
 washing-machine

@@ -35,10 +35,14 @@ export const hideFrom = {
   4: 'fold-4:hidden',
 } as const
 
-/** From the step its words are hidden at, a button is its icon alone: on a touch screen a square, as the others are. */
+/** From the step its words are hidden at, a button is its icon alone, and a square as the others are. */
 export const squareFrom = {
-  1: 'pointer-coarse:fold-1:w-9 pointer-coarse:fold-1:px-0',
-  4: 'pointer-coarse:fold-4:w-9 pointer-coarse:fold-4:px-0',
+  1: 'fold-1:w-9 fold-1:px-0',
+  4: 'fold-4:w-9 fold-4:px-0',
+} as const
+/** The same for a small button (size="sm"), which is lower where there is a mouse. */
+export const smallSquareFrom = {
+  1: 'fold-1:w-7 pointer-coarse:fold-1:w-9 fold-1:px-0',
 } as const
 
 /** Hides before step n: for what shows only once the bar has folded that far (the button that opens the menu). */

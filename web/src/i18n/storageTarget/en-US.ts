@@ -9,7 +9,7 @@ export const storageTargetEn: StorageTargetMessages = {
     "The organization's spaces can have their repositories made in its own GitHub organization: one private repository for each space, made through the organization's own installation of the PetalBook App. Choose the installation here; spaces that exist are not moved.",
   loadFailed: 'Could not load the storage target',
   noInstallations:
-    "No GitHub installation to use yet. Install the App on the organization's GitHub organization in the GitHub tab first.",
+    "No GitHub installation to use yet. Install the App on the organization's GitHub organization in the “Connections” tab first.",
   goInstall: 'Connect GitHub',
   current: 'In use',
   none: 'No storage target yet: new spaces cannot be made in the organization’s own GitHub.',

@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSession } from '@/api/hooks'
@@ -17,8 +18,9 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { t } from '@/i18n'
 import { oa } from '@/i18n/oauth'
 import { ttp } from '@/i18n/thirdParty'
-import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { Switch } from '@/components/ui/switch'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Where the browser goes when the person has decided: the client's own address
 // (a code, or an error), which the server built.
@@ -27,6 +29,13 @@ const leaveTo = (url: string) => window.location.assign(url)
 // Why something cannot be chosen; a reason a request does not give is read as the plain one.
 const why = (reason: ThirdPartyReason) =>
   (ttp.consent.reasons as Partial<Record<ThirdPartyReason, string>>)[reason] ?? ttp.consent.reasons.third_party_off
+
+// The pale blocks of the page and a row in one, as in the settings.
+const BLOCK = 'min-w-0 rounded-xl bg-muted/60 py-1 text-sm'
+const ROW = 'flex min-h-10 min-w-0 items-center justify-between gap-4 px-3 pointer-coarse:min-h-11'
+
+// How many spaces are shown before "View all".
+const FEW = 3
 
 // The page an MCP client sends the person to. It shows who asks and where the
 // answer goes, and lets the person pick the spaces and the access; the server
@@ -103,7 +112,11 @@ function ConsentForm({
   // An app that no place takes: there is nothing to choose.
   const refused = info.tenants.length > 0 && info.tenants.every((p) => p.reason === 'app_not_allowed')
   const [picked, setPicked] = useState<Set<string> | null>(null)
-  const offered = info.spaces.filter((s) => s.tenant === tenant)
+  // The person's own first. Only a few are shown until all are asked for: most connections need one.
+  const offered = info.spaces.filter((s) => s.tenant === tenant).sort((a, b) => Number(b.personal) - Number(a.personal))
+  const [all, setAll] = useState(false)
+  const few = offered.length > FEW + 1 ? offered.slice(0, FEW) : offered
+  const list = useLongList(offered, (s) => s.name)
   // A space the person may not export, or that takes no third-party apps, is shown and cannot be chosen.
   const open = offered.filter((s) => s.canExport && s.access !== 'off')
   const chosen = new Set(open.filter((s) => picked?.has(s.id) ?? s.personal).map((s) => s.id))
@@ -191,7 +204,7 @@ function ConsentForm({
 
   // Everything that can be long wraps: the name is whatever the app called itself.
   return (
-    <AuthLayout title={oa.consent.titleFor(info.client.name)} intro={oa.consent.intro}>
+    <AuthLayout title={oa.consent.titleFor(info.client.name)} intro={oa.consent.intro(info.user.name)}>
       <form
         className="flex w-full min-w-0 flex-col gap-4"
         aria-label={oa.consent.title}
@@ -201,25 +214,22 @@ function ConsentForm({
         }}
         noValidate
       >
-        <dl className="grid min-w-0 gap-2 rounded-lg border p-3 text-sm" data-slot="consent-client">
-          <div className="grid min-w-0 gap-0.5">
-            <dt className="text-xs text-muted-foreground">{oa.consent.nameLabel}</dt>
-            <dd className="font-medium break-words">{info.client.name}</dd>
-            <dd className="text-xs text-muted-foreground">{oa.consent.nameNote}</dd>
-          </div>
-          <div className="grid min-w-0 gap-0.5">
-            <dt className="text-xs text-muted-foreground">{oa.consent.clientLabel}</dt>
-            <dd>
-              <code className="text-xs break-all">{info.client.host || info.client.id}</code>
-            </dd>
-          </div>
-          <div className="grid min-w-0 gap-0.5">
-            <dt className="text-xs text-muted-foreground">{oa.consent.redirectLabel}</dt>
-            <dd>
-              <code className="text-xs font-medium break-all">{info.redirectHost}</code>
-            </dd>
-            <dd className="text-xs text-muted-foreground">{oa.consent.redirectHelp(info.redirectHost)}</dd>
-          </div>
+        {/* Who asks, as far as it can be known: the name is only what the app says. Where the answer goes is always shown;
+            an app that registered itself has no other address. */}
+        <div className="grid min-w-0 gap-2 rounded-xl bg-muted/60 p-3 text-sm" data-slot="consent-client">
+          <dl className="grid min-w-0 gap-1.5">
+            {info.client.host && info.client.host !== info.redirectHost && (
+              <div className="flex min-w-0 items-baseline justify-between gap-4">
+                <dt className="shrink-0 text-muted-foreground">{oa.consent.clientLabel}</dt>
+                <dd className="min-w-0 text-right font-medium break-all">{info.client.host}</dd>
+              </div>
+            )}
+            <div className="flex min-w-0 items-baseline justify-between gap-4">
+              <dt className="shrink-0 text-muted-foreground">{oa.consent.redirectLabel}</dt>
+              <dd className="min-w-0 text-right font-medium break-all">{info.redirectHost}</dd>
+            </div>
+          </dl>
+          <p className="text-xs text-muted-foreground">{oa.consent.unknown}</p>
           {info.punycode && (
             <p
               className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
@@ -229,7 +239,7 @@ function ConsentForm({
               {oa.consent.punycode}
             </p>
           )}
-        </dl>
+        </div>
 
         {info.tenants.length > 1 && (
           <div className="grid min-w-0 gap-1.5" data-slot="consent-tenant">
@@ -240,6 +250,8 @@ function ConsentForm({
               onChange={(e) => {
                 setTenant(e.target.value)
                 setPicked(null)
+                setAll(false)
+                list.setQuery('')
                 setProblem('')
               }}
               aria-describedby="consent-tenant-help"
@@ -261,22 +273,30 @@ function ConsentForm({
         {most === 'off' ? (
           <p className="text-sm text-muted-foreground">{why(place?.reason ?? 'third_party_off')}</p>
         ) : canWrite ? (
-          <div className="grid min-w-0 gap-1.5">
-            <Label htmlFor="consent-access">{oa.consent.access}</Label>
-            <NativeSelect
-              id="consent-access"
-              value={access}
-              onChange={(e) => setAccess(e.target.value as TokenAccess)}
-              aria-describedby="consent-access-help"
-            >
-              <option value="read">{oa.consent.accessNames.read}</option>
-              <option value="write" disabled={!writable}>
-                {oa.consent.accessNames.write}
-              </option>
-            </NativeSelect>
-            <p id="consent-access-help" className="text-xs text-muted-foreground">
-              {writable ? oa.consent.accessHelp : why(place?.reason ?? 'third_party_read')}
-            </p>
+          <div className={BLOCK}>
+            <div className={ROW}>
+              <Label htmlFor="consent-access" className="shrink-0">
+                {oa.consent.access}
+              </Label>
+              <NativeSelect
+                id="consent-access"
+                wrapperClassName="-mr-2 w-auto"
+                className="border-transparent text-muted-foreground dark:bg-transparent"
+                value={access}
+                onChange={(e) => setAccess(e.target.value as TokenAccess)}
+                aria-describedby="consent-access-help"
+              >
+                <option value="read">{oa.consent.accessNames.read}</option>
+                <option value="write" disabled={!writable}>
+                  {oa.consent.accessNames.write}
+                </option>
+              </NativeSelect>
+            </div>
+            <div id="consent-access-help" className="px-3 text-xs text-muted-foreground">
+              <Reveal open={!writable || access === 'write'}>
+                <p className="pb-2">{writable ? oa.consent.writeHelp : why(place?.reason ?? 'third_party_read')}</p>
+              </Reveal>
+            </div>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
@@ -284,29 +304,50 @@ function ConsentForm({
           </p>
         )}
 
-        <fieldset className="grid min-w-0 gap-2" aria-describedby="consent-spaces-help">
+        <fieldset className="grid min-w-0 gap-1.5">
           <legend className="mb-1 text-sm font-medium">{oa.consent.spaces}</legend>
           {offered.length === 0 ? (
             <p className="text-sm text-muted-foreground">{oa.consent.noSpaces}</p>
           ) : (
-            <ul className="grid min-w-0 gap-1.5">
-              {offered.map((s) => (
-                <li key={s.id} className="min-w-0">
-                  <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
-                    <Checkbox
-                      className={CHECK_LINE}
-                      checked={chosen.has(s.id)}
-                      disabled={!s.canExport || s.access === 'off'}
-                      onChange={() => toggle(s.id)}
-                    />
-                    <span className="min-w-0 break-words">
-                      {s.name}
-                      {spaceNote(s) && <span className="block text-xs text-muted-foreground">{spaceNote(s)}</span>}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <>
+              {all && list.search && (
+                <ListSearch value={list.query} onChange={list.setQuery} label={oa.consent.searchSpaces} />
+              )}
+              <div className={`${BLOCK} empty:hidden`}>
+                <ScrollDown both className={all ? 'max-h-64' : ''}>
+                  <ul className="min-w-0">
+                    {(all ? list.shown : few).map((s) => (
+                      <li key={s.id} className="min-w-0">
+                        <label className={`${ROW} cursor-pointer has-data-disabled:cursor-default`}>
+                          <span className="min-w-0 py-1 break-words">
+                            {s.name}
+                            {spaceNote(s) && (
+                              <span className="block text-xs text-muted-foreground">{spaceNote(s)}</span>
+                            )}
+                          </span>
+                          <Switch
+                            checked={chosen.has(s.id)}
+                            disabled={!s.canExport || s.access === 'off'}
+                            onCheckedChange={() => toggle(s.id)}
+                          />
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollDown>
+                {!all && few.length < offered.length && (
+                  <button
+                    type="button"
+                    className={`${ROW} w-full cursor-pointer rounded-xl text-left text-muted-foreground outline-none hover:bg-foreground/[0.03] keys:focus-visible:ring-2 keys:focus-visible:ring-ring/50`}
+                    onClick={() => setAll(true)}
+                  >
+                    {oa.consent.allSpaces(offered.length)}
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+                  </button>
+                )}
+              </div>
+              {all && <ListEnd none={list.none} next={0} onMore={list.showMore} />}
+            </>
           )}
           {offered.length > 0 && open.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -314,9 +355,6 @@ function ConsentForm({
             </p>
           )}
           {days != null && <p className="text-xs text-muted-foreground">{ttp.consent.lasts(days)}</p>}
-          <p id="consent-spaces-help" className="text-xs text-muted-foreground">
-            {oa.consent.spacesHelp}
-          </p>
           <Reveal open={problem !== ''}>
             <p className="text-xs text-destructive" role="alert">
               {problem}
@@ -328,26 +366,27 @@ function ConsentForm({
           {error}
         </FormNotice>
         <FormNotice tone="info">{left ? oa.consent.going : ''}</FormNotice>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="submit"
-            busy={busy === 'allow' && oa.consent.allowing}
-            disabled={busy !== null || left || open.length === 0}
-          >
-            {oa.consent.allow}
-          </Button>
+        <div className="grid grid-cols-2 gap-3">
           <Button
             type="button"
             variant="outline"
+            className="min-h-10"
             busy={busy === 'deny' && oa.consent.denying}
             disabled={busy !== null || left}
             onClick={() => void decide(false)}
           >
             {oa.consent.deny}
           </Button>
+          <Button
+            type="submit"
+            className="min-h-10"
+            busy={busy === 'allow' && oa.consent.allowing}
+            disabled={busy !== null || left || open.length === 0}
+          >
+            {oa.consent.allow}
+          </Button>
         </div>
-        <p className="text-xs text-muted-foreground">{oa.consent.signedInAs(info.user.name)}</p>
-        <p className="text-xs text-muted-foreground">{oa.consent.manage}</p>
+        <p className="text-center text-xs text-balance text-muted-foreground">{oa.consent.manage}</p>
       </form>
     </AuthLayout>
   )
