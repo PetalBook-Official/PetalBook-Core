@@ -64,6 +64,8 @@ const page = (
     },
   })
 const ready = () => settle(() => document.querySelector('[data-slot="storage-budget"]') !== null, 'the budget part')
+// What the server last did, waits for and could not sync is one group.
+const showActivity = () => click(document.querySelector('[data-slot="storage-activity"] button[aria-expanded="false"]'))
 
 describe('the storage budget part', () => {
   it.each(['normal', 'elevated', 'high', 'critical'] as const)(
@@ -80,6 +82,7 @@ describe('the storage budget part', () => {
       // The red notice is for the critical band alone.
       expect(root.querySelector('[data-slot="storage-critical"]') !== null).toBe(band === 'critical')
       expect(document.querySelector('nav [aria-current="page"]')?.textContent).toBe(tc.sections.storage)
+      await showActivity()
       // Lists, waits and the hosts.
       expect(root.querySelector('[data-slot="storage-recent"]')).not.toBeNull()
       expect(root.querySelector('[data-slot="storage-next"]')).not.toBeNull()
@@ -93,6 +96,7 @@ describe('the storage budget part', () => {
       d.admin.pressureWaits = { restoreShare: 0, restoreP95Seconds: 0, opens: 0 }
     })
     await ready()
+    await showActivity()
     expect(document.querySelector('[data-slot="storage-waits"]')).toBeNull()
     expect(document.querySelector('[data-slot="storage-waits-empty"]')!.textContent).toBe(tp.waits.none)
   })
@@ -212,7 +216,9 @@ describe('the advanced settings', () => {
     await pressSave()
     await settle(() => puts().length === 1, 'the save')
     expect(puts()).toEqual([['storage.advanced', { preset: 'aggressive', protectHours: 48 }]])
-    await settle(() => byLabel(tp.advanced.resetFor(tp.advanced.fields.protectHours)) !== null, 'the reset button')
+    // It is there from the typing on, and can be pressed again once the save has ended.
+    const reset = () => byLabel(tp.advanced.resetFor(tp.advanced.fields.protectHours)) as HTMLButtonElement | null
+    await settle(() => saveBar() === null && reset()?.disabled === false, 'the reset button')
     expect(byLabel(tp.advanced.resetFor(tp.advanced.fields.evictDays))).toBeNull()
     await click(byLabel(tp.advanced.resetFor(tp.advanced.fields.protectHours)))
     expect((byLabel(tp.advanced.fields.protectHours) as HTMLInputElement).value).toBe('24')
@@ -323,7 +329,7 @@ describe('what people are told when the server pauses attachments and new spaces
     await type(document.querySelector<HTMLInputElement>('[role="dialog"] input')!, 'Another')
     await click(button(t.spaces.create))
     await settle(() => text().includes(words.create_space), 'the refusal')
-    const link = document.querySelector<HTMLAnchorElement>('[role="dialog"] a[href="/admin/storage/budget"]')
+    const link = document.querySelector<HTMLAnchorElement>('[role="dialog"] a[href="/admin/storage/usage?open=budget"]')
     expect(link?.textContent).toBe(tp.refused.storageLink)
     expect(MOCK_ADMIN.username).toBeTruthy()
   })
@@ -345,7 +351,7 @@ describe('what people are told when the server pauses attachments and new spaces
     await type(document.querySelector<HTMLInputElement>('[role="dialog"] input')!, 'Another')
     await click(button(t.spaces.create))
     await settle(() => text().includes(words.create_space), 'the refusal')
-    expect(document.querySelector('[role="dialog"] a[href="/admin/storage/budget"]')).toBeNull()
+    expect(document.querySelector('[role="dialog"] a[href="/admin/storage/usage?open=budget"]')).toBeNull()
   })
 })
 

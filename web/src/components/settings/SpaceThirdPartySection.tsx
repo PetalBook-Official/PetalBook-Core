@@ -17,7 +17,7 @@ import { useOwnToast } from '@/lib/ownToast'
 import { isOn, spacePlace, useOrgPlace, usePresence } from '@/lib/known'
 import { hasChoice, useLeavesOutHeld } from '@/lib/siteLimit'
 import { SectionSkeleton } from '@/components/skeletons'
-import { SettingsField, SettingsUnder } from './SettingsParts'
+import { SettingsLine, SettingsUnder } from './SettingsParts'
 
 const words = ttp.space
 const LEVELS: AccessLevel[] = ['off', 'read', 'write']
@@ -68,58 +68,60 @@ export function SpaceThirdPartySection({ space }: { space: string }) {
   const { access, grants } = query.data
   const choices = open(access)
   const choosing = row(access) || saved
-  const apps = (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={() => {
-        setSeen(true)
-        setListed(true)
-      }}
-    >
-      <Plug aria-hidden="true" />
-      {words.apps(grants)}
-    </Button>
+  const show = () => {
+    setSeen(true)
+    setListed(true)
+  }
+  const noApps = (
+    <span ref={none} tabIndex={-1} className="rounded-sm outline-none">
+      {words.noApps}
+    </span>
   )
   return (
     <div data-slot="space-third-party">
-      <SettingsField
-        title={words.title}
-        id="space-third-party-title"
-        help={
-          grants === 0 && (
-            <span ref={none} tabIndex={-1} className="rounded-sm outline-none">
-              {words.noApps}
-            </span>
-          )
-        }
-        below={
-          <>
-            {choosing && !leaveOut && access.max !== 'write' && (
-              <SettingsUnder>{words[access.max][access.by]}</SettingsUnder>
-            )}
-            {choosing && grants > 0 && <div className="pb-3">{apps}</div>}
-          </>
-        }
-      >
-        {choosing ? (
-          <Segmented
-            label={words.level}
-            value={access.effective}
-            disabled={save.isPending}
-            // The most there is limits nothing of the space's own: it follows the layers above again.
-            onChange={(v) => v !== access.effective && save.mutate(v === access.max ? null : (v as AccessLevel))}
-            options={(leaveOut ? choices : LEVELS).map((l) => ({
-              value: l,
-              label: ttp.levels[l],
-              disabled: !choices.includes(l),
-            }))}
-            className="sm:min-w-72"
-          />
-        ) : grants > 0 ? (
-          apps
-        ) : null}
-      </SettingsField>
+      {choosing ? (
+        <SettingsLine
+          title={words.title}
+          headingId="space-third-party-title"
+          value={ttp.levels[access.effective]}
+          panel={
+            <>
+              <Segmented
+                label={words.level}
+                value={access.effective}
+                disabled={save.isPending}
+                // The most there is limits nothing of the space's own: it follows the layers above again.
+                onChange={(v) => v !== access.effective && save.mutate(v === access.max ? null : (v as AccessLevel))}
+                options={(leaveOut ? choices : LEVELS).map((l) => ({
+                  value: l,
+                  label: ttp.levels[l],
+                  disabled: !choices.includes(l),
+                }))}
+                className="self-start bg-background sm:min-w-72"
+              />
+              {!leaveOut && access.max !== 'write' && <SettingsUnder>{words[access.max][access.by]}</SettingsUnder>}
+              {grants === 0 && <p className="text-xs text-muted-foreground">{noApps}</p>}
+              {grants > 0 && (
+                <div>
+                  <Button type="button" variant="outline" onClick={show}>
+                    <Plug aria-hidden="true" />
+                    {words.apps(grants)}
+                  </Button>
+                </div>
+              )}
+            </>
+          }
+        />
+      ) : (
+        // Nothing to choose: the row itself is the way to the apps.
+        <SettingsLine
+          title={words.title}
+          headingId="space-third-party-title"
+          value={words.apps(grants)}
+          onPress={grants > 0 ? show : undefined}
+          note={grants === 0 ? noApps : undefined}
+        />
+      )}
       {listed && <Reaching space={space} people={query.data.people} onClose={close} />}
     </div>
   )

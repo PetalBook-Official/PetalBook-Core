@@ -58,8 +58,8 @@ describe('the automatic cleanup in the space settings', () => {
     await click(button(a.save))
     await settle(() => puts().length === 2, 'the days request')
     expect(JSON.parse(puts()[1].body!)).toEqual({ days: 90 })
-    // "Use the default above" gives the switch back to the layers above.
-    await click(button(a.useDefault))
+    // "Use the site's setting" gives the switch back to the layers above.
+    await click(button(a.useDefault('site')))
     await settle(() => puts().length === 3, 'the default request')
     expect(JSON.parse(puts()[2].body!)).toEqual({ enabled: null })
     await settle(() => sw().getAttribute('aria-checked') === 'false', 'follows again')

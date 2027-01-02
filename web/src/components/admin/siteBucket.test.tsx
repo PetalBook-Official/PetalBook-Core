@@ -12,7 +12,7 @@ import { tt } from '@/i18n/tenants'
 import { ts } from '@/i18n/storage'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { savePage, openRows } from '@/testing/settingsPage'
+import { openLine, savePage } from '@/testing/settingsPage'
 import { formatBytes } from '@/lib/bytes'
 import { AdminGate } from './AdminGate'
 import SettingsRoute from '../settings/SettingsRoute'
@@ -69,13 +69,14 @@ const withBucket = (d: FixtureServer['data'], extra: Parameters<typeof siteBucke
 }
 
 describe("the site's bucket part", () => {
-  it('is a tab of the site console, and not of an organization’s', async () => {
+  it('is a line of the site console’s connections, and not of an organization’s', async () => {
+    const line = () => document.querySelector('[data-setting-id="storage:bucket"]')
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => void tenancyOn(d) },
-      entries: ['/admin/storage/manage'],
+      entries: ['/admin/storage/connections'],
     })
-    await settle(() => text().includes(tc.tabs.storage.bucket), 'the tab')
+    await settle(() => line() !== null, 'the line')
     await m.unmount()
     let tenant = ''
     m = await mount(routes, {
@@ -87,10 +88,14 @@ describe("the site's bucket part", () => {
           tenant = addTenant(d, 'acme', 'Acme').id
         },
       },
-      entries: () => [`/admin/t/${tenant}/storage/manage`],
+      entries: () => [`/admin/t/${tenant}/storage/connections`],
     })
+    await settle(
+      () => document.querySelector('[data-slot="admin-page-content"] [data-slot="skeleton"]') === null,
+      'read',
+    )
     await settle(() => text().includes(tc.tabs.storage.manage), 'the organization console')
-    expect(text()).not.toContain(tc.tabs.storage.bucket)
+    expect(line()).toBeNull()
   })
 
   it('has none to begin with: says so, and asks for the endpoint and the keys in a dialog', async () => {
@@ -271,10 +276,10 @@ describe('where attachments go (storage.assets)', () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => scene(d) },
-      entries: ['/admin/settings/storage'],
+      entries: ['/admin/storage/settings'],
     })
     await settle(() => settingsRow() !== null, 'the setting')
-    await openRows()
+    await openLine('site:storage.assets')
   }
 
   it('offers the bucket only while the site has one', async () => {

@@ -1,3 +1,5 @@
+import { ownLine, savePage } from '@/testing/settingsPage'
+import { tt } from '@/i18n/tenants'
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
@@ -104,7 +106,9 @@ describe("an organization's SCIM provisioning", () => {
     expect(step().textContent).toContain(tsg.scim.enable.title)
     // Nothing goes on while it is off.
     expect(buttonIn(document.body, tgd.next)!.disabled).toBe(true)
-    await click(step().querySelector('[role="switch"]'))
+    await ownLine('features.scim')
+    await click(step().querySelector(`[role="switch"][aria-label="${tt.settings.names['features.scim']}"]`))
+    await savePage()
     await settle(() => buttonIn(document.body, tgd.next)!.disabled === false, 'the switch is on')
     await click(buttonIn(document.body, tgd.next))
     expect(step().textContent).toContain(tsg.scim.token.title)
@@ -140,8 +144,8 @@ describe("an organization's SCIM provisioning", () => {
       d.admin.scimTokens[id] = [token('T1', 'Entra ID', { lastUsed: '2026-11-21T08:00:00Z' }), token('T2', 'Okta')]
     })
     expect(document.body.textContent).toContain(tscim.tab)
-    const sw = panel().querySelector<HTMLElement>('[role="switch"]')!
-    expect(sw.getAttribute('aria-checked')).toBe('false')
+    const line = panel().querySelector('[data-slot="setting-row"][data-key="features.scim"]')!
+    expect(line.textContent).toContain(tt.settings.off)
     const endpoint = panel().querySelector('[data-slot="scim-endpoint"] [data-slot="record-text"]')!
     expect(endpoint.textContent).toBe('https://notes.example.test/scim/v2/')
     expect(panel().querySelector('[data-slot="scim-endpoint"] button[aria-label]')).not.toBeNull()
@@ -163,11 +167,16 @@ describe("an organization's SCIM provisioning", () => {
 
   it('turns the feature on for the organization, with its own setting', async () => {
     await open()
-    await click(panel().querySelector('[role="switch"]'))
-    await settle(() => panel().querySelector('[role="switch"]')!.getAttribute('aria-checked') === 'true', 'on')
+    const row = await ownLine('features.scim')
+    const sw = () =>
+      row.querySelector<HTMLElement>(`[role="switch"][aria-label="${tt.settings.names['features.scim']}"]`)!
+    await click(sw())
+    await savePage()
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/settings/features.scim'))!
     expect(put.url).toBe(`/api/admin/tenants/${tenant}/settings/features.scim`)
     expect(JSON.parse(String(put.body))).toEqual({ value: true })
+    // The provisioning's own route is read again: it says the switch too.
+    await settle(() => m!.requests.filter((r) => r.url === '/api/admin/tenant/scim').length > 1, 'read again')
   })
 
   it('makes a token, shows its secret once with a copy button, and never again', async () => {

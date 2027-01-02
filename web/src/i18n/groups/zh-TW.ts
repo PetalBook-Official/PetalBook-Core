@@ -221,9 +221,7 @@ export const groupsZhTW = {
   },
   account: {
     title: '我的群組',
-    adminOf: '你是這個群組的管理員',
     none: '你不屬於任何群組。',
-    all: (n: number) => `檢視全部 ${n} 個群組`,
     search: '搜尋群組',
     noMatch: '沒有相符的群組。',
     source: { local: '本機', synced: '同步' },

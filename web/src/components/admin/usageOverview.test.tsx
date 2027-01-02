@@ -208,7 +208,7 @@ describe('the usage overview', () => {
     })
     await settle(() => document.body.textContent!.includes(tov.off.title), 'off')
     const link = byText('a', tov.off.link)!
-    expect(link.getAttribute('href')).toBe('/admin/settings/records?category=usage')
+    expect(link.getAttribute('href')).toBe('/admin/statistics/settings?setting=usage.overview')
   })
 
   it('has no tab for an organization’s console or its administrator', async () => {

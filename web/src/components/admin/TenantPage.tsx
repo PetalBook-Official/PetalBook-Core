@@ -24,8 +24,11 @@ import { TenantSignin } from './OrgDomains'
 import { TenantCaptcha } from './TenantCaptcha'
 import { TenantDaily } from './TenantDaily'
 import { TenantMail } from './TenantMail'
-import { TenantSettings } from './SettingsPanel'
+import { OrgLines, TenantSettings } from './settings/Sections'
+import { SettingsDraft } from './settings/draft'
 import { DefaultSettings } from './DefaultSettings'
+import { SecretsSection } from './SecretsSection'
+import { TenantLogo } from './TenantLogo'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { SpacesPanel } from './SpacesPanel'
 import { ManageAsButton, TenantScope, useAdminPaths } from './TenantScope'
@@ -56,6 +59,25 @@ type TenantTab = (typeof TENANT_TABS)[number]
 // would, so they are the pages of the console and are never repeated here.
 const SCOPED: readonly TenantTab[] = ['members', 'spaces', 'audit']
 
+// A page of the organization's with some of its rows under it, saved as one.
+function WithRows({
+  tenant,
+  keys,
+  children,
+}: {
+  tenant: { id: string; name: string }
+  keys: readonly string[]
+  children: ReactNode
+}) {
+  if (tenant.id === HOME_TENANT) return children
+  return (
+    <SettingsDraft key={tenant.id} className="grid min-w-0 gap-6" organization={tenant.id}>
+      {children}
+      <OrgLines tenant={tenant.id} name={tenant.name} isSite where={(key) => (keys.includes(key) ? 'first' : false)} />
+    </SettingsDraft>
+  )
+}
+
 // A tenant as the site sees it: `/admin/tenants/<id>/<tab>`. The overview is one call; the people, spaces and audit tabs
 // are the console's own pages in the tenant's scope; the plan, the rules, the settings and the danger tab act on the
 // tenant from the site. "Manage as tenant admin" opens the console in its scope.
@@ -79,10 +101,15 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     overview: () => <Overview o={o} />,
     members: () => <UsersList />,
     spaces: () => <SpacesPanel />,
-    // The default organization has no settings of its own: it follows the site's, a link away.
+    // The default organization has no settings of its own: it follows the site's, a link away. Its logo and its list of
+    // secrets are no settings, and have no other page.
     settings: () =>
       tenant.id === HOME_TENANT ? (
-        <DefaultSettings link />
+        <SettingsDraft key={tenant.id} className="grid min-w-0 gap-6">
+          <DefaultSettings link />
+          <TenantLogo tenant={tenant.id} name={tenant.name} />
+          <SecretsSection tenant={tenant.id} name={tenant.name} />
+        </SettingsDraft>
       ) : (
         <TenantSettings
           tenant={tenant.id}
@@ -101,7 +128,11 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     // Sign-in: the tenant's own SSO (3.6 d3) and its email domains (d2); joining (d5) comes here too.
     signin: () => <TenantSignin tenant={tenant.id} />,
     // Its own mail server (3.6) and the switch that lends it the site's.
-    mail: () => <TenantMail tenant={tenant.id} />,
+    mail: () => (
+      <WithRows tenant={tenant} keys={['todos.email']}>
+        <TenantMail tenant={tenant.id} />
+      </WithRows>
+    ),
     // Its own captcha provider (3.6).
     captcha: () => <TenantCaptcha tenant={tenant.id} />,
     // Its own daily text interfaces (3.6) and the switch that lends it the site's.

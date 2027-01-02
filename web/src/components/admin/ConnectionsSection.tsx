@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAdminConnectionProviders, useCreateGitHubProvider } from '@/api/admin'
@@ -20,7 +20,14 @@ import { CARD_EDGE } from '@/lib/density'
 // settings. GitHub comes first; the hosts with an OAuth application (GitLab, Gitea) follow. The GitHub App's
 // installations are not the site's to hand out: each person and each organization installs it on their own GitHub
 // account and manages that themselves (docs/api.md, "Administration", "Connections").
-export function ConnectionsSection() {
+export function ConnectionsSection({
+  before,
+  asked,
+}: {
+  // Lines that stand before the platforms', and the one of them the address asks for.
+  before?: ReactNode
+  asked?: string
+} = {}) {
   const list = useAdminConnectionProviders()
   const [addingGitHub, setAddingGitHub] = useState(false)
   // The kind of host being added ('' while none is).
@@ -54,8 +61,9 @@ export function ConnectionsSection() {
         </DropdownMenu>
       }
     >
-      <OpenRowsProvider single>
+      <OpenRowsProvider single asked={asked}>
         <ul className="-mx-3" data-testid="github-providers">
+          {before}
           {githubs.map((id) => (
             <GitHubLine key={id} of={id === 'github' ? {} : { id }} />
           ))}
@@ -86,7 +94,7 @@ export function ConnectionsSection() {
 }
 
 // A form asked for at the head of the page opens under the list: brought into view.
-function Arrival({ children }: { children: React.ReactNode }) {
+function Arrival({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ref.current?.scrollIntoView?.({ block: 'nearest' })

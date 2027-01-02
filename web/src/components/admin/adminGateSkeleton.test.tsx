@@ -62,7 +62,8 @@ describe('the console before its chunk is there', () => {
     for (const c of `${ADMIN_MAIN} ${ADMIN_MAX}`.split(' ')) expect(tokens(s.main)).toContain(c)
   })
   it('a section of one narrow page has no tabs and the same frame', async () => {
-    const s = await open('/admin/mail')
+    // (Push notifications is one page; the others of its kind have their settings beside them.)
+    const s = await open('/admin/push')
     expect(s.tabs).toBeNull()
     expect(tokens(s.main)).toContain(ADMIN_MAX)
   })

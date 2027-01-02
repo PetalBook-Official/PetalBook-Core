@@ -74,14 +74,14 @@ const withTarget = (d: FixtureServer['data'], extra: Parameters<typeof siteTarge
 }
 
 describe("the site's storage organization part", () => {
-  it('is a tab of the site console, and not of an organization’s', async () => {
+  it('is a line of the site console’s connections, and not of an organization’s', async () => {
+    const line = () => document.querySelector('[data-setting-id="storage:site"]')
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => void tenancyOn(d) },
-      entries: ['/admin/storage/manage'],
+      entries: ['/admin/storage/connections'],
     })
-    await settle(() => text().includes(tc.tabs.storage.manage), 'the console')
-    await settle(() => text().includes(tc.tabs.storage.siteTarget), 'the tab')
+    await settle(() => line() !== null, 'the line')
     await m.unmount()
     let tenant = ''
     m = await mount(routes, {
@@ -93,10 +93,14 @@ describe("the site's storage organization part", () => {
           tenant = addTenant(d, 'acme', 'Acme').id
         },
       },
-      entries: () => [`/admin/t/${tenant}/storage/manage`],
+      entries: () => [`/admin/t/${tenant}/storage/connections`],
     })
+    await settle(
+      () => document.querySelector('[data-slot="admin-page-content"] [data-slot="skeleton"]') === null,
+      'read',
+    )
     await settle(() => text().includes(tc.tabs.storage.manage), 'the organization console')
-    expect(text()).not.toContain(tc.tabs.storage.siteTarget)
+    expect(line()).toBeNull()
   })
 
   it('guides the first target: make the organization, install the App on it, then give the installation id', async () => {
@@ -411,7 +415,7 @@ describe('mode site in the moves', () => {
           d.spaces.push(s)
         },
       },
-      entries: () => [`/admin/t/${tenant}/storage/moves`],
+      entries: () => [`/admin/t/${tenant}/storage/pending`],
     })
     await settle(() => slot('tenant-storage-moves') !== null, 'the moves part')
     await settle(() => document.querySelectorAll('[data-slot="move-row"]').length === 1, 'the space')
@@ -423,7 +427,7 @@ describe('mode site in the moves', () => {
     expect(JSON.parse(post.body!)).toEqual({ mode: 'site' })
   })
 
-  it('labels the tab of the part in Chinese', () => {
-    expect(tc.tabs.storage.siteTarget).toBe('站点存储组织')
+  it('labels the line of the part in Chinese', () => {
+    expect(tss.title).toBe('站点存储组织')
   })
 })

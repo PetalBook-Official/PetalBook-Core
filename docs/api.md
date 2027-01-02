@@ -4104,7 +4104,7 @@ their text with it, with a full session of their own:
 | `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter", "canExport"}`: whether the page changed, or what the caller may do with it, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
 | `GET /api/shared/{space}/{id}/files/{path}` | a file that the text or the cover of the last commit uses, with the headers of "Files". Every other path is `404`, also that of a file that exists |
 | `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me": their name comes off the page, and what the link gave them ends; the link opens it again. Needs a session. `204`; `404` when there was nothing, and for a blocked person |
-| `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "byId", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link, and `byId` of an invitation the inviter's account, `""` when it is gone. A whole space they opened by its link has the `kind` `space`, `page` `""` and its name as `title`. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title, for pages they are not on by name. A page of the list can have fewer than 50 items, or none, and still have a `next` |
+| `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "byId", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link, and `byId` of an invitation the inviter's account, `""` when it is gone. A whole space they opened by its link has the `kind` `space`, `page` `""`, its name as `title` and, where it has an icon, its `icon` as in `GET /api/spaces`; an item without one has no `icon`. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title, for pages they are not on by name. A page of the list can have fewer than 50 items, or none, and still have a `next` |
 
 ### Editing a page that is shared
 
@@ -7171,7 +7171,8 @@ without a name; `name` and `assetsName` of a space are optional. `202`:
   repository"; the old one is not changed. When the platform says that it is gone or refuses its
   credential, or files are lacking in it, the job fails as `attachments_unreachable` before anything is
   made, and the space keeps it: to go on without the files nothing has a copy of, connect another with
-  `startAgain` (`PUT /api/spaces/{space}/remote/assets`). One that cannot be reached for the moment is
+  `startAgain` (`PUT /api/spaces/{space}/remote/assets`). When another repository is at its address, the
+  job fails the same way before any attachment is moved; the notes may already be in their new repository. One that cannot be reached for the moment is
   tried again, and the job ends as `stalled` when that does not help.
 - With `["notes"]` alone, attachments on the server's disk or in the bucket stay there, and
   attachments in the space's own files go with the notes. With both, a space without attachments also gets
@@ -7478,8 +7479,8 @@ damaged. There is no way from a repository to the bucket at `new` and `all`.
 
 #### Another attachment repository
 
-`PUT …/remote/assets` with another repository, of a space that uses one. It has to be empty
-(`409 conflict` otherwise). A job (`assets.move`, `direction: "across"`) copies every file,
+`PUT …/remote/assets` with another repository, of a space that uses one. It has to be empty, or have
+only files that this space put there before (`409 conflict` otherwise). A job (`assets.move`, `direction: "across"`) copies every file,
 compares the content ids as above, and switches in one change. Until then the space uses the
 old one, which is never touched. The switch, the stops and the codes are those above.
 Files removed by a cleanup in the last 30 days go along, so that they can still be put back; one that the new
@@ -7496,8 +7497,18 @@ missing from the moment the server reads the repository, whatever made it read i
 
 When the old repository cannot be reached now, the answer is `503 unavailable`, whatever was sent, and
 nothing changes. `409 attachments_unreachable` is the answer when its platform said that it is not
-there or refuses the credential, and when its history was replaced and files are lacking: with
-`files` and `bytes` (how much the server has no copy of; each is `null` when that is not known).
+there or refuses the credential, when another repository is at its address, and when its history
+was replaced and files are lacking: with `files` and `bytes` (how much the server has no copy of;
+each is `null` when that is not known). Only files the server knows of are counted.
+
+`"replaced": true` is in the answer when the repository being connected is at the old one's address and
+is another one: the platform's ids of both are known and differ. The field is absent otherwise, which
+does not say that it is the same repository. The old one may still exist under another name,
+and it is neither followed, read nor written. Files only it has come back when the repositories are
+renamed back, best before `startAgain`; a client says so, and does not say that the server has a
+copy of every file. With `startAgain` the space then has what the new repository already holds and every
+file the server has a copy of; files removed in the last 30 days do not go along.
+
 The same request sent again gets the same answer. While the old one is all there, `startAgain` is
 `409 conflict`. Sent again with `"startAgain": true`, the space takes the new repository with what
 the old one still has and, of the files lacking, every one the server has a copy of. The same
@@ -7872,7 +7883,7 @@ case.
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
 | `attachments_not_allowed` | 409 | a space or an organization is to go to another organization, whose `storage.assets` does not allow the place of the attachments; `place`, `files`, `bytes`, `spaces` (see "Moving spaces and organizations") |
-| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there. Also of `PUT …/remote/assets`, with a URL or with `sync`, when the old one cannot be read, or its history was replaced and files are lacking: `files`, `bytes` (each may be `null`); sent again with `"startAgain": true` it goes on |
+| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there. Also of `PUT …/remote/assets`, with a URL or with `sync`, when the old one cannot be read, another is at its address (`replaced: true`), or its history was replaced and files are lacking: `files`, `bytes` (each may be `null`); sent again with `"startAgain": true` it goes on |
 | `attachments_too_large` | 409 | the platform would not take attachments of the space (see "Files that are too large"); `limit`, `count`, `files` |
 | `attachments_stay` | 409 | the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
@@ -19484,7 +19495,11 @@ Measured per person and per tenant: spaces owned, bytes, pages.
   or the tenant's `quota.spaces` answers `403 quota_exceeded` with
   `{"quota": "spaces", "limit": 20, "used": 20}`; while the person's or the
   tenant's bytes or pages are over, it answers `507 quota_exceeded` with that
-  quota. A limit of `0` is none. The check reads the person's usage row (and the
+  quota. For a person's spaces `0` is no limit. For a tenant's totals it is a
+  limit like any other number: a tenant whose `quota.spaces` is `0` has no new
+  space, and nothing that would add to a total of `0` moves in; only `null` is
+  no limit.
+  The check reads the person's usage row (and the
   tenant's, when it has a total): one primary-key lookup each, however many
   spaces there are. The tenant's people keep `409 people_limit`. Uploads keep
   3.1's `507 space_full` for its own limit.

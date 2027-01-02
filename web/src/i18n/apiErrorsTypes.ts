@@ -49,6 +49,8 @@ export interface ErrorParams {
   count?: string
   // Some of those files are only in old versions ("1").
   inHistory?: string
+  // Another repository is at the address of the one meant.
+  replaced?: string
 }
 
 export type ErrorText = string | ((p: ErrorParams) => string)

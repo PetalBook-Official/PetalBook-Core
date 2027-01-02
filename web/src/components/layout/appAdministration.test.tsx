@@ -219,6 +219,9 @@ describe('sentences that had a link to the administration', () => {
     m!.fx.reply('GET', '/api/account/deletion', plan)
     await m!.qc.invalidateQueries({ queryKey: ['account', 'deletion'] })
     const box = () => document.querySelector('[data-slot="delete-account-blockers"]')
+    // Delete account is one row; what keeps it from being done is said with the rest, on a press.
+    await settle(() => document.querySelector('[data-delete-account-row]') !== null, 'the row')
+    await click(document.querySelector('[data-delete-account-row]'))
     await settle(() => !!box()?.textContent?.includes('Acme'), 'the blockers')
     expect(box()!.textContent).toContain(tda.blockers.last_admin)
     expect(box()!.textContent).not.toContain(tda.toUsers)

@@ -409,6 +409,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     reason: str(b.reason),
     about: str(b.about),
     count: count(gone ? b.files : b.count),
+    replaced: b.replaced === true ? '1' : undefined,
     inHistory:
       Array.isArray(b.files) && b.files.some((f) => (f as { inHistory?: unknown } | null)?.inHistory === true)
         ? '1'

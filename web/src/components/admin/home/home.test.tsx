@@ -454,7 +454,7 @@ describe("the site's home", () => {
     expect(held.textContent).toContain(tc.dashboard.capacity.reading(formatBytes(6.4e9), formatBytes(7e9), 91))
     expect(held.querySelector('[data-slot="meter-state"]')!.textContent).toBe(tc.dashboard.capacity.near)
     expect(held.querySelector('[data-slot="meter-state"] svg')).not.toBeNull()
-    expect(held.querySelector('a')!.getAttribute('href')).toBe('/admin/storage/budget')
+    expect(held.querySelector('a')!.getAttribute('href')).toBe('/admin/storage/usage?open=budget')
     expect(q('[data-mark="assetCache"]')).toBeNull()
     expect(q('[data-slot="home-server"]')!.textContent).toContain('fixture')
   })

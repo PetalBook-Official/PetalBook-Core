@@ -7,7 +7,6 @@ import type { SiteBucket as Bucket, SiteBucketInput } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
-import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,7 +41,6 @@ import { tb } from '@/i18n/bucket'
 import { tt } from '@/i18n/tenants'
 import { SettingLine } from './SettingsPanel'
 import { useAcrossSite } from './TenantScope'
-import { SECTION_STACK } from '@/lib/density'
 
 // The refusal in words: what the server says of a failed check comes with its reason.
 const errorText = (e: unknown) => {
@@ -56,8 +54,8 @@ const errorText = (e: unknown) => {
   return e instanceof Error ? e.message : t.auth.failed
 }
 
-// The site's bucket for attachments (docs/api.md, "Attachments in an S3-compatible bucket"), in the site console under
-// Storage: where it is, whether it works, how much the spaces keep there, and the keys, which are written and never
+// The site's bucket for attachments (docs/api.md, "Attachments in an S3-compatible bucket"), under its line of the
+// site's connections: where it is, whether it works, how much the spaces keep there, and the keys, which are written and never
 // shown. Site administrators only.
 export function SiteBucket() {
   const site = useAcrossSite()
@@ -78,22 +76,20 @@ function Part() {
     )
   const bucket = q.data.bucket
   return (
-    <div className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="site-bucket">
-      <SettingsSection title={tb.title} help={tb.intro}>
-        {bucket ? (
-          <Current bucket={bucket} onEdit={() => setEditing(true)} />
-        ) : (
-          <div className="grid justify-items-start gap-3" data-slot="no-bucket">
-            <div>
-              <p className="text-sm font-medium">{tb.notSet}</p>
-              <p className="text-sm text-muted-foreground">{tb.none}</p>
-            </div>
-            <Button type="button" onClick={() => setEditing(true)}>
-              {tb.setUp}
-            </Button>
+    <div className="grid w-full min-w-0 grid-cols-1" data-slot="site-bucket">
+      {bucket ? (
+        <Current bucket={bucket} onEdit={() => setEditing(true)} />
+      ) : (
+        <div className="grid justify-items-start gap-3" data-slot="no-bucket">
+          <div>
+            <p className="text-sm font-medium">{tb.notSet}</p>
+            <p className="text-sm text-muted-foreground">{tb.none}</p>
           </div>
-        )}
-      </SettingsSection>
+          <Button type="button" onClick={() => setEditing(true)}>
+            {tb.setUp}
+          </Button>
+        </div>
+      )}
       {editing && <BucketDialog bucket={bucket} onClose={() => setEditing(false)} />}
     </div>
   )

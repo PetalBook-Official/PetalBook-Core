@@ -147,14 +147,16 @@ export const apiErrorsEn: ApiErrorTexts = {
   heir_required: 'This person still owns spaces. Name who takes them over first.',
   range_not_satisfiable: 'That part of the file does not exist.',
   quota_exceeded: (p) =>
-    p.quota === 'spaces' && p.limit
-      ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
-      : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
-        : p.quota
-          ? 'A limit is reached, so no more can be created.'
-          : // Who has only a link or one page is told neither which quota nor any number.
-            'This space is full, so changes can’t be saved for now.',
+    p.quota === 'spaces' && String(p.limit) === '0'
+      ? 'This organization may not have spaces: its limit is 0.'
+      : p.quota === 'spaces' && p.limit
+        ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
+        : p.quota === 'bytes' || p.quota === 'pages'
+          ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
+          : p.quota
+            ? 'A limit is reached, so no more can be created.'
+            : // Who has only a link or one page is told neither which quota nor any number.
+              'This space is full, so changes can’t be saved for now.',
   group_not_found: 'There is no such group.',
   group_in_use: (p) =>
     `This group is still in use${p.spaces ? ` (${p.spaces} spaces)` : ''}. Remove where it is used first.`,
@@ -247,9 +249,11 @@ export const apiErrorsEn: ApiErrorTexts = {
     'The organization does not allow the place where the attachments are kept. Move the attachments first, or change the setting of the organization.',
   // With `count`: the old repository is gone or cannot be read.
   attachments_unreachable: (p) =>
-    p.count
-      ? `The old attachment repository cannot be read. Attachments the server has no copy of: ${p.count}${p.size ? ` (${p.size})` : ''}. Nothing was changed.`
-      : 'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
+    p.replaced
+      ? 'Another repository is now at the old address. To get back files that only the old repository has, rename the repositories back first, if the old one still exists. Nothing was changed.'
+      : p.count
+        ? `The old attachment repository cannot be read. Attachments the server has no copy of: ${p.count}${p.size ? ` (${p.size})` : ''}. Nothing was changed.`
+        : 'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
   attachments_too_large: (p) =>
     p.inHistory
       ? `Old versions hold files over the platform’s ${p.limit ? `limit of ${p.limit} a file` : 'size limit for a file'}. Removing the current attachments does not help. Ask an administrator.`
@@ -292,7 +296,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   welcome_space_unknown:
     'There is no such space to use for the welcome pages. Pick a shared space of this organization.',
   welcome_too_large: 'That space is too large for welcome pages: at most 200 pages and 50 MB of attachments.',
-  needs_tenancy: 'This needs the "Multiple organizations" switch, which is off; switch it on first.',
+  needs_tenancy: 'This needs the "Allow multiple organizations" switch, which is off; switch it on first.',
   slug_reserved: 'That name is reserved. Choose another.',
   slug_taken: 'That address is taken. Choose another.',
   publishing_off: 'Public pages are off for this space. Turn them on in its publishing settings first.',

@@ -50,10 +50,10 @@ describe('the shape of the address', () => {
     expect(shapeOfPath('/admin/tenants/01TNACMEXX/overview')).toEqual(DETAIL_SHAPE)
     expect(shapeOfPath('/admin/user/01USER/sessions')).toEqual(DETAIL_SHAPE)
   })
-  it('a section of forms is narrow, the settings are a table, a page of one page has no tabs', () => {
+  it('a section of forms is narrow, the settings are a table, a section with settings has tabs', () => {
     expect(shapeOfPath('/admin/settings')).toMatchObject({ tabs: true, content: 'settings', wide: true })
     expect(shapeOfPath('/admin/mail')).toEqual({
-      tabs: false,
+      tabs: true,
       content: 'steps',
       wide: false,
       actions: false,

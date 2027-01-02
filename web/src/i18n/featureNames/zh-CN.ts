@@ -13,7 +13,7 @@ export const featureNamesZhCN: Record<FeatureKey, string> = {
   'features.idpAdmins': '由身份提供方指定管理员',
   'features.ownCaptcha': '组织自己的验证码',
   'features.ownConnections': '组织自己的代码托管连接',
-  'features.ownDaily': '组织自己的每日一句',
+  'features.ownDaily': '组织自己的每日文案',
   'features.githubConnect': '连接 GitHub',
   'features.customRoles': '组织自己的角色',
   'features.scim': 'SCIM 自动同步',

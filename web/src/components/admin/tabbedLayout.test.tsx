@@ -88,15 +88,16 @@ async function walk(tabsToVisit: string[]) {
 
 describe('the tabs of one page', () => {
   it('Settings and Welcome pages keep the title, the tabs and the content in the same place', async () => {
-    m = await open('/admin/settings')
+    m = await open('/admin/users/settings')
     await settle(() => document.querySelector('[data-slot="admin-page"]') !== null, 'the page')
+    await settle(() => tabLinks().length > 1, 'the tabs')
     const settings = placement()
     const [welcome] = await walk([
       tabLinks()
-        .find((a) => a.getAttribute('href') === '/admin/settings/welcome')!
+        .find((a) => a.getAttribute('href') === '/admin/users/welcome')!
         .textContent!.trim(),
     ])
-    expect(locationText()).toBe('/admin/settings/welcome')
+    expect(locationText()).toBe('/admin/users/welcome')
     expect(welcome).toEqual(settings)
     expect(settings.inFrame).toEqual([true, true, true])
     expect(settings.parts).toEqual(['admin-page-header', 'NAV', 'admin-page-content'])

@@ -1425,6 +1425,27 @@ input.pb-check.pb-check-disc::before {
     white-space: nowrap;
 }
 
+/* A callout keeps its name over the text; what is said of the change goes after it. */
+.pb-diff blockquote[data-alert][data-sr]::before {
+    content: attr(data-alert-name);
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0 0 0.25em;
+    clip: auto;
+    overflow: visible;
+}
+.pb-diff blockquote[data-alert][data-sr]::after {
+    content: attr(data-sr);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
 .pb-diff .pb-diff-current {
     outline: 2px solid var(--brand);
     outline-offset: 3px;

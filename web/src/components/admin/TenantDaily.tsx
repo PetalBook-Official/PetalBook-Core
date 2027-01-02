@@ -6,15 +6,18 @@ import { SettingsSection } from '@/components/settings/SettingsParts'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { SourceList } from './daily/SourceList'
-import { useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
 import { SettingsDraft } from './settings/draft'
-import { UseSite } from './settings/UseSite'
+import { OrgLines, useOrgName } from './settings/Sections'
+import { useAcrossSite, useScope } from './TenantScope'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 const to = tm.orgDaily
 const OWN_DAILY = 'features.ownDaily'
 const USE_SITE_APIS = 'daily.useSiteApis'
+// What is decided of the daily text for an organization: one card of lines under its own interfaces.
+const LINES: ReadonlySet<string> = new Set([USE_SITE_APIS, 'daily.own', 'daily.api', 'daily.default'])
+const onDaily = (key: string) => (LINES.has(key) ? 'first' : false)
 
 // An organization's own daily text interfaces (3.6, docs/api.md "Daily text: /api/admin/tenants/{tenant}/daily"), in
 // its console: the tenant whose scope the console is in, or the administrator's own.
@@ -33,8 +36,9 @@ export function OrgDaily() {
 // own interfaces (a list, each switched or edited on its own).
 export function TenantDaily({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
+  const isSite = useAcrossSite()
+  const name = useOrgName(tenant)
   const off = settings.data?.settings.find((s) => s.key === OWN_DAILY)?.effective === false
-  const useSite = settings.data?.settings.find((s) => s.key === USE_SITE_APIS)
   if (settings.isPending) return <SectionSkeleton />
   if (settings.isError)
     return <ErrorState error={settings.error} message={to.loadFailed} onRetry={() => void settings.refetch()} />
@@ -51,11 +55,7 @@ export function TenantDaily({ tenant }: { tenant: string }) {
       ) : (
         <Own tenant={tenant} />
       )}
-      {useSite && (
-        <div className="max-w-3xl">
-          <UseSite tenant={tenant} setting={useSite} words={to.useSite} slot="org-daily-usesite" />
-        </div>
-      )}
+      <OrgLines tenant={tenant} name={name} isSite={isSite} where={onDaily} keep={USE_SITE_APIS} beside />
     </SettingsDraft>
   )
 }

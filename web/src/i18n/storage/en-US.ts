@@ -79,7 +79,7 @@ export const storageEn = {
     },
     assets: {
       title: 'Attachment repositories',
-      help: "Attachments go to a second repository, named <name>-assets, so the space's own stays small. Where they go, as a default or a rule, is set under Settings, in “Where attachments go”.",
+      help: "Attachments go to a second repository, named <name>-assets, so the space's own stays small. Where they go, as a default or a rule, is set under Storage & sync → Settings, in “Where attachments go”.",
       ownExemptTitle: 'Spaces on their own storage are exempt',
       ownExemptHelp:
         "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. The site may allow, restrict or lock this per organization.",
@@ -91,7 +91,7 @@ export const storageEn = {
         provider_not_configured:
           'No platform is set up yet, or the chosen one is not, so repositories cannot be required. Set it up under Connections first.',
         conflict:
-          'The storage mode setting leaves no place for repositories of one’s own, so they cannot be required. Allow one under Settings first.',
+          'The storage mode setting leaves no place for repositories of one’s own, so they cannot be required. Allow one under Storage & sync → Settings first.',
       },
     },
   },

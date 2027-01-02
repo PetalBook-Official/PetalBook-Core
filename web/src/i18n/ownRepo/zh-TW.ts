@@ -33,9 +33,9 @@ export const ownRepoZhTW: OwnRepoMessages = {
     inHistory: '已有版本中的附件仍佔用網站空間。',
     refused: {
       noPlatform: '尚未設定任何平台。請先在「連線」中設定。',
-      noOwnPlace: '「設定」中的存放位置不允許使用自己的儲存庫。請先放開。',
-      bucketLocked: '附件位置已鎖定為網站的儲存貯體。請先在「設定」中放開。',
-      spaceLocked: '附件位置已鎖定為隨筆記存放。請先在「設定」中放開。',
+      noOwnPlace: '「儲存與同步 → 設定」中的存放位置不允許使用自己的儲存庫。請先放開。',
+      bucketLocked: '附件位置已鎖定為網站的儲存貯體。請先在「儲存與同步 → 設定」中放開。',
+      spaceLocked: '附件位置已鎖定為隨筆記存放。請先在「儲存與同步 → 設定」中放開。',
       noBucket: '網站沒有儲存貯體，附件無處統一存放。請先設定儲存貯體。',
     },
     affectedAssets: (inGrace, overdue) => `附件：${inGrace} 個在寬限期內，${overdue} 個已過期限。`,
@@ -187,11 +187,19 @@ export const ownRepoZhTW: OwnRepoMessages = {
     againTitle: '不帶缺少的檔案，改用新儲存庫？',
     saved: '已儲存',
     againNoneTitle: '改用新儲存庫？',
-    againNone: '原儲存庫無法讀取。伺服器有全部檔案的副本；讀不出的會列為缺少檔案。',
+    againNone: '原儲存庫無法讀取。伺服器知道的檔案都有副本；讀不出的會列為缺少檔案。',
     againBody: (count, size) =>
       count === null
         ? '原儲存庫無法讀取。部分檔案在伺服器上沒有副本，數量未知。'
         : `原儲存庫無法讀取。有 ${count} 個檔案${size ? `（${size}）` : ''}在伺服器上沒有副本。`,
+    againReplaced: (count, size) =>
+      `原地址上現在是另一個儲存庫。只有舊儲存庫才有的檔案，要先把儲存庫名改回來才能取回（舊儲存庫還在時）。${
+        count === null
+          ? '部分檔案在伺服器上沒有副本，數量未知。'
+          : count > 0
+            ? `有 ${count} 個檔案${size ? `（${size}）` : ''}在伺服器上沒有副本。`
+            : ''
+      }`,
     againKeeps: '其他檔案移到新儲存庫。缺少的檔案會列在這裡，以相同名稱重新上傳即可補回；頁面不做變更。',
     again: '改用新儲存庫',
     missing: (n, more) => `缺少的檔案（${n}${more ? '+' : ''}）`,

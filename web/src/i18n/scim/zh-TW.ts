@@ -7,13 +7,6 @@ export const scimZhTW = {
   title: 'SCIM 自動同步',
   help: '允許身分提供者（Microsoft Entra ID、Okta）自動建立和移除這個組織的成員與群組。被同步的人僅作為組織成員，帳號仍歸其本人所有；在此處移除成員也不會刪除帳號。在身分提供者中停用某人後，其在組織中的成員身分將立即暫停。',
   loadFailed: '無法讀取這個組織的自動同步設定',
-  enable: {
-    label: '允許 SCIM 自動同步',
-    help: '關閉時，身分提供者會被拒絕，權杖也不起作用。',
-    on: 'SCIM 自動同步已開啟。',
-    off: 'SCIM 自動同步已關閉。',
-    failed: '無法修改這項設定。',
-  },
   endpoint: {
     title: '需填入身分提供者的地址',
     label: 'SCIM 基底網址',

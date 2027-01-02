@@ -13,14 +13,16 @@ import { tt } from '@/i18n/tenants'
 import type { AdminSection } from '@/lib/urls'
 import type { NavSection } from './adminNav'
 import { ADMIN_ANCHORS, type AnchorContext } from './findAnchors'
-import { categoryOf, groupOfKey } from './settings/categories'
+import { orgPlace, sitePlace } from './settings/places'
 
 export interface AdminIndexContext extends AnchorContext {
   sections: readonly NavSection[]
   path: (section?: AdminSection, tab?: string) => string
   // The keys of the settings that have a row in the layer of the scope; none while they are not read.
   keys: readonly string[]
-  // The organization whose layer it is; undefined for the whole site's.
+  // Whether an emergency proof holds the console.
+  emergency?: boolean
+  // The organization whose layer it is; undefined for the whole site's and the default organization's.
   organization?: { name: string }
 }
 
@@ -36,7 +38,7 @@ export function build(c: AdminIndexContext): Entry[] {
       id: s.key,
       title: s.label,
       where: group,
-      to: c.path(s.key),
+      to: s.to ?? c.path(s.key),
       titles: [s.label],
       words: own,
       descriptions: [],
@@ -73,62 +75,40 @@ export function build(c: AdminIndexContext): Entry[] {
       })
     }
   }
-  const settings = c.sections.find((s) => s.key === 'settings')
-  if (settings) {
-    const categories = new Set<string>()
-    const place = (key: string) => {
-      const tab = settings.tabs.find((x) => x.key === groupOfKey(key))
-      return tab && { to: c.path('settings', tab.key), where: `${settings.label}${tfd.sep}${tab.label}` }
-    }
-    for (const key of c.keys) {
-      const at = place(key)
-      if (!at) continue
-      const category = categoryOf(key)
-      if (!categories.has(category)) {
-        categories.add(category)
-        const title = tt.settings.groups[category]
-        if (title)
-          parts.push({
-            id: `group:${category}`,
-            title,
-            ...at,
-            spot: { selector: `[data-group="${category}"]` },
-            titles: [title],
-            words: [],
-            descriptions: [],
-          })
-      }
-      const name = tt.settings.names[key] ?? key
-      parts.push({
-        id: `setting:${key}`,
-        title: name,
-        ...at,
-        spot: { selector: `[data-key="${key}"]` },
-        titles: [name],
-        words: [key],
-        descriptions: [tt.settings.helps[key] ?? ''],
-      })
-    }
-    // What stands on a tab of the settings beside the rows: the secrets, and an organization's logo.
-    const beside = (group: string, id: string, title: string) => {
-      const tab = settings.tabs.find((x) => x.key === group)
-      if (tab)
-        parts.push({
-          id,
-          title,
-          where: `${settings.label}${tfd.sep}${tab.label}`,
-          to: c.path('settings', tab.key),
-          spot: { text: title },
-          titles: [title],
-          words: [],
-          descriptions: [],
-        })
-    }
-    if (c.keys.length > 0) {
-      const org = c.organization
-      beside('records', 'secrets', org ? tt.secrets.tenantTitle(org.name) : tt.secrets.title)
-      if (org) beside('people', 'logo', tp.logo.title)
-    }
+  // A setting is found on the tab it stands on, and its address opens it there (`?setting=`).
+  const tabAt = (section: AdminSection, tab: string) => {
+    const s = c.sections.find((x) => x.key === section)
+    const t = s?.tabs.find((x) => x.key === tab)
+    if (!s || !t) return undefined
+    return { to: c.path(section, tab), where: s.tabs.length === 1 ? s.label : `${s.label}${tfd.sep}${t.label}` }
+  }
+  for (const key of c.keys) {
+    const place = (c.site ?? !c.organization) ? sitePlace(key) : orgPlace(key, { emergency: c.emergency })
+    const at = place && tabAt(place.section, place.tab)
+    if (!at) continue
+    const name = tt.settings.names[key] ?? key
+    parts.push({
+      id: `setting:${key}`,
+      title: name,
+      where: at.where,
+      to: `${at.to}?setting=${key}`,
+      spot: { selector: `[data-key="${key}"], [data-edits~="${key}"]` },
+      titles: [name],
+      words: [key, tfd.formerly[key] ?? ''],
+      descriptions: [tt.settings.helps[key] ?? ''],
+    })
+  }
+  // What stands on a tab beside the lines: the secrets, and an organization's logo.
+  const beside = (section: AdminSection, tab: string, id: string, title: string) => {
+    const at = tabAt(section, tab)
+    if (at) parts.push({ id, title, ...at, spot: { text: title }, titles: [title], words: [], descriptions: [] })
+  }
+  if (c.keys.length > 0) {
+    const org = c.organization
+    if (org) {
+      beside('settings', 'secrets', 'secrets', tt.secrets.tenantTitle(org.name))
+      beside('settings', 'general', 'logo', tp.logo.title)
+    } else if (c.site ?? true) beside('status', 'secrets', 'secrets', tt.secrets.title)
   }
   return once([...sections, ...tabs], parts)
 }

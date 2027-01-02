@@ -36,9 +36,10 @@ export const ownRepoEn: OwnRepoMessages = {
     inHistory: 'Attachments in earlier versions still take up room on the site.',
     refused: {
       noPlatform: 'No platform is set up. Set one up under Connections first.',
-      noOwnPlace: 'The storage places under Settings leave no repository of one’s own. Allow one first.',
-      bucketLocked: 'Attachments are locked to the site’s bucket. Unlock them under Settings first.',
-      spaceLocked: 'Attachments are locked to stay with the notes. Unlock them under Settings first.',
+      noOwnPlace:
+        'The storage places under Storage & sync → Settings leave no repository of one’s own. Allow one first.',
+      bucketLocked: 'Attachments are locked to the site’s bucket. Unlock them under Storage & sync → Settings first.',
+      spaceLocked: 'Attachments are locked to stay with the notes. Unlock them under Storage & sync → Settings first.',
       noBucket: 'The site has no bucket, so attachments would have no unified place. Set up a bucket first.',
     },
     affectedAssets: (inGrace, overdue) => `Attachments: ${inGrace} in their grace period, ${overdue} past it.`,
@@ -206,11 +207,19 @@ export const ownRepoEn: OwnRepoMessages = {
     saved: 'Saved',
     againNoneTitle: 'Change repository?',
     againNone:
-      'The old repository cannot be read. The server has a copy of every file; any that cannot be read will be listed as missing.',
+      'The old repository cannot be read. The server has a copy of every file it knows of; any that cannot be read will be listed as missing.',
     againBody: (count, size) =>
       count === null
         ? 'The old repository cannot be read. The server has no copy of some files; how many is not known.'
         : `The old repository cannot be read. The server has no copy of ${count === 1 ? '1 file' : `${count} files`}${size ? ` (${size})` : ''}.`,
+    againReplaced: (count, size) =>
+      `Another repository is now at the old address. To get back files that only the old repository has, rename the repositories back first, if the old one still exists.${
+        count === null
+          ? ' The server has no copy of some files; how many is not known.'
+          : count > 0
+            ? ` The server has no copy of ${count === 1 ? '1 file' : `${count} files`}${size ? ` (${size})` : ''}.`
+            : ''
+      }`,
     againKeeps:
       'The other files move to the new repository. Missing ones are listed here; upload them again under the same name to put them back. No page changes.',
     again: 'Change anyway',

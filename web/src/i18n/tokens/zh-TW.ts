@@ -57,7 +57,7 @@ export const tokensZhTW = {
   revoked: '已撤銷',
   mcp: {
     title: '連線 MCP 用戶端',
-    help: 'MCP（模型上下文協定）讓 Claude 等相容的用戶端讀取你的頁面；獲得讀寫權限時，也可以修改頁面。',
+    help: 'MCP（模型上下文協定）讓你的應用程式讀取你的頁面；獲得讀寫權限時，也可以修改頁面。',
     helpBoth: '可以用下面兩種方式之一連線。',
     helpOne: '連線方法如下。',
     addressLabel: 'MCP 伺服器網址',

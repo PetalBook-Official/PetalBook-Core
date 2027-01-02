@@ -18,7 +18,7 @@ import { tr } from '@/i18n/roles'
 import { ts } from '@/i18n/signin'
 import { onButton } from '@/i18n/menuWords'
 import { addPerson, addRole, tenancyOn } from '@/testing/adminScene'
-import { openLine } from '@/testing/settingsPage'
+import { customValue, openLine, revealSetting } from '@/testing/settingsPage'
 import { addGroup, addPerson as addAccount } from '@/api/fixtures/data/scenes'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import {
@@ -35,7 +35,7 @@ import {
   text,
   wait,
 } from '@/testing/appScene'
-import { appFeaturesAnswered, click, installDomShims, settle, type, openSubmenu } from '@/testing/harness'
+import { profileRow, appFeaturesAnswered, click, installDomShims, settle, type, openSubmenu } from '@/testing/harness'
 import { answer, answerSignOut, question, signOutQuestion } from '@/testing/question'
 
 beforeAll(installDomShims)
@@ -550,15 +550,18 @@ it('import: the way from the verification step to the security settings asks bef
 })
 
 it('changed settings are asked about when the history jumps to the same page of another organization', async () => {
-  await boot(twoOrgs, '/o/acme/admin/security')
-  const field = () => document.querySelector<HTMLInputElement>('#security-limit-maxFailures')
-  await openLine('security:maxFailures')
+  await boot(twoOrgs, '/o/acme/admin/security/settings')
+  const field = () =>
+    document.querySelector<HTMLInputElement>('[data-key="signin.maxFailures"] input:not([type="checkbox"])')
+  await revealSetting('signin.maxFailures')
+  await openLine('site:signin.maxFailures')
+  await customValue(document.querySelector('[data-key="signin.maxFailures"]'))
   await wait()
   await type(field()!, '12')
   await act(async () => {
     const idx = ((window.history.state as { idx?: number } | null)?.idx ?? 0) + 1
     // An entry of the router's own has a key.
-    window.history.pushState({ idx, key: 'globex' }, '', '/o/globex/admin/security')
+    window.history.pushState({ idx, key: 'globex' }, '', '/o/globex/admin/security/settings')
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
   })
   await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
@@ -1138,7 +1141,7 @@ it('a profile saved by one person, answered after another signed in elsewhere, i
     twoOrgs(d)
     withOthers(d)
   }, '/settings/profile')
-  const edit = () => button(tp.profile.editProfile)
+  const edit = () => profileRow()
   await settle(() => edit() !== null, 'the profile')
   await click(edit())
   const name = () => document.querySelector<HTMLInputElement>('[role="dialog"] form input[value]:not([type="file"])')
@@ -1212,7 +1215,7 @@ it('what is sent from a page left so is not sent in the name of another who sign
     twoOrgs(d)
     withOthers(d)
   }, '/settings/profile')
-  const edit = () => button(tp.profile.editProfile)
+  const edit = () => profileRow()
   await settle(() => edit() !== null, 'the profile')
   await wait(500)
   await click(edit())

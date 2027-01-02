@@ -1,5 +1,6 @@
-// The five settings of third-party apps and tokens, each saved at once: how much may be done, which apps, and for how long.
-// What the layer above has shut cannot be chosen here.
+// The settings of third-party apps and tokens that this page itself shows, each saved at once: which apps, and, for who
+// has no settings tab, how much may be done and for how long (else those are lines of the settings,
+// settings/thirdPartyRows.tsx). What the layer above has shut cannot be chosen here.
 
 import { useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
@@ -102,6 +103,8 @@ function Under({ props, limited }: { props: PolicyProps; limited: boolean }) {
   )
 }
 
+// How much may be done, and for how long, each saved at once: for whoever has no settings tab to see these lines on
+// (the page itself: AccessPanel).
 export function LevelRow({ title, ...props }: PolicyProps & { title: string }) {
   const { setting, tenant, may } = props
   const { save, busy } = useSave(props)

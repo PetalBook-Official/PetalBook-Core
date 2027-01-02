@@ -356,7 +356,7 @@ export function MembersList({ tenant }: { tenant: string }) {
           >
             <span className="min-w-0">{tm.waiting(waitingCount, waitingMore)}</span>
             <Link
-              to={adminPath('settings', 'signin')}
+              to={adminPath('security', 'sso')}
               className="inline-flex min-h-11 shrink-0 items-center underline underline-offset-4 sm:min-h-0"
             >
               {tm.waitingReview}

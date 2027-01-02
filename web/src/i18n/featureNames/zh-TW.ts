@@ -15,7 +15,7 @@ export const featureNamesZhTW: Record<FeatureKey, string> = {
   'features.idpAdmins': '由身分提供者指定管理員',
   'features.ownCaptcha': '組織自己的驗證碼',
   'features.ownConnections': '組織自己的程式碼代管連線',
-  'features.ownDaily': '組織自己的每日一句',
+  'features.ownDaily': '組織自己的每日文字',
   'features.githubConnect': '連接 GitHub',
   'features.customRoles': '組織自己的角色',
   'features.scim': 'SCIM 自動同步',

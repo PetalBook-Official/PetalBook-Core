@@ -98,14 +98,16 @@ function Open({
     placeholderData: keepPreviousData,
     staleTime: 5_000,
   })
-  // The page itself is not a target.
-  const items = useMemo(
-    () =>
-      withDrafts(found.data?.items ?? [], found.data?.drafts)
-        .filter((p) => p.id !== pageId)
-        .slice(0, LIMIT),
-    [found.data, pageId],
-  )
+  // The page itself is not a target. What only a draft matches comes after the pages and has room of its own: up to half
+  // of the list where the pages would fill it. A page whose title is what was typed is always listed.
+  const items = useMemo(() => {
+    const all = withDrafts(found.data?.items ?? [], found.data?.drafts).filter((p) => p.id !== pageId)
+    const drafts = all.filter((p) => p.draftOnly)
+    const pages = all.filter((p) => !p.draftOnly)
+    const room = LIMIT - Math.min(drafts.length, LIMIT / 2)
+    const exact = pages.slice(room).find((p) => p.title?.toLowerCase() === q.toLowerCase())
+    return [...pages.slice(0, exact ? room - 1 : room), ...(exact ? [exact] : []), ...drafts].slice(0, LIMIT)
+  }, [found.data, pageId, q])
   const [active, setActive] = useState(0)
   // The page whose headings are shown, once → was pressed on it.
   const [drilled, setDrilled] = useState<PageSummary | null>(null)

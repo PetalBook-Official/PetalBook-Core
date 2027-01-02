@@ -86,7 +86,7 @@ describe("a tenant's spaces to move", () => {
           scene(d)
         },
       },
-      entries: () => [own ? '/admin/storage/moves' : `/admin/t/${tenant}/storage/moves`],
+      entries: () => [own ? '/admin/storage/pending' : `/admin/t/${tenant}/storage/pending`],
     })
     await settle(() => slot('tenant-storage-moves') !== null, 'the moves part')
   }
@@ -99,7 +99,7 @@ describe("a tenant's spaces to move", () => {
     expect(slot('moves-effective')!.textContent).toBe(tm.list.moveTo(tm.to.tenant))
     expect(slot('moves-total')!.textContent).toBe(tm.list.left(2))
     expect(rows().some((r) => r.textContent!.includes(tm.to.tenant))).toBe(false)
-    expect(text()).toContain(tc.tabs.storage.moves)
+    expect(text()).toContain(tc.tabs.storage.pending)
     expect(
       m!.requests.some((r) => r.url.startsWith(`/api/admin/tenants/${tenant}/storage/moves`) && r.method === 'GET'),
     ).toBe(true)

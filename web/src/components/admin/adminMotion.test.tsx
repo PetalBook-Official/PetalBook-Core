@@ -14,10 +14,9 @@ import { tc } from '@/i18n/console'
 import { tf } from '@/i18n/forge'
 import { tg } from '@/i18n/github'
 import { tp } from '@/i18n/pressure'
-import { tsec } from '@/i18n/security'
 import { tk } from '@/i18n/tokens'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { chooseFrom, openLine } from '@/testing/settingsPage'
+import { chooseFrom, openLine, revealSetting } from '@/testing/settingsPage'
 import { asHighAsFull, recordMotion } from '@/testing/motion'
 import { setSite } from '@/testing/adminScene'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -167,10 +166,10 @@ describe('the trend chart, chart to table', () => {
 
 describe('the storage budget, advanced', () => {
   it('folds by its row, keeping what was typed and out of reach while shut', async () => {
-    await openAdmin('/admin/storage/budget')
+    await openAdmin('/admin/storage/usage')
     const toggle = () => q<HTMLButtonElement>('[data-slot="storage-advanced"] button[aria-expanded]')!
     await settle(() => q('[data-slot="storage-advanced"]') !== null, 'the section')
-    const panel = () => document.getElementById(toggle().getAttribute('aria-controls')!)!
+    const panel = () => q('[data-slot="storage-advanced"] [data-slot="fold-panel"]')!
     expect(panel().hasAttribute('inert')).toBe(true)
     await click(toggle())
     await settle(() => byLabel(tp.advanced.fields.protectHours) !== null, 'the fields')
@@ -189,20 +188,21 @@ describe('the storage budget, advanced', () => {
 
 describe('warnings that follow a choice', () => {
   it('the lockout warning closes and opens its room', async () => {
-    await openAdmin('/admin/security', (d) => {
+    await openAdmin('/admin/security/settings', (d) => {
       setSite(d, 'signin.lockout.enabled', true)
       setSite(d, 'signin.lockout.scope', 'account')
     })
-    await openLine('security:scope')
+    await revealSetting('signin.lockout.scope')
+    await openLine('site:signin.lockout.scope')
     await settle(() => q('[data-slot="scope-warning"]') !== null, 'the warning')
-    const scope = () => q<HTMLSelectElement>('#security-lock-scope')!
+    const scope = () => q<HTMLSelectElement>('[data-key="signin.lockout.scope"] select')!
     motion.start()
     await type(scope(), 'ip_account')
     expect(motion.closing().some((p) => p.el.querySelector('[data-slot="scope-warning"]'))).toBe(true)
     motion.stop()
     motion.start()
+    // (The question before the change is sent is asked at Save: settings/signinRows.test.tsx.)
     await type(scope(), 'account')
-    await click(button(tsec.lockout.confirm, q('[role="alertdialog"]')!))
     await settle(() => q('[data-slot="scope-warning"][role="alert"]') !== null, 'the warning again')
     expect(q('[data-slot="scope-warning"]')!.closest('[data-slot="reveal"]')).not.toBeNull()
   })

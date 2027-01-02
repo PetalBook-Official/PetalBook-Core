@@ -18,6 +18,7 @@ export const thirdPartyEn: ThirdPartyMessages = {
   cancel: 'Cancel',
   actionsFor: (what: string) => `Actions for ${what}`,
   admin: {
+    limits: 'Levels and durations are under Settings',
     appsTitle: 'Third-party apps',
     level: 'Third-party app permissions',
     limitedBySite: 'Limited by the site',

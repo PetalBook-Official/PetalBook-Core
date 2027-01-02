@@ -65,7 +65,7 @@ export function AdminPageHeader({
       <div data-slot="admin-page" className="flex min-w-0 flex-col gap-5 phone:gap-page-y">
         <header
           data-slot="admin-page-header"
-          className={`flex min-w-0 items-start gap-3 ${detail ? 'flex-wrap sm:flex-nowrap' : ''}`}
+          className={`flex min-w-0 items-start gap-3 ${description === undefined && !actions ? 'phone:sr-only' : ''} ${detail ? 'flex-wrap sm:flex-nowrap' : ''}`}
         >
           {leading}
           <div className={`min-w-0 flex-1 ${detail ? 'max-sm:basis-[calc(100%-4.75rem)]' : '@container/title'}`}>

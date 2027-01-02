@@ -41,7 +41,7 @@ const writes = () =>
   m!.requests.filter((r) => r.method !== 'GET' && r.url.includes('/secrets')).map((r) => `${r.method} ${r.url}`)
 
 // The GitHub App is set up in this scene; `scene` makes the rest.
-const open = (scene: (fx: FxMounted['fx']) => void = () => undefined, path = '/admin/settings/records') =>
+const open = (scene: (fx: FxMounted['fx']) => void = () => undefined, path = '/admin/status/secrets') =>
   mount(routes, {
     signIn: true,
     fixtures: {
@@ -110,7 +110,7 @@ describe('the secrets of the site', () => {
   })
 })
 
-const ORG_RECORDS = '/admin/settings/records?tenant=01TNOURSXX'
+const ORG_RECORDS = '/admin/tenants/01TNOURSXX/settings?group=secrets'
 
 describe('the secrets of a tenant', () => {
   it('holds the mail password and the captcha secret, and not while the site has not allowed the tenant its own sender', async () => {

@@ -68,7 +68,7 @@ const error = () => section()?.querySelector('[role="alert"]')?.textContent ?? '
 
 describe("an organization's logo", () => {
   it("is set from the tenant's page for the site: preview as a rounded square, upload, then it shows in the header", async () => {
-    await open((id) => `/admin/tenants/${id}/settings?group=people`)
+    await open((id) => `/admin/tenants/${id}/settings?group=general`)
     await settle(() => section()!.textContent!.includes(w.none), 'the logo said to be none')
     expect(button(w.remove)).toBeUndefined()
     await choose(file())
@@ -90,7 +90,7 @@ describe("an organization's logo", () => {
   })
 
   it('refuses a file over 1 MB and an SVG before sending, and shows the server refusal in plain words', async () => {
-    await open((id) => `/admin/tenants/${id}/settings?group=people`)
+    await open((id) => `/admin/tenants/${id}/settings?group=general`)
     await choose(file((1 << 20) + 1))
     expect(error()).toBe(apiErrorText('image_too_large', { limit: '1 MB' }))
     await choose(file(10, 'image/svg+xml', 'x.svg'))
@@ -105,7 +105,7 @@ describe("an organization's logo", () => {
 
   it('is removed with Remove, which is there only while there is a logo', async () => {
     await open(
-      (id) => `/admin/tenants/${id}/settings?group=people`,
+      (id) => `/admin/tenants/${id}/settings?group=general`,
       (d, id) => giveLogo(d, id),
     )
     await settle(() => button(w.remove) !== undefined, 'the remove button')
@@ -119,7 +119,7 @@ describe("an organization's logo", () => {
   it("is in the console of a tenant's own administrator, and in the scope a site administrator manages it in", async () => {
     // A tenant administrator: the organization is theirs, the request is not in another's scope.
     await open(
-      () => '/admin/settings/people',
+      () => '/admin/settings/general',
       (d, id) =>
         asOrgAdmin(
           d,
@@ -132,7 +132,7 @@ describe("an organization's logo", () => {
     expect(writes()[0].url).toMatch(/^\/api\/admin\/tenants\/[^/]+\/logo$/)
     await m!.unmount()
     // A site administrator inside the tenant's scope: the scope header goes with the write.
-    await open((id) => `/admin/t/${id}/settings/people`)
+    await open((id) => `/admin/t/${id}/settings/general`)
     await choose(file())
     await click(button(w.useThis))
     await settle(() => writes().length === 1, 'the scoped upload')
@@ -140,7 +140,7 @@ describe("an organization's logo", () => {
   })
 
   it("is taken at once by the session's organizations, ", async () => {
-    await open((id) => `/admin/tenants/${id}/settings?group=people`)
+    await open((id) => `/admin/tenants/${id}/settings?group=general`)
     // The person's list of organizations in the session takes a new logo at once, and none when it is removed.
     const tenants = () => m!.qc.getQueryData<SessionInfo>(keys.session)?.user?.tenants
     m!.qc.setQueryData<SessionInfo>(keys.session, (prev) => ({

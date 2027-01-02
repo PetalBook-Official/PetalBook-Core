@@ -77,6 +77,8 @@ describe('what the hover text says', () => {
     expect(describeBlock(JSON.stringify({ type: 'heading', attrs: { level: 2 } }))).toBe('二级标题')
     expect(describeBlock(JSON.stringify({ type: 'taskItem', attrs: { checked: true } }))).toBe('已完成的待办项')
     expect(describeBlock(JSON.stringify({ type: 'bulletList' }))).toBe('无序列表')
+    expect(describeBlock(JSON.stringify({ type: 'blockquote', attrs: { alert: 'Warning' } }))).toBe('警告')
+    expect(describeBlock(JSON.stringify({ type: 'blockquote' }))).toBe('引用')
     expect(describeBlock('nonsense')).toBe('')
   })
 })

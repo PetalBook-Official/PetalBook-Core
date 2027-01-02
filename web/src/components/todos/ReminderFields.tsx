@@ -1,8 +1,10 @@
+import { useOrgPlace } from '@/lib/known'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useSession } from '@/api/hooks'
 import type { TodoEmailOffBy, TodoRepeatRule } from '@/api/types'
-import { categoryOf, groupOfKey } from '@/components/admin/settings/categories'
+import { settingPath } from '@/components/admin/settings/places'
 import { useConsoleOffered, useReachable } from '@/components/admin/useConsolePath'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -19,11 +21,9 @@ import { movesOnce, repeatDay, type ReminderDraft, type ReminderNow } from '@/li
 import { isoWeekday, REPEAT_KINDS, type RepeatDraft, type RepeatKind } from '@/lib/repeatText'
 import { inLocalPlace } from '@/lib/shell'
 import { browserZone, clockOf, quickPicks, toInputs, zoneName } from '@/lib/todoTime'
-import { adminPath } from '@/lib/urls'
+import { adminPath, adminTenantPath } from '@/lib/urls'
 import { weekStartsOnMonday } from '@/lib/weekStart'
 
-// The settings page brings a category's section to the top (`?category=`; `?tenantCategory=` for an organization's layer
-// beside the site's); `todos.email` is in the category `todos`.
 const SETTING = 'todos.email'
 
 // The sentence that says why there is no email choice and who turned it off (the site, or the organization; just "off" when
@@ -33,8 +33,12 @@ function EmailOff({ by }: { by?: TodoEmailOffBy }) {
   const overSite = acrossSite(useSession().data?.user)
   // The site's value is the site administrators'; an organization's, those who open the console.
   const mayChange = by === 'site' ? overSite : consoleOpen
+  // The organization's own, for who is also the site's: on the organization's page there.
+  const org = useOrgPlace()
   const setting = useReachable()(
-    `${adminPath('settings', groupOfKey(SETTING))}?${by === 'site' || !overSite ? 'category' : 'tenantCategory'}=${categoryOf(SETTING)}`,
+    by !== 'site' && overSite && org !== HOME_TENANT
+      ? `${adminTenantPath(org, 'mail')}?setting=${SETTING}`
+      : settingPath(SETTING, adminPath, { org: !overSite && by !== 'site' }),
   )
   const text =
     by === 'site'

@@ -2,8 +2,6 @@
 
 export const domainsZhCN = {
   title: '邮箱域名',
-  // 组织控制台的「登录」页：单点登录和邮箱域名。
-  signinTab: '登录',
   // 把已验证的域名路由到组织自己的登录提供方（3.6 d3）。
   route: {
     label: (domain: string) => `${domain} 的登录提供方`,
@@ -120,14 +118,6 @@ export const domainsZhCN = {
     modes: { off: '关闭', auto: '自动加入', request: '申请后由管理员批准' },
     help: '使用该域名邮箱注册的用户：自动加入则直接成为本组织成员；申请加入则须等待管理员批准。仅对已验证的域名生效，不含子域名。',
     badge: { auto: '自动加入', request: '需批准' },
-    saved: '已保存',
-  },
-  // 按邮箱域名加入的人得到的角色（domains.joinRole），自动加入和批准申请都用它。
-  joinRole: {
-    title: '加入者的角色',
-    help: '通过邮箱域名加入本组织的用户所获得的角色，无论是直接加入，还是在管理员批准申请之后。通过此方式加入的用户不会成为管理员。',
-    label: '加入时的角色',
-    roles: { member: '成员', viewer: '只读' } as Record<string, string>,
     saved: '已保存',
   },
   // 关闭加入方式或移除域名会取消正在等待的申请（domain_join_off）。

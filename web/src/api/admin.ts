@@ -1405,6 +1405,8 @@ export function usePutSetting() {
     onSuccess: (_answer, { tenant, key }) =>
       Promise.all([
         ...(key.startsWith('sharing.') ? sharingChanged(qc, tenant) : []),
+        // The provisioning page reads its switch from its own route.
+        ...(key === 'features.scim' && tenant ? [qc.invalidateQueries({ queryKey: keys.scim(tenant) })] : []),
         qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
         // A quota rule moves the totals the tenant shows, and what it is over.
         qc.invalidateQueries({ queryKey: keys.tenants }),

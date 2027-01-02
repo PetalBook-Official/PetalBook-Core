@@ -247,11 +247,14 @@ describe('the way back to the list', () => {
   })
 
   it('asks first while the page has changes', async () => {
-    await open(() => `${ORG()}/settings`)
+    await open(() => `${ORG()}/settings?group=users`)
     await settle(() => document.querySelector('[data-setting-id]') !== null, 'the lines')
     await openRows()
-    // The last of the choices of the first setting.
-    const choice = () => [...(document.querySelector('[data-setting-id]')?.querySelectorAll('button') ?? [])].at(-1)
+    // Its own value in place of the site's, on the first setting that has one.
+    const choice = () =>
+      document.querySelector<HTMLElement>(
+        `[data-slot="setting-row"] [role="switch"][aria-label$="${tt.settings.follow}"]`,
+      )
     await there(choice, 'the settings')
     await click(choice())
     await click(back())

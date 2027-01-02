@@ -8,13 +8,6 @@ export const scimEn: ScimMessages = {
   title: 'SCIM provisioning',
   help: "Let your identity provider (Microsoft Entra ID, Okta) create and remove this organization's people and groups. A person it provisions is a member of the organization; their account stays their own, and removing them here never deletes it. Turning someone off in the provider suspends their place in the organization at once.",
   loadFailed: "Could not read this organization's provisioning",
-  enable: {
-    label: 'Allow SCIM provisioning',
-    help: 'While this is off, the provider is refused and its tokens do nothing.',
-    on: 'SCIM provisioning is on.',
-    off: 'SCIM provisioning is off.',
-    failed: 'Could not change the setting.',
-  },
   endpoint: {
     title: 'Where to point the provider',
     label: 'SCIM base URL',

@@ -5673,6 +5673,12 @@
     "access": "string",
     "at": "string",
     "by": "string",
+    "icon?": {
+     "color?": "string",
+     "emoji?": "string",
+     "icon?": "string",
+     "url?": "string"
+    },
     "kind": "string",
     "page": "string",
     "space": "string",

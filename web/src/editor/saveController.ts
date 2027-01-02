@@ -139,13 +139,20 @@ const toldBy = ({ mergedBy, mergedMore, mergedSelf }: MergeAttribution): MergeAt
   mergedBy || mergedSelf ? { mergedBy, mergedMore, mergedSelf } : undefined
 
 // Whose changes came into the text, as all of the answers told it, the newest last; nothing where one of them told
-// nothing, or how many people there are is not known: somebody would be left out.
+// nothing, or how many people there are is not known: somebody would be left out. An answer says a person by their name
+// alone, once each: as many people have a name as the most of it that one answer has.
 export function toldByAll(answers: (MergeAttribution | undefined)[]): MergeAttribution | undefined {
   if (answers.length < 2) return answers[0]
   const mergedBy: MergedPerson[] = []
   for (const a of answers.toReversed()) {
     if (!a || a.mergedMore) return undefined
-    mergedBy.push(...(a.mergedBy ?? []).filter((p) => !mergedBy.some((q) => q.name === p.name)))
+    const here = a.mergedBy ?? []
+    mergedBy.push(
+      ...here.filter((p, i) => {
+        const before = here.slice(0, i).filter((q) => q.name === p.name).length
+        return before >= mergedBy.filter((q) => q.name === p.name).length
+      }),
+    )
   }
   return { mergedBy, mergedSelf: answers.some((a) => a?.mergedSelf) || undefined }
 }

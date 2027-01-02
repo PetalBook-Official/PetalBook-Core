@@ -106,6 +106,9 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
   const covered = useTitleBar().banner
   const [ready, setReady] = useState(false)
   const [printable] = useState(canPrint)
+  // The fields of the page's type are read on their own: printing waits for them as for a picture.
+  const types = useTypes(!!page.effectiveType)
+  const fieldsAwaited = !!page.effectiveType && types.isPending && types.fetchStatus !== 'idle'
   // Where no copy may leave, the view says so in place of the page, which is not drawn: there is nothing to print.
   const forbidden = noCopies(useActiveSpace().spaces.find((s) => s.id === space))
   const title = typeof page.meta.title === 'string' && page.meta.title.trim() !== '' ? page.meta.title.trim() : ''
@@ -197,7 +200,7 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
           {/* (A phone's web view prints nothing by itself: without its shell there is only the export, and no browser to
               open a copied link in.) */}
           {!forbidden && (printable || !inPhoneApp()) && (
-            <Button type="button" size="sm" onClick={() => void printPage()}>
+            <Button type="button" size="sm" busy={fieldsAwaited && !ready} onClick={() => void printPage()}>
               <Printer aria-hidden="true" />
               {t.exporting.printAction}
             </Button>
@@ -253,6 +256,7 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
             {title !== '' && <h1 className="pb-title mt-1 [overflow-wrap:anywhere]">{title}</h1>}
             {subtitle !== '' && <p className="pb-subtitle mt-1">{subtitle}</p>}
             <Properties page={page} />
+            {fieldsAwaited && <span data-asking hidden />}
           </header>
           {editor && <EditorContent editor={editor} />}
         </div>

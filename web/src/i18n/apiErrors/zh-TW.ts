@@ -131,14 +131,16 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   heir_required: '這個使用者仍擁有空間，請先指定接手的使用者。',
   range_not_satisfiable: '所要求的部分超出檔案範圍。',
   quota_exceeded: (p) =>
-    p.quota === 'spaces' && p.limit
-      ? `空間數量已達上限（最多 ${p.limit} 個${p.used ? `，已有 ${p.used} 個` : ''}）。`
-      : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? '組織' : '空間的擁有者'}的${p.quota === 'bytes' ? '磁碟' : '頁數'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，這個空間現在是唯讀的：可以閱讀和刪除，不能儲存或新增。`
-        : p.quota
-          ? '已達到上限，不能再建立了。'
-          : // Who has only a link or one page is told neither which quota nor any number.
-            '此空間已滿，暫時無法儲存。',
+    p.quota === 'spaces' && String(p.limit) === '0'
+      ? '這個組織不能有空間：空間數上限為 0。'
+      : p.quota === 'spaces' && p.limit
+        ? `空間數量已達上限（最多 ${p.limit} 個${p.used ? `，已有 ${p.used} 個` : ''}）。`
+        : p.quota === 'bytes' || p.quota === 'pages'
+          ? `${p.scope === 'tenant' ? '組織' : '空間的擁有者'}的${p.quota === 'bytes' ? '磁碟' : '頁數'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，這個空間現在是唯讀的：可以閱讀和刪除，不能儲存或新增。`
+          : p.quota
+            ? '已達到上限，不能再建立了。'
+            : // Who has only a link or one page is told neither which quota nor any number.
+              '此空間已滿，暫時無法儲存。',
   group_not_found: '沒有這個群組。',
   group_in_use: (p) => `這個群組仍在使用中${p.spaces ? `（${p.spaces} 個空間）` : ''}，請先移除對它的引用。`,
   group_limit: '群組的數量已達上限。',
@@ -207,9 +209,11 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   attachments_not_allowed: '目標組織不允許附件儲存在目前位置。請先移轉附件，或變更該組織的設定。',
   // With `count`: the old repository is gone or cannot be read.
   attachments_unreachable: (p) =>
-    p.count
-      ? `原附件儲存庫無法讀取，有 ${p.count} 個附件${p.size ? `（${p.size}）` : ''}在伺服器上沒有副本。未做任何變更。`
-      : '附件所在的儲存庫僅能在空間目前所屬的組織中存取。請先將空間或其附件移轉至 PetalBook 伺服器。',
+    p.replaced
+      ? '原地址上現在是另一個儲存庫。只有舊儲存庫才有的檔案，要先把儲存庫名改回來才能取回（舊儲存庫還在時）。未做任何變更。'
+      : p.count
+        ? `原附件儲存庫無法讀取，有 ${p.count} 個附件${p.size ? `（${p.size}）` : ''}在伺服器上沒有副本。未做任何變更。`
+        : '附件所在的儲存庫僅能在空間目前所屬的組織中存取。請先將空間或其附件移轉至 PetalBook 伺服器。',
   attachments_too_large: (p) =>
     p.inHistory
       ? `版本記錄中有檔案超過平台單一檔案${p.limit ? ` ${p.limit} ` : '大小'}的上限，移除目前附件無法解決。請聯絡管理員。`
@@ -247,7 +251,7 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   needs_mail: '尚未設定寄信，因此現在不能開啟。',
   welcome_space_unknown: '找不到這個可用作歡迎頁面的空間。請選擇本組織的一個共用空間。',
   welcome_too_large: '這個空間過大，不能用作歡迎頁面：最多 200 頁、50 MB 附件。',
-  needs_tenancy: '「多個組織」開關尚未開啟，因此暫時無法開啟此項。',
+  needs_tenancy: '「允許有多個組織」開關尚未開啟，因此暫時無法開啟此項。',
   slug_reserved: '這個名稱為保留名稱，請更換。',
   slug_taken: '這個地址已被佔用，請更換。',
   publishing_off: '這個空間未開啟公開頁面，請先到它的公開設定中開啟。',

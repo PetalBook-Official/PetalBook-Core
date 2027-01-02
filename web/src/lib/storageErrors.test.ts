@@ -65,6 +65,10 @@ describe('an attachment repository that cannot be read', () => {
     expect(text({ files: 3, bytes: 2048 })).not.toBe(moved)
     expect(text({ files: 3, bytes: 2048 })).toContain('3')
     expect(text({ files: 3, bytes: null })).not.toMatch(/null|undefined/)
+    // Another repository at its address is said the same way whatever is counted.
+    const replaced = text({ files: null, bytes: null, replaced: true })
+    expect([moved, text({ files: 3, bytes: 2048 })]).not.toContain(replaced)
+    expect(text({ files: 0, bytes: 0, replaced: true })).toBe(replaced)
   })
 })
 
