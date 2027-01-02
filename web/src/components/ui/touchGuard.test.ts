@@ -81,6 +81,7 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/todos/TodosPage.tsx': { max: 1, why: 'the line a to-do is added in, which holds its two buttons' },
   'components/todos/ReminderFields.tsx': { max: 1, why: 'the label row of the email checkbox' },
   'components/ui/date-grid.tsx': { max: 1, why: 'the days of a month, side by side with no room between them' },
+  'pages/auth/ConsentPage.tsx': { max: 1, why: 'rows of a block: the whole row is the label of its switch' },
   'pages/auth/LoginPage.tsx': {
     max: 1,
     why: 'the row that shows the address in place of its field: as tall as the fields of the same card',

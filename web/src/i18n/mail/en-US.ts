@@ -262,7 +262,7 @@ export const mailEn: MailMessages = {
   org: {
     tab: 'Mail',
     title: "The organization's own mail server",
-    help: "The organization's invitations and notices go through the SMTP server set here; with none, the setting below decides. Messages that verify an address or let someone in (registration, verification, password reset, welcome links) are always sent by the site. The server makes the connection, so only public addresses can be used, and always over an encrypted connection.",
+    help: "The organization's invitations and notices go through the SMTP server set here; with none, “Use the site’s mail when it has none” decides. Messages that verify an address or let someone in (registration, verification, password reset, welcome links) are always sent by the site. The server makes the connection, so only public addresses can be used, and always over an encrypted connection.",
     notAllowed:
       'The site has not turned on a mail server of its own for this organization, so it cannot be set up here.',
     loadFailed: 'Could not load the mail settings',
@@ -289,7 +289,7 @@ export const mailEn: MailMessages = {
     remove: 'Remove this mail server…',
     removeTitle: "Remove the organization's own mail server?",
     removeBody:
-      "Its settings and password are deleted. The organization's messages then follow the setting for borrowing the site's mail.",
+      "Its settings and password are deleted. The organization's messages then follow “Use the site’s mail when it has none”.",
     removeConfirm: 'Remove',
     removeCancel: 'Cancel',
     removed: 'Removed.',

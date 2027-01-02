@@ -144,7 +144,7 @@ jobs:
           has() { grep -qE "/($1)\$" <<< "$packages"; }
           go='"rest"' windows=
           if has 'engine/(space|gitstore|index)'; then go="$go,\"space\""; fi
-          if has engine/filestore; then go="$go,\"filestore\""; fi
+          if has engine/filestore; then go="$go,\"filestore-1\",\"filestore-2\""; fi
           if [ "$CODE" = true ]; then
             windows='"rest"'
             if has engine/space; then windows="$windows,\"space-1\",\"space-2\",\"space-3\""; fi
@@ -211,8 +211,8 @@ jobs:
           make lint SECRETS_RANGE="$range"
 
   # All the Go tests under the race detector. The tests need no web build:
-  # internal/webdist/dist holds only a placeholder. The Go tests in three groups,
-  # each on a runner of its own: engine/filestore alone, the other stores, and every
+  # internal/webdist/dist holds only a placeholder. The Go tests in four groups,
+  # each on a runner of its own: engine/filestore in two, the other stores, and every
   # other package (so a new one is never missed).
   go:
     name: go (${{ matrix.group }})
@@ -232,7 +232,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/go
         with:
-          cache-name: go-${{ matrix.group }}
+          cache-name: go-${{ startsWith(matrix.group, 'filestore-') && 'filestore' || matrix.group }}
       # The tests' files are in memory: the stores wait for the disk after every
       # write, and the runners' disks are slow at that.
       - name: make test
@@ -242,14 +242,20 @@ jobs:
           TMPDIR: /dev/shm
         run: |
           set -euo pipefail
+          run=.
           stores="./engine/space ./engine/filestore ./engine/gitstore ./engine/index"
           # shellcheck disable=SC2086 # the package list is split on purpose
           case "$GROUP" in
             space) pkgs=$(go list ./engine/space ./engine/gitstore ./engine/index | grep -xF "$PACKAGES" | tr '\n' ' ') ;;
-            filestore) pkgs=./engine/filestore ;;
+            filestore-*)
+              # Its tests are dealt out in turn, so each is in exactly one of the two groups.
+              pkgs=./engine/filestore
+              list=$(go test -race -list . $pkgs | grep -E '^(Test|Example|Fuzz)')
+              run="^($(awk -v n="${GROUP##*-}" 'NR % 2 + 1 == n' <<< "$list" | paste -sd '|'))\$\$"
+              echo "$GROUP: $(tr '|' '\n' <<< "$run" | wc -l) of $(wc -l <<< "$list") tests" ;;
             rest) pkgs=$(grep -vxF "$(go list $stores)" <<< "$PACKAGES" | tr '\n' ' ') ;;
           esac
-          make test PKGS="$pkgs" TESTFLAGS=-count=1
+          make test PKGS="$pkgs" TESTFLAGS="-count=1 -run='$run'"
 
   # The web tests in three parts, each on a runner of its own. A pull request runs those
   # that import something it changed, and every one that reads files itself (the

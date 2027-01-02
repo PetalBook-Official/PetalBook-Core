@@ -1,7 +1,7 @@
 import { FolderInput, ListChecks, MoreHorizontal, Tags, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
+import { FOLD, hideBefore, hideFrom, smallSquareFrom } from '@/components/layout/topBarFold'
 import { useBarFold } from '@/components/layout/TopBar'
 import { t } from '@/i18n'
 import { onButton } from '@/i18n/menuWords'
@@ -44,7 +44,7 @@ export function SelectionBar({
         <Button
           variant="ghost"
           size="sm"
-          className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
+          className={`${smallSquareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
           onClick={onSetField}
           disabled={!pagesOnly}
           title={pagesOnly ? onButton(t.manage.setField) : t.manage.pagesOnly}
@@ -58,7 +58,7 @@ export function SelectionBar({
         <Button
           variant="ghost"
           size="sm"
-          className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
+          className={`${smallSquareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
           onClick={onTags}
           disabled={!pagesOnly}
           title={pagesOnly ? onButton(t.manage.editTags) : t.manage.pagesOnly}
@@ -116,7 +116,7 @@ export function SelectionBar({
           size="sm"
           onClick={onMove}
           aria-label={onButton(t.manage.move)}
-          className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
+          className={`${smallSquareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
         >
           <FolderInput />
           <span className={hideFrom[FOLD.words]}>{onButton(t.manage.move)}</span>
@@ -127,7 +127,7 @@ export function SelectionBar({
         size="sm"
         onClick={onDelete}
         aria-label={onButton(t.manage.delete)}
-        className={`text-destructive hover:bg-destructive/10 hover:text-destructive ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
+        className={`text-destructive hover:bg-destructive/10 hover:text-destructive ${smallSquareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
       >
         <Trash2 />
         <span className={hideFrom[FOLD.words]}>{onButton(t.manage.delete)}</span>

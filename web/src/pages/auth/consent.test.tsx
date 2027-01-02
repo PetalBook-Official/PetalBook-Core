@@ -99,15 +99,14 @@ describe('the consent page', () => {
     await open({ clientName: 'Notes helper', redirectUri: 'http://localhost:7777/callback' })
     await settle(() => text().includes('Notes helper'), 'the page')
     expect(document.querySelector('h1')!.textContent).toBe(oa.consent.titleFor('Notes helper'))
-    expect(text()).toContain(oa.consent.nameNote)
+    expect(text()).toContain(oa.consent.unknown)
     expect(document.querySelector('[data-slot="consent-client"]')!.textContent).toContain('localhost:7777')
-    expect(text()).toContain(oa.consent.redirectHelp('localhost:7777'))
     expect(boxes()).toHaveLength(1)
     expect(boxes()[0].checked).toBe(true)
     expect(document.querySelector('[data-slot="punycode"]')).toBeNull()
     // Read is chosen to start with, and write is offered because it was asked for.
     expect(document.querySelector<HTMLSelectElement>('#consent-access')!.value).toBe('read')
-    expect(text()).toContain(oa.consent.signedInAs(MOCK_ADMIN.name ?? MOCK_ADMIN.username))
+    expect(text()).toContain(oa.consent.intro(MOCK_ADMIN.name ?? MOCK_ADMIN.username))
   })
 
   it('allows with the spaces and the access chosen, and goes to the address the server built', async () => {
@@ -197,6 +196,26 @@ describe('the consent page', () => {
     expect(decisions()[0].spaces).toHaveLength(2)
   })
 
+  it('shows a few spaces until all are asked for, with what is ticked kept, and No stands before Yes', async () => {
+    m = await mount(routes, {
+      entries: (server) => {
+        for (let i = 0; i < 12; i++) sharedSpace(server.data, 'editor', `Team ${i}`)
+        return [`/oauth/consent?req=${startAuthorization(server)}`]
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+    })
+    await settle(() => boxes().length === 3, 'the first three')
+    expect(boxes()[0].checked).toBe(true) // the person's own comes first
+    await click(boxes()[1])
+    await click(button(oa.consent.allSpaces(13)))
+    await settle(() => boxes().length === 13, 'all of them')
+    expect(boxes().filter((b) => b.checked)).toHaveLength(2)
+    expect(document.querySelector('[data-slot="list-search"]')).not.toBeNull()
+    const order = [...document.querySelectorAll('form button')].map((b) => b.textContent)
+    expect(order.slice(-2)).toEqual([oa.consent.deny, oa.consent.allow])
+  })
+
   it('says a request that is gone or never was is gone, without asking anything else', async () => {
     await open({}, '/oauth/consent?req=nope')
     await settle(() => text().includes(oa.consent.expired), 'the message')
@@ -214,9 +233,9 @@ describe('the consent page', () => {
     const form = document.querySelector('form')!
     expect(form.className).toMatch(/min-w-0/)
     expect(form.className).toMatch(/flex-col/)
-    for (const code of document.querySelectorAll('[data-slot="consent-client"] code'))
-      expect(code.className).toMatch(/break-all/)
-    expect(document.querySelector('[data-slot="consent-client"] dd.font-medium')!.className).toMatch(/break-words/)
+    const addresses = [...document.querySelectorAll('[data-slot="consent-client"] dd')]
+    expect(addresses.length).toBeGreaterThan(0)
+    for (const dd of addresses) expect(dd.className).toMatch(/break-all/)
     for (const b of [button(oa.consent.allow)!, button(oa.consent.deny)!])
       expect(b.className).not.toMatch(/(?:^|\s)w-full/)
   })
