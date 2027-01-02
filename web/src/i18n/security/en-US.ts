@@ -79,11 +79,11 @@ export const securityEn: SecurityMessages = {
     secretClearing: 'To be cleared',
     contexts: 'Where a captcha is asked',
     context: {
-      login: 'Sign in',
+      login: 'Sign-in',
       invite: 'Accepting an invite',
       setup: 'First-run setup',
       forgot: 'Password reset',
-      register: 'Registering',
+      register: 'Registration',
     },
   },
   lockout: {

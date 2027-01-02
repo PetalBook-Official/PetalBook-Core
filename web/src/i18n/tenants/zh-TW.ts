@@ -313,7 +313,7 @@ export const tenantsZhTW = {
     tightenedBy: '全網站設定為「只能更嚴」',
     stricterThan: (what: string) => `至少與 ${what} 同樣嚴格`,
     looserBlocked: '比全網站的值更寬鬆，不允許',
-    captchaForms: { login: '登入', forgot: '重設密碼', register: '註冊' } as Record<string, string>,
+    captchaForms: { login: '登入', forgot: '找回密碼', register: '註冊' } as Record<string, string>,
     captchaWhen: { always: '每次都需要', after_failures: '失敗若干次後' },
     captchaWhenLabel: '何時需要驗證碼',
     captchaFailuresLabel: '失敗多少次後需要驗證碼',

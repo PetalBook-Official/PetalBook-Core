@@ -310,7 +310,7 @@ export const tenantsZhCN = {
     tightenedBy: '全站设定为「只能更严」',
     stricterThan: (what: string) => `至少与 ${what} 同样严格`,
     looserBlocked: '比全站的值更宽松，不允许',
-    captchaForms: { login: '登录', forgot: '重置密码', register: '注册' } as Record<string, string>,
+    captchaForms: { login: '登录', forgot: '找回密码', register: '注册' } as Record<string, string>,
     captchaWhen: { always: '每次都需要', after_failures: '失败若干次后' },
     captchaWhenLabel: '何时需要验证码',
     captchaFailuresLabel: '失败多少次后需要验证码',

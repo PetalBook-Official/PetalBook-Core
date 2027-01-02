@@ -1,5 +1,7 @@
 import { AttachmentTypesValue } from './AttachmentTypes'
+import { t } from '@/i18n'
 import { typeWords } from '@/lib/typeWords'
+import { tsec } from '@/i18n/security'
 import {
   createContext,
   useCallback,
@@ -66,7 +68,8 @@ const TYPES_KEY = 'attachments.types'
 const valueKind = (s: { key: string; kind: SettingKind }) => (s.key === TYPES_KEY ? 'types' : s.kind)
 
 // A document with an editor of its own on this page (the others are edited where they belong).
-const DOC_EDITORS = new Set(['captcha.contexts'])
+const CAPTCHA_KEY = 'captcha.contexts'
+const DOC_EDITORS = new Set([CAPTCHA_KEY])
 
 // What a tenant's own layer writes of a value: for the captcha, only the forms an organization may ask (the invitation
 // and the setup are the site's, and the server refuses them).
@@ -78,6 +81,9 @@ function forTenant(key: string, value: unknown): unknown {
 
 // The most characters of a rule's note.
 export const NOTE_MAX = 200
+
+// The end of a name that a line may not be broken inside: its last word, or its last letter where there are no spaces.
+const lastWord = (name: string) => /(?:[A-Za-z0-9'’-]+|[\s\S])[)）.:]*$/.exec(name)?.[0] ?? name
 
 // What a lock or a restriction of the layer above says, as a sentence with its icon (never the color alone). A lock
 // names the value it holds when the key has one; a minimum and a restriction say what they ask.
@@ -695,18 +701,22 @@ export function SettingLine({
             id={titleId}
             className={`min-w-0 [overflow-wrap:anywhere] ${soft ? 'text-[0.9375rem]/5' : 'text-sm font-medium'}`}
           >
-            {name}
+            {soft && control && folds ? name.slice(0, -lastWord(name).length) : name}
             {soft && control && folds && (
-              <button
-                type="button"
-                data-slot="open-row"
-                aria-expanded={open}
-                aria-label={ts.details(name)}
-                onClick={() => setOpen(!open)}
-                className="ml-1 inline-flex cursor-pointer align-middle touch-hit rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                {arrow}
-              </button>
+              // The arrow goes to a second line only together with the last word.
+              <span className="whitespace-nowrap">
+                {lastWord(name)}
+                <button
+                  type="button"
+                  data-slot="open-row"
+                  aria-expanded={open}
+                  aria-label={ts.details(name)}
+                  onClick={() => setOpen(!open)}
+                  className="ml-1 inline-flex cursor-pointer align-middle touch-hit rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  {arrow}
+                </button>
+              </span>
             )}
           </span>
           {marks}
@@ -1009,7 +1019,11 @@ export function SiteRow({
       undoDisabled={saving}
       onUndo={() => clear()}
       rule={!quiet && ruled && !s.ownPeopleOnly ? ruleWord(s.kind, lower) : undefined}
-      value={doc ? '' : (extra?.words?.(value) ?? (quiet ? plainValue(s, value) : valueText(s, value)))}
+      value={
+        doc && !DOC_EDITORS.has(s.key)
+          ? ''
+          : (extra?.words?.(value) ?? (doc ? floorText(s, value) : quiet ? plainValue(s, value) : valueText(s, value)))
+      }
       control={onLine ? editor : undefined}
       help={help ?? extra?.help ?? ts.helps[s.key]}
       message={message}
@@ -1070,6 +1084,17 @@ export function SiteRow({
   )
 }
 
+const capitalized = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
+
+// The forms a captcha is asked of, by name.
+function captchaWords(v: unknown): string {
+  const doc = (v ?? {}) as Record<string, { on?: boolean } | undefined>
+  const on = Object.entries(tsec.captcha.context)
+    .filter(([form]) => doc[form]?.on)
+    .map(([, name]) => name)
+  return on.length === 0 ? ts.notSet : on.join(t.files.types.sep)
+}
+
 // A value in words, for "at least as strict as …".
 function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   // Nothing and zero do not mean "no limit" for every number.
@@ -1078,7 +1103,9 @@ function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   if (v === 0 && own?.zero) return own.zero
   if (v === null || v === undefined) return ts.none
   if (typeof v === 'boolean') return v ? ts.on : ts.off
-  if (s.key === TYPES_KEY && Array.isArray(v)) return v.includes('*') ? ts.types.all : typeWords(v as string[])
+  if (s.key === TYPES_KEY && Array.isArray(v))
+    return v.includes('*') ? ts.types.all : capitalized(typeWords(v as string[]))
+  if (s.key === CAPTCHA_KEY) return captchaWords(v)
   if (Array.isArray(v)) return v.map((x) => ts.choices[s.key]?.[x] ?? x).join(', ')
   if (typeof v === 'number' && isSizeKey(s.key)) return formatBytes(v)
   if (typeof v === 'number') return amount(UNITS[s.key], v)
@@ -1320,7 +1347,10 @@ export function TenantRow({
       undoDisabled={saving}
       onUndo={() => clear()}
       rule={fixed ? undefined : ruleWord(s.kind, lower)}
-      value={extra?.words?.(now) ?? (s.kind === 'doc' ? '' : plainValue(s, now))}
+      value={
+        extra?.words?.(now) ??
+        (DOC_EDITORS.has(s.key) ? floorText(s, forTenant(s.key, now)) : s.kind === 'doc' ? '' : plainValue(s, now))
+      }
       muted={follow || fixed}
       held={fixed}
       help={ts.helps[s.key]}
