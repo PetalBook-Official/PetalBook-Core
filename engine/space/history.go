@@ -20,8 +20,9 @@ type HistoryItem struct {
 	Author string
 	Path   string
 	// Via is "token" or "mcp" for a change made with an API token or through
-	// MCP, and "offline" for one made on a device in a copy of the space (its
-	// Changed-via trailer), "" otherwise.
+	// MCP, "offline" for one made on a device in a copy of the space, and "link"
+	// for one by somebody without an account (its Changed-via trailer), ""
+	// otherwise.
 	Via string
 	// Rev is the rev of the file in that version; "" for a deletion.
 	Rev string
@@ -345,6 +346,8 @@ func viaName(trailer string) string {
 		return "mcp"
 	case ViaOffline:
 		return ViaOffline
+	case ViaLink:
+		return ViaLink
 	}
 	return ""
 }

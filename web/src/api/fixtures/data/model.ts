@@ -62,7 +62,7 @@ export interface VersionRec {
   time: number
   author: string
   change: 'add' | 'edit' | 'move' | 'delete'
-  via?: 'mcp' | 'token' | 'offline'
+  via?: 'mcp' | 'token' | 'offline' | 'link'
   path: string
   meta: PageMeta
   body: string

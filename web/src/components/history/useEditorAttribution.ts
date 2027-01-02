@@ -23,6 +23,9 @@ export type AttributionState =
 
 // The key under which the pseudo-version "current content" is told apart from a commit.
 export const CURRENT_EDITOR = '\u0000current'
+// And the one of everybody without an account, whom no member's name may be taken for.
+export const GUEST_EDITOR = '\u0000guest'
+const editorOf = (v: HistoryItem) => (v.via === 'link' ? GUEST_EDITOR : v.author)
 
 const EMPTY: Node = { type: 'doc', content: [{ type: 'paragraph' }] }
 
@@ -41,7 +44,7 @@ export interface AttributionInput {
 export function stepsOf(versions: HistoryItem[]): { steps: HistoryItem[]; several: boolean } {
   // A move changes the path alone.
   const steps = versions.filter((v) => v.change !== 'move')
-  return { steps, several: new Set(steps.map((v) => v.author)).size > 1 }
+  return { steps, several: new Set(steps.map(editorOf)).size > 1 }
 }
 
 export function useEditorAttribution(a: AttributionInput): AttributionState {
@@ -88,7 +91,7 @@ export function useEditorAttribution(a: AttributionInput): AttributionState {
         return parse(item.commit, { meta: v.meta, body: v.body })
       }
     const list: RangeStep[] = stepsOf(latest.current.versions).steps.map((item) => ({
-      editor: item.author,
+      editor: editorOf(item),
       at: item.time,
       load: load(item),
     }))

@@ -8789,7 +8789,8 @@ file in that version. `change` is `add`, `edit` (content changed), `move`
 (only the path changed) or `delete`. A version in which the page was deleted
 has no `rev`. `via` is `mcp` or `token` for a commit made through MCP or with an API
 token (its `Changed-via` trailer, see "MCP"), `offline` for a change that a device made
-in its copy of the space ("Offline copies: the routes of a device"), and absent otherwise.
+in its copy of the space ("Offline copies: the routes of a device"), `link` for a change by
+somebody without an account ("Editing without signing in"), and absent otherwise.
 
 #### `GET /api/spaces/{space}/pages/{id}/versions/{commit}`
 
@@ -18072,7 +18073,7 @@ Changed-via: MCP
 
 A change made on `/api` with an API token ends with `Changed-via: API token`
 in the same way. History items carry `"via": "mcp"` or `"via": "token"` for
-such commits (absent otherwise), in `GET …/history` and in `page_history`.
+such commits, in `GET …/history` (which has its other values) and in `page_history`.
 
 ### Page item
 

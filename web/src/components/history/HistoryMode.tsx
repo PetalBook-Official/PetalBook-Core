@@ -39,10 +39,11 @@ import { useLayer } from '@/lib/layers'
 import { useMainBelow } from '@/hooks/use-main-width'
 import { absoluteTime, clockTime, shortDate } from '@/lib/time'
 import { t } from '@/i18n'
+import { tgu } from '@/i18n/guests'
 import { errorText } from '@/lib/storageErrors'
 import { DiffView } from './DiffView'
 import { whenText } from './diffExtension'
-import { CURRENT_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttribution'
+import { CURRENT_EDITOR, GUEST_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttribution'
 import { HeaderChanges } from './HeaderChanges'
 import { Legend } from './Legend'
 import { RawDiff } from './RawDiff'
@@ -211,9 +212,10 @@ export default function HistoryMode({
   const colored = useMemo<Colored | null>(() => {
     if (attribution.status !== 'ready' || !result || (several && members.isPending)) return null
     const people = attribution.result.editors.map((key) => {
-      const name = key === CURRENT_EDITOR ? t.history.currentContent : key
-      const same = key === CURRENT_EDITOR ? [] : (members.data?.members ?? []).filter((m) => m.name === key)
-      return { name, id: same.length === 1 ? same[0].userId : undefined }
+      if (key === CURRENT_EDITOR) return { name: t.history.currentContent, id: undefined }
+      if (key === GUEST_EDITOR) return { name: tgu.author, id: undefined }
+      const same = (members.data?.members ?? []).filter((m) => m.name === key)
+      return { name: key, id: same.length === 1 ? same[0].userId : undefined }
     })
     const colors = editorColors(people)
     const tinted = tintDiff(
