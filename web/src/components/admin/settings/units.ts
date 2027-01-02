@@ -85,6 +85,15 @@ export const UNITS: Readonly<Record<string, Unit>> = Object.fromEntries([
 // The keys whose numbers are a length of time: a stricter value of theirs is a shorter one.
 export const isTime = (key: string) => ['days', 'minutes', 'hours'].includes(UNITS[key] ?? '')
 
+// The keys whose 0 is "none of it", the strictest value, and not "no limit".
+export const ZERO_IS_NONE: ReadonlySet<string> = new Set([
+  'storage.remotes.graceDays',
+  'storage.assets.graceDays',
+  'storage.target.createsPerHour',
+  'storage.pinnedBytes',
+  'orgCreation.perPerson',
+])
+
 // `null` is no limit (or, for a key that says so, the rule above it); 0 is what some keys say it with.
 export const USUAL: Readonly<Record<string, readonly (number | null)[]>> = {
   'sessions.idleDays': [7, 14, 30, 90],

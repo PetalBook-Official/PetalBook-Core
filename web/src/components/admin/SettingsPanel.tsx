@@ -26,7 +26,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented, type SegmentedOption } from '@/components/ui/segmented'
 import { SizeInput } from '@/components/ui/size-input'
 import { amount, UsualValue } from './settings/UsualValue'
-import { isTime, UNITS, USUAL } from './settings/units'
+import { isTime, UNITS, USUAL, ZERO_IS_NONE } from './settings/units'
 import { SIZE_UNIT_BYTES, formatBytes, isSizeKey } from '@/lib/bytes'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
@@ -1282,7 +1282,7 @@ export function TenantRow({
   const most = reason?.mode === 'restrict' ? reason.max : undefined
   const blocked = (n: number | null) => {
     if (looser?.(n)) return ts.looserBlocked
-    const unlimited = n === null || (n === 0 && ts.emptyValues[s.key]?.zero !== undefined)
+    const unlimited = n === null || (n === 0 && ts.emptyValues[s.key]?.zero !== undefined && !ZERO_IS_NONE.has(s.key))
     return most !== undefined && (unlimited || n! > most) ? ts.overMax(floorText(s, most)) : undefined
   }
   // No limit is written as nothing, which follows the level above: offered only where that has none. One who is not told
