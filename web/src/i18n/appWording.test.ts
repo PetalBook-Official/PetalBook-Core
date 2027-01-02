@@ -57,6 +57,7 @@ const allowed: Record<string, string> = {
   'app.exporting.unavailable': 'no app shows it: an app either prints or has its own text',
   'admin.daily.languagesHelp': own,
   'storageTarget.noInstallations': own,
+  'storage.admin.cache.automatic': own,
   'admin.daily.linesHelp': own,
   'app.pageMenu.keywords.newTab': searchWords,
 }

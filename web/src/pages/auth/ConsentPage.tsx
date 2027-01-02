@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSession } from '@/api/hooks'
@@ -17,10 +18,9 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { t } from '@/i18n'
 import { oa } from '@/i18n/oauth'
 import { ttp } from '@/i18n/thirdParty'
-import { Checkbox } from '@/components/ui/checkbox'
-import { ListEnd, ListSearch, ShowAll, useLongList } from '@/components/ui/long-list'
+import { Switch } from '@/components/ui/switch'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { ScrollDown } from '@/components/ui/scroll-down'
-import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // Where the browser goes when the person has decided: the client's own address
 // (a code, or an error), which the server built.
@@ -29,6 +29,10 @@ const leaveTo = (url: string) => window.location.assign(url)
 // Why something cannot be chosen; a reason a request does not give is read as the plain one.
 const why = (reason: ThirdPartyReason) =>
   (ttp.consent.reasons as Partial<Record<ThirdPartyReason, string>>)[reason] ?? ttp.consent.reasons.third_party_off
+
+// The pale blocks of the page and a row in one, as in the settings.
+const BLOCK = 'min-w-0 rounded-xl bg-muted/60 py-1 text-sm'
+const ROW = 'flex min-h-10 min-w-0 items-center justify-between gap-4 px-3 pointer-coarse:min-h-11'
 
 // How many spaces are shown before "View all".
 const FEW = 3
@@ -269,12 +273,15 @@ function ConsentForm({
         {most === 'off' ? (
           <p className="text-sm text-muted-foreground">{why(place?.reason ?? 'third_party_off')}</p>
         ) : canWrite ? (
-          <div className="grid min-w-0">
-            <div className="flex min-w-0 items-center justify-between gap-4">
-              <Label htmlFor="consent-access">{oa.consent.access}</Label>
+          <div className={BLOCK}>
+            <div className={ROW}>
+              <Label htmlFor="consent-access" className="shrink-0">
+                {oa.consent.access}
+              </Label>
               <NativeSelect
                 id="consent-access"
-                className="w-auto"
+                wrapperClassName="-mr-2 w-auto"
+                className="border-transparent text-muted-foreground dark:bg-transparent"
                 value={access}
                 onChange={(e) => setAccess(e.target.value as TokenAccess)}
                 aria-describedby="consent-access-help"
@@ -285,9 +292,9 @@ function ConsentForm({
                 </option>
               </NativeSelect>
             </div>
-            <div id="consent-access-help" className="text-xs text-muted-foreground">
+            <div id="consent-access-help" className="px-3 text-xs text-muted-foreground">
               <Reveal open={!writable || access === 'write'}>
-                <p className="pt-1.5">{writable ? oa.consent.writeHelp : why(place?.reason ?? 'third_party_read')}</p>
+                <p className="pb-2">{writable ? oa.consent.writeHelp : why(place?.reason ?? 'third_party_read')}</p>
               </Reveal>
             </div>
           </div>
@@ -306,33 +313,40 @@ function ConsentForm({
               {all && list.search && (
                 <ListSearch value={list.query} onChange={list.setQuery} label={oa.consent.searchSpaces} />
               )}
-              <ScrollDown both className={all ? 'max-h-64' : ''}>
-                <ul className="grid min-w-0 gap-1.5 pointer-coarse:gap-0">
-                  {(all ? list.shown : few).map((s) => (
-                    <li key={s.id} className="min-w-0">
-                      <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
-                        <Checkbox
-                          className={CHECK_LINE}
-                          checked={chosen.has(s.id)}
-                          disabled={!s.canExport || s.access === 'off'}
-                          onChange={() => toggle(s.id)}
-                        />
-                        <span className="min-w-0 break-words">
-                          {s.name}
-                          {spaceNote(s) && <span className="block text-xs text-muted-foreground">{spaceNote(s)}</span>}
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </ScrollDown>
+              <div className={`${BLOCK} empty:hidden`}>
+                <ScrollDown both className={all ? 'max-h-64' : ''}>
+                  <ul className="min-w-0">
+                    {(all ? list.shown : few).map((s) => (
+                      <li key={s.id} className="min-w-0">
+                        <label className={`${ROW} cursor-pointer has-data-disabled:cursor-default`}>
+                          <span className="min-w-0 py-1 break-words">
+                            {s.name}
+                            {spaceNote(s) && (
+                              <span className="block text-xs text-muted-foreground">{spaceNote(s)}</span>
+                            )}
+                          </span>
+                          <Switch
+                            checked={chosen.has(s.id)}
+                            disabled={!s.canExport || s.access === 'off'}
+                            onCheckedChange={() => toggle(s.id)}
+                          />
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollDown>
+                {!all && few.length < offered.length && (
+                  <button
+                    type="button"
+                    className={`${ROW} w-full cursor-pointer rounded-xl text-left text-muted-foreground outline-none hover:bg-foreground/[0.03] keys:focus-visible:ring-2 keys:focus-visible:ring-ring/50`}
+                    onClick={() => setAll(true)}
+                  >
+                    {oa.consent.allSpaces(offered.length)}
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+                  </button>
+                )}
+              </div>
               {all && <ListEnd none={list.none} next={0} onMore={list.showMore} />}
-              {!all && few.length < offered.length && (
-                // Its words begin where the names do.
-                <div className="pl-[13px] pointer-coarse:pl-[15px]">
-                  <ShowAll onClick={() => setAll(true)}>{oa.consent.allSpaces(offered.length)}</ShowAll>
-                </div>
-              )}
             </>
           )}
           {offered.length > 0 && open.length === 0 && (
