@@ -478,6 +478,7 @@ export const tenantsEn: TenantsMessages = {
       apps: 'PetalBook apps',
       thirdParty: 'Third-party apps and tokens',
       retention: 'Retention',
+      guests: 'Editing by guests',
     },
     values: {
       all: 'All',
@@ -760,6 +761,11 @@ export const tenantsEn: TenantsMessages = {
       'sharing.spaceDefault': 'General access of a new space',
       'sharing.newPeoplePerHour': 'New people one person may share pages with in an hour',
       'sharing.peoplePerPage': 'People one page may be shared with by name',
+      'sharing.guestEdit': 'People may edit pages without signing in',
+      'sharing.guest.perPage': 'Most guests editing one page at once',
+      'sharing.guest.writesPerHour': 'Most writes by guests in one space an hour',
+      'sharing.guest.editors': 'Most guests editing at once on the whole site',
+      'sharing.guest.logDays': 'How long the record of guests’ edits is kept',
       'people.showEmails': 'People of an organization see each other’s email address',
       'people.homeSearch': 'Finding people outside organizations',
       'exports.members': 'Who may export pages, folders and spaces',
@@ -864,6 +870,16 @@ export const tenantsEn: TenantsMessages = {
         'Counts people and email addresses newly shared with, and usernames looked up. An organization can only set a lower number.',
       'sharing.peoplePerPage':
         'Counts the people added by name and the invitations that wait. People over a lowered number stay.',
+      'sharing.guestEdit':
+        'On: space managers may let anyone with the link edit the text, unless “Who may be allowed to edit” is tightened. Off: guests can only read at once, until it is on again.',
+      'sharing.guest.perPage':
+        'At the limit, new guests can usually only read. At most as many of their texts can wait to be written.',
+      'sharing.guest.writesPerHour':
+        'Beyond it, changes by guests are kept and written later; nothing is lost. Unused writes add up, to twice this number at most.',
+      'sharing.guest.editors':
+        'At the limit, new guests can usually only read. At most as many of their texts can wait to be written.',
+      'sharing.guest.logDays':
+        'After this, the records are deleted. They have the page, the time and the IP address of the guest, which only site administrators see.',
       'people.showEmails':
         'Off: where people are chosen or listed, only usernames are shown. People outside the organization never see an address.',
       'people.homeSearch':

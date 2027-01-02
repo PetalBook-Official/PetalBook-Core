@@ -5,10 +5,9 @@ import { useTenantSettings } from '@/api/admin'
 import { known, usePresences, type Known } from '@/lib/known'
 import { useLeavesOutHeld } from '@/lib/siteLimit'
 import type { AdminSection } from '@/lib/urls'
-import { nothingToChoose } from '../SettingsPanel'
+import { leftOut } from './leftOut'
 import { orgPlace, ORG_FORM } from './places'
 import { tenantRows } from './rows'
-import { thirdPartyNothing } from './thirdPartyRows'
 
 // The sections whose last tab is an organization's settings of them (adminNav).
 const SECTIONS = ['users', 'spaces', 'storage', 'exports', 'security', 'audit', 'reports', 'feedback'] as const
@@ -32,9 +31,7 @@ export function useSettingsShown(
   const leavesOut = useLeavesOutHeld()
   const all = q.data?.settings
   const lines = all
-    ? tenantRows(all).filter(
-        (s) => (emergency || !ORG_FORM.has(s.key)) && !(leavesOut && (nothingToChoose(s) || thirdPartyNothing(s, all))),
-      )
+    ? tenantRows(all).filter((s) => (emergency || !ORG_FORM.has(s.key)) && !(leavesOut && leftOut(s, all)))
     : undefined
   const answers: Record<string, boolean | undefined> = {}
   for (const section of SECTIONS)

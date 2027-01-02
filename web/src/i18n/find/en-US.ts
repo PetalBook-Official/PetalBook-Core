@@ -152,6 +152,7 @@ export const findEn: FindMessages = {
     'spaces/all': 'All spaces workspace',
     'spaces/deleted': 'Deleted trash restore recycle bin',
     'storage/manage': 'Storage management repositories files cleanup',
+    'spaces/guests': 'anonymous held paused full clear',
     'storage/usage': 'usage capacity quota budget limit disk Usage and waits usage capacity queue',
     'storage/pending': 'not done prolong last day move deadline To move move migrate',
     'storage/connections':

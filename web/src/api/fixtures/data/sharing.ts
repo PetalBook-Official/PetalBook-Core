@@ -57,7 +57,7 @@ interface Rule {
   options?: unknown[]
 }
 // A setting as the organization has it: the site's value and rule, then its own unless the site locked it.
-function settingOf(d: FixtureData, tenant: string, key: string): Rule {
+export function settingOf(d: FixtureData, tenant: string, key: string): Rule {
   const site = d.admin.settings.find((s) => s.key === key)!.site
   const own = d.admin.tenantRules[tenant]?.[key]
   const out: Rule = {

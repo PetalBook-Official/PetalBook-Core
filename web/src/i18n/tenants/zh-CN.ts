@@ -452,6 +452,7 @@ export const tenantsZhCN = {
       apps: 'PetalBook 应用',
       thirdParty: '第三方应用与令牌',
       retention: '保留时间',
+      guests: '访客编辑',
     },
     values: {
       all: '全部',
@@ -728,6 +729,11 @@ export const tenantsZhCN = {
       'sharing.spaceDefault': '新空间的常规访问权限',
       'sharing.newPeoplePerHour': '每人每小时最多可新分享的人数',
       'sharing.peoplePerPage': '每个页面最多可按姓名分享的人数',
+      'sharing.guestEdit': '不登录也可以编辑页面',
+      'sharing.guest.perPage': '每个页面最多几位访客同时编辑',
+      'sharing.guest.writesPerHour': '每个空间每小时最多写入几次访客的更改',
+      'sharing.guest.editors': '全站最多几位访客同时编辑',
+      'sharing.guest.logDays': '访客编辑记录保留多久',
       'people.showEmails': '组织成员可以看到彼此的邮箱地址',
       'people.homeSearch': '查找组织之外的用户',
       'exports.members': '谁可以导出页面、文件夹和空间',
@@ -814,6 +820,14 @@ export const tenantsZhCN = {
       'sharing.maxEdit': '超出范围的编辑权限会变成只能阅读。空间成员不受影响。',
       'sharing.newPeoplePerHour': '新分享的用户、邮箱地址和按用户名的查找都计入。组织只能设得更低。',
       'sharing.peoplePerPage': '按姓名添加的用户和等待中的邀请都计入。降低后，已经超出的用户会保留。',
+      'sharing.guestEdit':
+        '开启后，管理空间的人可以让持有链接的任何人直接编辑正文，前提是「最多可允许谁编辑」没有收紧。关闭后，访客立即只能阅读，重新开启后恢复。',
+      'sharing.guest.perPage': '达到后，新的访客一般只能阅读。等待写入的访客文字也最多这么多份。',
+      'sharing.guest.writesPerHour':
+        '超过后，访客的更改会保留，稍后写入，不会丢失。没用完的次数可以累积，最多到这个数的两倍。',
+      'sharing.guest.editors': '达到后，新的访客一般只能阅读。等待写入的访客文字也最多这么多份。',
+      'sharing.guest.logDays':
+        '到期后，记录会删除。记录包含页面、时间和访客的 IP 地址，只有站点管理员可以看到 IP 地址。',
       'people.showEmails': '关闭后，选择和列出用户的地方只显示用户名。组织以外的人始终看不到邮箱地址。',
       'people.homeSearch':
         '决定个人主场的用户搜索会列出哪些人。输入完整的 @用户名或已验证的邮箱地址，始终可以找到对方。',

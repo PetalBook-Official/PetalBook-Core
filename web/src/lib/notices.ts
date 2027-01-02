@@ -19,6 +19,7 @@ export const ORDER = [
   'storage',
   'device',
   'settings',
+  'guest-texts',
   'source-problem',
   'stale-source',
   'kept',

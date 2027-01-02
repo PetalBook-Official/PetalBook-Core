@@ -13,15 +13,16 @@ export const pageSharingEn: PageSharingMessages = {
   about: {
     members: 'Only members of the space and people added here can open it.',
     organization: (org) => `Everyone in ${org} can open it by its address.`,
-    signedIn: (org) => `Accounts on this server that have the link, and everyone in ${org}.`,
-    signedInNoOrg: 'Accounts on this server that have the link.',
+    signedIn: (org) => `Any account on this server is enough. Everyone in ${org} can open it too.`,
+    signedInNoOrg: 'Any account on this server is enough.',
     anyone: 'No sign-in needed.',
   },
   // In the menu of who.
   aboutEdit: {
     organization: (org) => `Everyone in ${org} can open and edit it by its address.`,
-    signedIn: (org) => `Accounts on this server that have the link can edit, and so can everyone in ${org}.`,
-    signedInNoOrg: 'Accounts on this server that have the link can edit.',
+    signedIn: (org) => `They can edit with any account on this server. So can everyone in ${org}.`,
+    signedInNoOrg: 'They can edit with any account on this server.',
+    anyone: 'The text can be edited without signing in.',
   },
   signedInAbout: 'Needs an account on this server.',
   linkSteps: 'Only people who manage this space can choose this.',
@@ -150,13 +151,13 @@ export const pageSharingEn: PageSharingMessages = {
       confirm: 'Share',
     },
     signedIn: {
-      title: 'Share with anyone who has the link?',
-      text: 'Any account on this server that has the link can read this page and the files it uses. The link can be passed on.',
+      title: 'Share with anyone signed in with the link?',
+      text: 'Anyone signed in with the link can read this page and the files it uses. Any account on this server is enough. The link can be passed on.',
       confirm: 'Turn on link',
     },
     anyone: {
       title: 'Share without sign-in?',
-      text: 'Anyone who has the link can read this page and the files it uses, without signing in. The link can be passed on.',
+      text: 'Anyone with the link can read this page and the files it uses, without signing in. The link can be passed on.',
       confirm: 'Turn on link',
     },
     organizationEdit: {
@@ -164,8 +165,12 @@ export const pageSharingEn: PageSharingMessages = {
       text: (org) => `Everyone in ${org} can read and change this page, by its address.`,
     },
     signedInEdit: {
-      title: 'Let anyone who has the link edit?',
-      text: 'Any account on this server that has the link can read and change this page. The link can be passed on.',
+      title: 'Let anyone signed in with the link edit?',
+      text: 'Anyone signed in with the link can read and change this page. Any account on this server is enough. The link can be passed on.',
+    },
+    anyoneEdit: {
+      title: 'Let anyone edit without signing in?',
+      text: 'Anyone with the link can read this page and the files it uses, and change its text, without signing in. The link can be passed on.',
     },
     allow: 'Allow',
     everyoneEdit: (org) => `So can everyone in ${org}.`,

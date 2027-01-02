@@ -15,6 +15,7 @@ export const FOLDS = [
   'archive',
   'protection',
   'apps',
+  'guests',
   'thirdParty',
   'retention',
 ] as const
@@ -82,6 +83,7 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
     first: [
       'sharing.maxOpen',
       'sharing.maxEdit',
+      'sharing.guestEdit',
       'sharing.spaceDefault',
       'publishing.site',
       'publishing.githubPages',
@@ -90,6 +92,7 @@ export const SITE_TABS: Partial<Record<AdminSection, TabGroups>> = {
       'sharing.peoplePerPage',
       'features.offline',
     ],
+    guests: ['sharing.guest.perPage', 'sharing.guest.writesPerHour', 'sharing.guest.editors', 'sharing.guest.logDays'],
   },
   storage: {
     first: [

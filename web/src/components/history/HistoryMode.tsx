@@ -39,10 +39,11 @@ import { useLayer } from '@/lib/layers'
 import { useMainBelow } from '@/hooks/use-main-width'
 import { absoluteTime, clockTime, shortDate } from '@/lib/time'
 import { t } from '@/i18n'
+import { tgu } from '@/i18n/guests'
 import { errorText } from '@/lib/storageErrors'
 import { DiffView } from './DiffView'
 import { whenText } from './diffExtension'
-import { CURRENT_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttribution'
+import { CURRENT_EDITOR, GUEST_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttribution'
 import { HeaderChanges } from './HeaderChanges'
 import { Legend } from './Legend'
 import { RawDiff } from './RawDiff'
@@ -50,6 +51,7 @@ import { StopButtons, useStops } from './stops'
 import { VersionList, describeVersion } from './VersionList'
 import { HISTORY_COLUMN } from '@/components/layout/frames'
 import { ScrollDown } from '@/components/ui/scroll-down'
+import { authorOf } from './authorOf'
 
 type Mode = 'previous' | 'current' | 'pick'
 const CURRENT = 'current'
@@ -210,9 +212,10 @@ export default function HistoryMode({
   const colored = useMemo<Colored | null>(() => {
     if (attribution.status !== 'ready' || !result || (several && members.isPending)) return null
     const people = attribution.result.editors.map((key) => {
-      const name = key === CURRENT_EDITOR ? t.history.currentContent : key
-      const same = key === CURRENT_EDITOR ? [] : (members.data?.members ?? []).filter((m) => m.name === key)
-      return { name, id: same.length === 1 ? same[0].userId : undefined }
+      if (key === CURRENT_EDITOR) return { name: t.history.currentContent, id: undefined }
+      if (key === GUEST_EDITOR) return { name: tgu.author, id: undefined }
+      const same = (members.data?.members ?? []).filter((m) => m.name === key)
+      return { name: key, id: same.length === 1 ? same[0].userId : undefined }
     })
     const colors = editorColors(people)
     const tinted = tintDiff(
@@ -328,7 +331,7 @@ export default function HistoryMode({
       )}
       {items.map((i) => (
         <option key={i.commit} value={i.commit}>
-          {when(i.time)} · {i.author} · {describeVersion(i, undefined).kind}
+          {when(i.time)} · {authorOf(i)} · {describeVersion(i, undefined).kind}
         </option>
       ))}
     </>
@@ -351,7 +354,7 @@ export default function HistoryMode({
             <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
               <History className="size-4 shrink-0 text-muted-foreground" />
               <h1 className="truncate font-medium @max-xl:sr-only">
-                {selItem ? `${whenShort(selItem.time)} · ${selItem.author}` : t.history.open}
+                {selItem ? `${whenShort(selItem.time)} · ${authorOf(selItem)}` : t.history.open}
               </h1>
             </div>
             {view === 'rendered' && result && stops.count > 0 && (
@@ -610,7 +613,7 @@ function Summary({
   const against = mode === 'previous' ? (base ? when(base.time) : null) : null
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-      <span className="font-medium">{`${when(item.time)} · ${item.author} · ${kind}`}</span>
+      <span className="font-medium">{`${when(item.time)} · ${authorOf(item)} · ${kind}`}</span>
       {mode === 'previous' && (
         <span className="text-muted-foreground">
           {against ? t.fmt.labeled(t.history.modes.previous, against) : t.history.firstVersion}
@@ -733,7 +736,7 @@ function RestoreDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{h.restoreTitle}</AlertDialogTitle>
           <AlertDialogDescription>
-            {info ?? (item ? h.restoreDescription(when(item.time), item.author) : '')}
+            {info ?? (item ? h.restoreDescription(when(item.time), authorOf(item)) : '')}
           </AlertDialogDescription>
           {!info && unsaved && <p className="text-sm font-medium text-warning">{h.restoreUnsaved}</p>}
         </AlertDialogHeader>

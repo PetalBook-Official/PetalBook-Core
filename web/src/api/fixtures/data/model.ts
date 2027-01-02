@@ -62,7 +62,7 @@ export interface VersionRec {
   time: number
   author: string
   change: 'add' | 'edit' | 'move' | 'delete'
-  via?: 'mcp' | 'token' | 'offline'
+  via?: 'mcp' | 'token' | 'offline' | 'link'
   path: string
   meta: PageMeta
   body: string
@@ -400,6 +400,9 @@ export interface FixtureData {
   accountMade: { owner: string; at: string }[]
   // The links this browser opened without an account (the server keeps a cookie for each page).
   passes: string[]
+  // Editing without an account: whether the picture question is put first (its answer is `petal`), a refusal that
+  // stands (`reason` of `guest_limit`), and the pages (`space/page`) this browser has a place on.
+  guests: { asks: boolean; refuses: string; places: string[] }
   // Counters for ids and versions, so a run is repeatable.
   counter: number
   // What a route appended: mail a person would be sent, and the like.
@@ -613,6 +616,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     myExports: [],
     accountMade: [],
     passes: [],
+    guests: { asks: false, refuses: '', places: [] },
     counter: 0,
     sent: { mail: [] },
   }

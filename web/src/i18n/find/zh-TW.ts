@@ -150,6 +150,7 @@ export const findZhTW = {
     'spaces/all': '全部空間 知識庫 工作區',
     'spaces/deleted': '已刪除 資源回收筒 還原',
     'storage/manage': '儲存管理 儲存庫 檔案 清理',
+    'spaces/guests': '訪客 匿名 暫停 已滿 清除',
     'storage/usage': '用量 佔用 容量 配額 預算 上限 磁碟 用量與等待 佔用 容量 排隊',
     'storage/pending': '尚未完成 延長期限 移動 最後一天 待移轉 移轉 移轉',
     'storage/connections':

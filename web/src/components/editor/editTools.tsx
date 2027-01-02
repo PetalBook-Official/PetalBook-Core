@@ -341,7 +341,7 @@ export function useEditTools(
     }),
     item('rule', t.slash.items.rule, slash('rule'), !s.canRule, () => run().setHorizontalRule().run()),
     item('page', t.slash.items.page, slash('page'), !s.canInline, () => run().insertContent('[[').run()),
-    item('file', t.slash.items.file, slash('file'), !s.canInline, () => pickers.pickFile()),
+    item('file', t.slash.items.file, slash('file'), !s.canInline || !pickers.pickFile, () => pickers.pickFile?.()),
     item('math', t.slash.items.math, slash('math'), !s.canMath, () => void insertMathInline(editor)),
     item('mathBlock', t.slash.items.mathBlock, slash('mathBlock'), !s.canMathBlock, () => void insertMathBlock(editor)),
     item('footnote', t.slash.items.footnote, slash('footnote'), !s.canFootnote, () => void insertFootnote(editor)),

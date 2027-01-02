@@ -137,6 +137,7 @@ function probes(fx: FixtureServer): Call[] {
   const P = `/api/spaces/default/pages/${page.id}`
   const olive = fx.data.auth.users.find((u) => u.username === 'olive')!
   const group = fx.data.admin.groups[0]
+  const me = fx.data.auth.signedIn
   const rev = () => fx.call('GET', P).body.rev as string
   const sharedRev = () => fx.call('GET', SHARED).body.rev as string
   const meta = () => fx.call('GET', P).body.meta as Record<string, unknown>
@@ -409,7 +410,26 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', `${SHARED}/assets?name=a.txt`, 'words'],
     ['PUT', `${SHARED}/draft`, () => ({ prev: '', baseRev: sharedRev(), body: 'Another draft' })],
     ['DELETE', `${SHARED}/draft`],
-    ['PUT', '/api/spaces/default/pin'],
+    [
+      'POST',
+      `${SHARED}/guest`,
+      () => {
+        const s = fx.data.spaces.find((x) => x.info.id === SHARED_SPACE)!
+        fx.data.admin.settings.find((x) => x.key === 'sharing.guestEdit')!.site.value = true
+        Object.assign(s.pageSharing![SHARED_PAGE], { who: 'anyone', access: 'edit' })
+        fx.data.passes.push(s.pageSharing![SHARED_PAGE].link!.id)
+        fx.data.auth.signedIn = null
+        return {}
+      },
+    ],
+    [
+      'PUT',
+      '/api/spaces/default/pin',
+      () => {
+        fx.data.auth.signedIn = me
+        return undefined
+      },
+    ],
     ['DELETE', '/api/spaces/default/pin'],
     ['POST', '/api/spaces/default/folders', { path: '新文件夹' }],
     ['POST', '/api/spaces/default/folders/move', { from: '新文件夹', to: '改名文件夹' }],

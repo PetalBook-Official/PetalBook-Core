@@ -6,6 +6,7 @@ import { absoluteTime, clockTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { inPlace } from '@/lib/place'
 import { Rows } from '@/components/ui/motion'
+import { authorOf } from './authorOf'
 
 const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
@@ -151,7 +152,7 @@ export function VersionList({
                         <span>{kind}</span>
                         {index === 0 && <Badge variant="secondary">{t.history.latest}</Badge>}
                         {on && <span className="sr-only">{t.history.selected}</span>}
-                        <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{item.author}</span>
+                        <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{authorOf(item)}</span>
                       </span>
                       {(detail || via) && (
                         <span className="flex min-w-0 gap-x-1 text-xs text-muted-foreground">

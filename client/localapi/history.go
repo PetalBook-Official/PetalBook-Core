@@ -14,7 +14,7 @@ type HistoryItemResp struct {
 	Path   string `json:"path"`
 	Rev    string `json:"rev,omitempty"`
 	Change string `json:"change"`
-	// Via is "token", "mcp" or "offline", see space.HistoryItem.
+	// Via is "token", "mcp", "offline" or "link", see space.HistoryItem.
 	Via string `json:"via,omitempty"`
 }
 

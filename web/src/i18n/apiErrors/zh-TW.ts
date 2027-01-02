@@ -164,6 +164,11 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   pin_limit: '一個資料夾最多釘選 20 個頁面，請先取消一個釘選。',
   page_people_limit: '此頁面分享的人數已達上限，請先移除部分使用者。',
   share_reference: '文字引用了此頁面以外的內容，無法儲存。',
+  captcha_required: '請先完成驗證。',
+  guest_content: '訪客不能新增其他網站的圖片，也不能新增或變更圖表。',
+  guest_limit: '目前無法以訪客身分編輯此頁面，請稍後重試。',
+  public_guest_edit: '公開網站上的頁面不能允許持有連結的任何人編輯。',
+  remote_guest_edit: '此空間連接了遠端儲存庫，不能允許持有連結的任何人編輯。',
   link_limit: '短時間內變更過多。文字已保留，稍後將自動儲存。',
   link_pages_limit: (p) =>
     p.max

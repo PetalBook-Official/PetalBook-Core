@@ -232,6 +232,8 @@ export const consoleEn: ConsoleMessages = {
     'storage/manage': 'Where each space is kept, pinned or exported.',
     'storage/usage': 'How much each organization and each person uses.',
     'storage/pending': 'People and organizations that have not moved to their own repositories yet.',
+    'spaces/guests':
+      'Text from guests that could not be written to a page is kept for 30 days. Only amounts are shown here, not the text.',
     'storage/connections': 'The remote storage that spaces connect to.',
     'security/signin': 'How people sign in, and the rules for passwords and sessions.',
     'security/providers': 'Which outside accounts people may sign in with.',

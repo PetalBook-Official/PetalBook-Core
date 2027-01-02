@@ -230,6 +230,7 @@ export const consoleZhCN = {
     'storage/manage': '各空间占用的位置、置顶与导出。',
     'storage/usage': '每个组织和每个人的用量。',
     'storage/pending': '还没有移到自己仓库的用户和组织。',
+    'spaces/guests': '访客输入但未能写入页面的文本，保留 30 天。此处只显示数量，不显示内容。',
     'storage/connections': '空间连到的远端存储。',
     'security/signin': '登录的方式与密码、会话的规则。',
     'security/providers': '允许人们用哪些外部账号登录。',

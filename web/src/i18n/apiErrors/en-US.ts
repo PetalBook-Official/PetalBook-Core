@@ -184,6 +184,12 @@ export const apiErrorsEn: ApiErrorTexts = {
   pin_limit: 'A folder can have at most 20 pinned pages. Unpin one first.',
   page_people_limit: 'A page can be shared with no more people. Remove someone first.',
   share_reference: 'The text refers to something that is not in this page and cannot be saved.',
+  captcha_required: 'Answer the question first.',
+  guest_content: 'Guests cannot add pictures from other sites, or add or change diagrams.',
+  guest_limit: 'This page cannot be edited by guests right now. Try again later.',
+  public_guest_edit: 'A page on the public site cannot be opened for editing by anyone with the link.',
+  remote_guest_edit:
+    'This space has a remote repository, so its pages cannot be opened for editing by anyone with the link.',
   link_limit: 'Too many changes in a short time. The text is kept and will be saved later.',
   link_pages_limit: (p) =>
     p.max

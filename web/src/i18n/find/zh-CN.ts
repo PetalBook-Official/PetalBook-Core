@@ -148,6 +148,7 @@ export const findZhCN = {
     'spaces/all': '全部空间 知识库 工作区',
     'spaces/deleted': '已删除 回收站 恢复',
     'storage/manage': '存储管理 仓库 文件 清理',
+    'spaces/guests': '访客 匿名 暂停 已满 清除',
     'storage/usage': '用量 占用 容量 配额 预算 上限 磁盘 用量与等待 占用 容量 排队',
     'storage/pending': '尚未完成 延长期限 移动 最后一天 待迁移 迁移 搬迁',
     'storage/connections':

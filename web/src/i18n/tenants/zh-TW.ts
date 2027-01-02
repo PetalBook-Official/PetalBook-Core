@@ -455,6 +455,7 @@ export const tenantsZhTW = {
       apps: 'PetalBook 應用程式',
       thirdParty: '第三方應用程式與權杖',
       retention: '保留時間',
+      guests: '訪客編輯',
     },
     values: {
       all: '全部',
@@ -731,6 +732,11 @@ export const tenantsZhTW = {
       'sharing.spaceDefault': '新空間的一般存取權',
       'sharing.newPeoplePerHour': '每人每小時最多可新分享的人數',
       'sharing.peoplePerPage': '每個頁面最多可依姓名分享的人數',
+      'sharing.guestEdit': '不登入也可以編輯頁面',
+      'sharing.guest.perPage': '每個頁面最多幾位訪客同時編輯',
+      'sharing.guest.writesPerHour': '每個空間每小時最多寫入幾次訪客的變更',
+      'sharing.guest.editors': '全網站最多幾位訪客同時編輯',
+      'sharing.guest.logDays': '訪客編輯記錄保留多久',
       'people.showEmails': '組織成員可以看到彼此的電子郵件地址',
       'people.homeSearch': '尋找組織之外的使用者',
       'exports.members': '誰可以匯出頁面、資料夾和空間',
@@ -819,6 +825,14 @@ export const tenantsZhTW = {
       'sharing.maxEdit': '超出範圍的編輯權限會變成只能閱讀。空間成員不受影響。',
       'sharing.newPeoplePerHour': '新分享的使用者、電子郵件地址和依使用者名稱的尋找都計入。組織只能設得更低。',
       'sharing.peoplePerPage': '依姓名新增的使用者和等待中的邀請都計入。降低後，已經超出的使用者會保留。',
+      'sharing.guestEdit':
+        '開啟後，管理空間的人可以讓持有連結的任何人直接編輯內文，前提是「最多可允許誰編輯」沒有收緊。關閉後，訪客立即只能閱讀，重新開啟後還原。',
+      'sharing.guest.perPage': '達到後，新的訪客一般只能閱讀。等待寫入的訪客文字也最多這麼多份。',
+      'sharing.guest.writesPerHour':
+        '超過後，訪客的變更會保留，稍後寫入，不會遺失。沒用完的次數可以累積，最多到這個數的兩倍。',
+      'sharing.guest.editors': '達到後，新的訪客一般只能閱讀。等待寫入的訪客文字也最多這麼多份。',
+      'sharing.guest.logDays':
+        '到期後，記錄會刪除。記錄包含頁面、時間和訪客的 IP 位址，只有網站管理員可以看到 IP 位址。',
       'people.showEmails': '關閉後，選擇和列出使用者的地方只顯示使用者名稱。組織以外的人始終看不到電子郵件地址。',
       'people.homeSearch':
         '決定個人主場的使用者搜尋會列出哪些人。輸入完整的 @使用者名稱或已驗證的電子郵件地址，始終可以找到對方。',

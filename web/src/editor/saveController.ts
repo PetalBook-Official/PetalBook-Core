@@ -251,6 +251,9 @@ export interface SaveControllerOptions {
   seed?: { lineage: string; ours: Ours[]; textBase?: TextBase; marks: Mark }
   read: () => Draft
   api: DraftApi
+  // Whether the person writes the page themselves; false where only the server does, from their draft (a page edited
+  // without an account).
+  commits?: boolean
   // Space id, so that a page opened again right after leaving waits for the
   // commit still on its way.
   scope?: string
@@ -803,6 +806,10 @@ export class SaveController {
   // Typed text the server has not confirmed.
   hasUnsaved(): boolean {
     return this.editSeq > this.storedSeq
+  }
+  // The server has text of theirs that is in no version yet.
+  get hasDraft(): boolean {
+    return this.serverDraft !== null
   }
   // Whether the browser's copy has what was typed, as of the last time it was written: not when the browser refused it.
   // (Text dropped with its page is nobody's to keep.)
@@ -1403,7 +1410,7 @@ export class SaveController {
     if (this.untouched()) return this.inflight ?? Promise.resolve()
     this.clearTimer()
     if (this.conflict) return this.inflight ?? Promise.resolve()
-    this.wantCommit = true
+    this.wantCommit = this.opts.commits !== false
     this.askedAt = this.editSeq
     return this.kick()
   }
@@ -1473,7 +1480,7 @@ export class SaveController {
     // A conflict waits for the person (the draft stays on the server and here);
     // with no session nothing can be sent, and the local draft keeps the text.
     if (this.conflict || this.authLost) return this.inflight ?? Promise.resolve()
-    if (this.editSeq > 0) this.wantCommit = true
+    if (this.editSeq > 0) this.wantCommit = this.opts.commits !== false
     return this.kick()
   }
 

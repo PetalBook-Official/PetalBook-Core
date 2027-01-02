@@ -213,6 +213,9 @@ import type {
   SessionInfo,
   OpenSpaceList,
   GeneralAccess,
+  GuestTextsOfPage,
+  GuestTextsOfSpace,
+  PageGuests,
   SpaceSharing,
   OpenedLink,
   PageOpeners,
@@ -1542,6 +1545,7 @@ export function listParamsToQuery(p: ListParams): string {
 export const enc = encodeURIComponent
 const pageSharingPath = (space: string, page: string) => `/spaces/${enc(space)}/pages/${enc(page)}/sharing`
 
+const pageGuestsPath = (space: string, page: string) => `/spaces/${enc(space)}/pages/${enc(page)}/guests`
 const sharedPath = (space: string, page: string) => `/shared/${enc(space)}/${enc(page)}`
 
 export function groupsParamsToQuery(p: GroupsParams): string {
@@ -2629,6 +2633,26 @@ export const api = {
       quiet: true,
       tenant: null,
     }),
+  // Editing without an account (docs/api.md, "Editing without signing in"): a place among those who edit.
+  enterAsGuest: (space: string, page: string, captcha?: CaptchaAnswer) =>
+    request<{ storeAfter: number }>(`${sharedPath(space, page)}/guest`, {
+      method: 'POST',
+      body: captcha ? { captcha } : {},
+      quiet: true,
+      tenant: null,
+    }),
+  spaceGuests: (space: string, signal?: AbortSignal) =>
+    request<{ items: GuestTextsOfPage[] }>(`/spaces/${enc(space)}/guests`, { signal }),
+  pageGuests: (space: string, page: string, signal?: AbortSignal) =>
+    request<PageGuests>(pageGuestsPath(space, page), { signal }),
+  allowMoreGuests: (space: string, page: string) =>
+    request<void>(`${pageGuestsPath(space, page)}/more`, { method: 'POST' }),
+  deleteGuestText: (space: string, page: string, id: string, version: string) =>
+    request<void>(`${pageGuestsPath(space, page)}/held/${enc(id)}?version=${enc(version)}`, { method: 'DELETE' }),
+  adminGuestTexts: (signal?: AbortSignal) =>
+    request<{ items: GuestTextsOfSpace[]; full: boolean; at: string }>('/admin/guests/held', { signal }),
+  adminClearGuestTexts: (space: string, until: string) =>
+    request<{ deleted: number }>(`/admin/guests/held?space=${enc(space)}&until=${enc(until)}`, { method: 'DELETE' }),
   acceptPageInvite: (space: string, page: string) =>
     request<void>(`${sharedPath(space, page)}/accept`, { method: 'POST' }),
   declinePageInvite: (space: string, page: string) =>

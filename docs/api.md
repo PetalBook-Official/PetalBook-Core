@@ -2167,7 +2167,7 @@ decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `view_as_requested`, `publishing_taken_down`, `report_closed`, `profile_cleared`, `approval_decided`,
 `role_created`, `role_changed`, `role_deleted`, `role_granted`, `role_revoked`,
 `scim_token_created`, `scim_token_revoked`, `offline_copy_removal_requested`,
-`emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
+`guest_texts_deleted`, `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
 `provider_created`, `provider_changed`, `provider_deleted`,
 `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`,
 `provider_saml_key`, `tenant_provider_saml_key`,
@@ -3784,10 +3784,11 @@ name**, and by its **general access**, a pair as a space's:
 | `"members"` | `""` | nobody by it: the people of the space, and those added by name |
 | `"organization"` | `"read"`, `"edit"` | everyone in the space's organization, by the page's address |
 | `"signedIn"` | `"read"`, `"edit"` | and everyone with an account of this server who has the **link** |
-| `"anyone"` | `"read"` | and everyone who has the link, signed in or not |
+| `"anyone"` | `"read"`, `"edit"` | and everyone who has the link, signed in or not |
 
 They are in this order, from the narrowest to the widest; a wider one includes the narrower. The last two are the
-**link steps**. Editing always needs an account: `"edit"` with `anyone` is `400 invalid`. A client shows a `who` or
+**link steps**. `"edit"` with `anyone` lets people without an account change the text of the page ("Editing without
+signing in"); it is `400 invalid` while `sharing.guestEdit` is on nowhere on the site. A client shows a `who` or
 an `access` it does not know by its name and leaves it alone.
 
 Pages of a personal space and of the personal home can be shared too; they have no organization, so the step
@@ -3884,13 +3885,14 @@ Needs `read`; also answered to an administrator who is not a member and has no v
 `{"who": "anyone", "access": "read", "site": true, "slug": "intro"}`; `site` and `slug` are optional. Needs `members` and
 a session; `200` with what `GET` answers. The checks, in this order:
 
-1. `400 invalid`: not one of the six pairs; `site: true` with another `who` than `anyone`; a `slug` without
+1. `400 invalid`: not one of the pairs above; `site: true` with another `who` than `anyone`; a `slug` without
    `site: true`, or one that cannot be an address. `404 not_found`: no such page in the last commit.
 2. `409 no_organization`: `organization` for a page whose space has none.
 3. What is stored given again, with nothing to change at the site: `200`, nothing written, no audit row.
 4. `403 takeover_required`: an administrator who is not a member would widen it. They may narrow from every step.
 5. `403 no_permission`: choosing or leaving a link step, or changing the site, without `manage`.
-6. `409 setting_restricted`: the pair is not among the `choices`.
+6. `409 setting_restricted`: the pair is not among the `choices`. `409 remote_guest_edit`, `409 public_guest_edit`:
+   "Editing without signing in".
 7. The refusals of `PUT …/publish` for the site: `publishing_off`, `slug_taken`, `publish_too_large`,
    `422 content_refused` ("The filter"), and `507 quota_exceeded` while the space is read only over a quota.
 
@@ -3992,7 +3994,7 @@ on a server that takes no registrations only people with an account can accept.
 A page is on the space's public site or its GitHub Pages while `publish: true` is in its header ("Public pages"). That is
 the switch `site` here, not a second access:
 
-- `site: true` needs `anyone`. `site: false`, or any other `who`, takes the page off the site. Left out with `anyone`, the
+- `site: true` needs `anyone`, and that people without an account only read (`409 public_guest_edit`). `site: false`, or any other `who`, takes the page off the site. Left out with `anyone`, the
   site stays as it is.
 - `PUT …/pages/{id}/publish` does the same change: `publish: true` also opens the page to `anyone` and makes the link;
   `publish: false` takes it off the site and leaves the access.
@@ -4107,7 +4109,7 @@ their text with it, with a full session of their own:
 ### Editing a page that is shared
 
 For a person whose `access` is `edit`, with a full session of their own: no token, no OAuth grant, no MCP, no view as a
-person, no pass. Everybody else gets `403 no_permission` when they can read the page, `404` when not.
+person. (A pass: "Editing without signing in".) Everybody else gets `403 no_permission` when they can read the page, `404` when not.
 
 | Route | Does |
 |---|---|
@@ -4147,6 +4149,134 @@ person, no pass. Everybody else gets `403 no_permission` when they can read the 
   quota_exceeded`. So nobody from outside can fill what makes the space read only for its members.
 - To somebody who has a page and not its space, `507 quota_exceeded` has `error` and `message` only: no `quota`, `limit`, `used` or `scope`, and no number in the message.
 - When the right ends while a draft waits, the draft is kept and not written, until the right is back.
+
+### Editing without signing in
+
+With `who: "anyone"` and `access: "edit"` a page can be changed by whoever has its link, without an account. Off until
+a site administrator turns on `sharing.guestEdit`.
+
+- The pair is offered (`choices` of `GET …/sharing`) and accepted only while `sharing.guestEdit` is on at the site **and**
+  in the organization, and `sharing.maxEdit` is `signedIn`. Otherwise `409 setting_restricted`, as for
+  every other choice; `400 invalid`, as before, while it is on nowhere on the site.
+- `409 remote_guest_edit` for a page of a space that follows a remote, `409 public_guest_edit` for a page that is on the
+  public site, and for `site: true` on a page that guests may change.
+- It is asked at each request and again right before a text is written. When the link ends or is renewed, the access is
+  lowered, the page is deleted, the space gets a remote, the page goes on the public site, or a setting changes, guests
+  read or are out at once; what was chosen stays and counts again later. Once the answer to such a change is there, no
+  text of a guest is written into the page any more.
+- People with an account who came by the link may edit as at `signedIn`, also while `sharing.guestEdit` is off.
+
+#### The pass and the place
+
+Where guests may change a page the cookie `pb_guest` also carries a random guest id, which says nothing of the person. A
+link that was opened before guests were let in is opened once more. Before the first change a guest
+takes a **place**. It is given back after 5 minutes without a change.
+
+`POST /api/shared/{space}/{id}/guest` `{"captcha"?: {"id", "answer"}}` → `200 {"storeAfter": 10}`. Asked again, it keeps the place.
+
+- `403 captcha_required` when the page or the site has used half of its places: the server's own picture question, in the
+  shape of "Captcha", never the one of another company.
+- `429 guest_limit` with `reason`: `page`, `space` or `site` (as many edit, or have a text waiting, as may), `full` (below).
+- `403 no_permission` when guests may only read the page, `404` when the pass opens nothing.
+
+#### `GET /api/shared/{space}/{id}` and `…/state` for a guest
+
+- `access` is `edit` while guests may change the page; then with `storeAfter` and `draft` or `committed`, the guest's own.
+  A guest who can only read by now is still given a `draft` that was not written into the page.
+  `editTitle` is false, and there is no `maxUpload` and no `attachmentTypes`: a guest changes the text and nothing else.
+- `guestEdit`, for a pass only: `on`, or `full` (paused, see below; `access` is then `read`, and the guest's own text is
+  there all the same). Absent when guests may only read the page.
+- `state` has `guests`, how many are changing the page now, for everybody who may ask it; absent when nobody
+  is.
+
+#### The text
+
+| Route | Does |
+|---|---|
+| `PUT /api/shared/{space}/{id}/draft` | `{"prev", "baseRev", "body"}`; `title` and every other field are ignored. `200 {"version", "baseRev", "updated", "stale", "storeAfter"}` |
+| `DELETE /api/shared/{space}/{id}/draft?version=` | discards it. `204`; `429 rate_limited` for the moment in which it is being written into the page |
+
+- A guest has no `PUT …/{id}`, no `commit` and no upload: `403 no_permission`.
+- The draft is written into the page after 30 seconds without a change, 2 minutes at the latest, when the limits allow;
+  until then it waits. It is merged as a save is. `409 conflict` with `current`, `draft` and `committed` as for a person.
+- A text that cannot be merged, or whose right ended before it was written, is **held**: not written, replaced by nobody but
+  its own guest, and listed for those who can edit the page (below). For its guest it is a `draft` with `stale`.
+- `409 share_reference` as for a person. `400 guest_content` for a picture from another host, or a diagram (a
+  `mermaid` block), that the page does not have already. A diagram that is there stays as it is.
+  A picture in a block of code counts too. `413 file_too_large` above 256 KB, or for a text more than 64 KB longer than the page.
+- In history the author is `Guest`, and the change has `via: "link"`.
+
+#### Limits
+
+| For | Limit |
+|---|---|
+| one guest | 12 drafts a minute |
+| one address (IPv6: a /64) | 120 places an hour, 40 at once; 300 drafts and 20 MB a minute, 4 at a time |
+| one page | `sharing.guest.perPage` places, and as many texts waiting (three quarters of them from one address); 20 held texts; 50 MB written by guests until a member allows more |
+| one space | `sharing.guest.writesPerHour` writes, at most twice as many saved up; 20 MB a day; 100 texts, held and waiting together |
+| the site | `sharing.guest.editors` places, and as many texts waiting; 200 MB a day; 2,000 held texts or 200 MB of them |
+
+- Too fast: `429 rate_limited` or `503 busy`, `Retry-After`. Nothing is stored and the client keeps the text.
+- Out of writes: the draft is stored and waits. Nothing is refused.
+- Past the held texts, the 50 MB or 90 % of a quota: `429 guest_limit`, `reason: "full"`. The page's own limit stops it
+  before the space's, and that one before the site's. **No stored text is deleted to make room for another.**
+- When no place is left, the address that holds the most gives one up to somebody new. Only the place is lost, never a text.
+
+#### For the people who can edit the page
+
+`write` in the space and a session.
+
+| Route | Does |
+|---|---|
+| `GET /api/spaces/{space}/pages/{id}/guests` | `{"mark": {"before", "since", "last"} or null, "paused": "", "waiting": 0, "held": [{"id", "version", "at", "until", "why", "baseRev", "body", "base"}]}`. `base` is the text the guest started from, absent when it is not known any more. `mark` is there from the first change by a guest until somebody checked; `before` is the rev before it. `paused` is `""`, `held` or `size` (this page), `space`, `site` or `quota`. `why` is `conflict`, `access` or `content` |
+| `POST …/guests/checked` `{"rev"}` | takes the mark away. `204`; `409 conflict` when a guest wrote after `rev` |
+| `POST …/guests/more` | another 50 MB. `204` |
+| `DELETE …/guests/held/{id}?version=` | deletes a held text, in the version the caller saw: `404` when its guest replaced it since. `204`, `404` |
+| `GET /api/spaces/{space}/guests` | `{"items": [{"page", "count", "bytes", "oldest", "paused"}]}`: the pages with held texts, also deleted ones, and those where guests wrote as much as they may (`count` 0, no `oldest`), 200 at most. `paused` is `held` or `size`, absent when the page itself is not paused |
+
+A held text is kept for 30 days (`until`) or until somebody deletes it.
+
+`GET /api/meta` has `guests: true`, for somebody with an account, while a guest may change a page somewhere on the site, or
+something guests typed or wrote is still there. Without it there is nothing to ask these routes for.
+
+For administrators of the site: how much is held, never what it says.
+
+| Route | Does |
+|---|---|
+| `GET /api/admin/guests/held` | `{"items": [{"space", "count", "bytes", "oldest", "paused"}], "full": false, "at"}`, the most bytes first, 200 at most. `paused` is `space` when the space keeps no more of them, `held` when a page of it does not; absent for neither. `full`: the whole site keeps no more. `at`: when it was read, by the server's clock. `site.storage.manage` |
+| `DELETE /api/admin/guests/held?space=&until=` | deletes the texts of a space that were held until then (RFC 3339): the `at` of the list, so that nothing newer goes unseen. `200 {"deleted": 3}`. `site.recycle.purge` and a fresh verification |
+
+#### Settings
+
+| Key | Values | Layers | Default | Below |
+|---|---|---|---|---|
+| `sharing.guestEdit` | on, off | site, organization | off | `tighten`. Turning it on needs the verification of a high-risk action |
+| `sharing.guest.perPage` | 1 to 100 | site, organization | 20 | `tighten` |
+| `sharing.guest.writesPerHour` | 1 to 1,000 | site, organization | 60 | `tighten` |
+| `sharing.guest.editors` | 1 to 200 | site | 200 | |
+| `sharing.guest.logDays` | 1 to 180 | site | 30 | |
+
+#### The log
+
+One row when a guest stores a first text and one for each text written into a page, kept `sharing.guest.logDays` days.
+
+`GET /api/admin/guests?cursor=`, for whoever may read the audit log (`tenant.audit.read`): a site administrator sees every
+organization, with `ip`; an organization's administrator sees their own, without `ip`. Above 200,000 rows the writes of
+one guest into one page share a row; no text waits or is refused for it.
+
+`{"items": [{"id", "at", "tenant", "space", "page", "link", "guest", "rev", "bytes", "ip"}], "next": ""}`; `rev` is `""` for a first text. 50 at a time, newest first.
+The address is nowhere else: not in Git, the history or the audit log.
+
+#### Audit and errors
+
+`guest_changes_checked` (`space`, `page`), `guest_texts_deleted` (`space`, `count`) and `guest_limit_reached` (`space`, `page`, `reason`; once a day for a page, a space and the site; `reason` is as `paused`, or `waiting`).
+
+| Code | Status | When |
+|---|---|---|
+| `guest_limit` | 429 | no place, or guests are paused here; `reason` |
+| `guest_content` | 400 | a guest's text adds a picture from another host, or adds or changes a diagram |
+| `public_guest_edit` | 409 | the page is on the public site, or would be, and guests may change it |
+| `remote_guest_edit` | 409 | the space follows a remote |
 
 ### Editing in the space
 
@@ -8659,7 +8789,8 @@ file in that version. `change` is `add`, `edit` (content changed), `move`
 (only the path changed) or `delete`. A version in which the page was deleted
 has no `rev`. `via` is `mcp` or `token` for a commit made through MCP or with an API
 token (its `Changed-via` trailer, see "MCP"), `offline` for a change that a device made
-in its copy of the space ("Offline copies: the routes of a device"), and absent otherwise.
+in its copy of the space ("Offline copies: the routes of a device"), `link` for a change by
+somebody without an account ("Editing without signing in"), and absent otherwise.
 
 #### `GET /api/spaces/{space}/pages/{id}/versions/{commit}`
 
@@ -17942,7 +18073,7 @@ Changed-via: MCP
 
 A change made on `/api` with an API token ends with `Changed-via: API token`
 in the same way. History items carry `"via": "mcp"` or `"via": "token"` for
-such commits (absent otherwise), in `GET …/history` and in `page_history`.
+such commits, in `GET …/history` (which lists the other values) and, the same, in `page_history`.
 
 ### Page item
 

@@ -8,8 +8,11 @@ import type { Entry } from '@/components/find/types'
 import { useFind } from '@/components/find/useFind'
 import { acrossSite, ownTenantOf } from '@/lib/access'
 import { HOME_TENANT } from '@/lib/currentTenant'
+import { useLeavesOutHeld } from '@/lib/siteLimit'
 import { useState } from 'react'
 import type { NavSection } from './adminNav'
+import { leftOut } from './settings/leftOut'
+import { ORG_FORM } from './settings/places'
 import { siteRows, tenantRows } from './settings/rows'
 import { useThirdPartyShown } from './thirdParty/held'
 import { useAdminPaths, useScope } from './TenantScope'
@@ -31,12 +34,17 @@ export function useAdminFind(sections: NavSection[]) {
   const siteSettings = useSiteSettings(wanted && site)
   const tenantSettings = useTenantSettings(organization, wanted)
   const named = useTenant(wanted && organization ? organization : null).data?.name ?? own?.name ?? ''
+  // What is left out of a page for this administrator is not found either. (A page's own editor is there whatever the
+  // site holds, and so is the line of the daily text.)
+  const leavesOut = useLeavesOutHeld()
+  const all = tenantSettings.data?.settings ?? []
   const rows = site
     ? siteRows(siteSettings.data?.settings ?? [])
     : organization
-      ? tenantRows(tenantSettings.data?.settings ?? [])
+      ? tenantRows(all).filter(
+          (s) => !leavesOut || ORG_FORM.has(s.key) || s.key === 'daily.default' || !leftOut(s, all),
+        )
       : []
-  // What is left out of a page for this administrator is not found either.
   // (The default organization has no layer, but its administrator's page is drawn by the same rule.)
   const thirdParty = useThirdPartyShown(
     tenant || undefined,

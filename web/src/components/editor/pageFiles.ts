@@ -68,6 +68,8 @@ export interface PageFilesOptions {
   // The server refused a type that the rule here let through: it takes these.
   onTypesRefused?: (allowed: string[]) => void
   upload: (file: Blob, name: string) => Promise<UploadedAsset>
+  // Where nobody may add a file: what is said instead.
+  noFiles?: string
   // The "upload originals" preference, read for every file.
   getOriginal: () => boolean
   // `error` is what refused the upload, for a message that offers more than text (a link for a site administrator).
@@ -127,6 +129,7 @@ export function uploadFiles(
 ): void {
   const st = store(editor)
   const o = st.options
+  if (o.noFiles) return o.notify(o.noFiles)
   if (!o.pageId) {
     o.notify(t.files.noPage)
     return

@@ -20,6 +20,7 @@ export const pageSharingZhTW = {
     organization: (org: string) => `${org} 的所有成員都可以透過頁面網址開啟並編輯。`,
     signedIn: (org: string) => `本站帳號持有連結即可編輯，${org} 的所有成員也可以。`,
     signedInNoOrg: '本站帳號持有連結即可編輯。',
+    anyone: '無需登入即可編輯內文。',
   },
   signedInAbout: '需要本站帳號。',
   linkSteps: '只有可以管理此空間的人可以選擇。',
@@ -143,13 +144,13 @@ export const pageSharingZhTW = {
       confirm: '分享',
     },
     signedIn: {
-      title: '與持有連結的使用者分享？',
+      title: '與持有連結的已登入使用者分享？',
       text: '本站任何帳號只要持有連結，即可閱讀此頁面及其使用的檔案。連結可能會被轉傳。',
       confirm: '啟用連結',
     },
     anyone: {
       title: '無需登入即可存取？',
-      text: '任何持有連結的人無需登入即可閱讀此頁面及其使用的檔案。連結可能會被轉傳。',
+      text: '持有連結的任何人無需登入即可閱讀此頁面及其使用的檔案。連結可能會被轉傳。',
       confirm: '啟用連結',
     },
     organizationEdit: {
@@ -157,8 +158,12 @@ export const pageSharingZhTW = {
       text: (org: string) => `${org} 的所有成員都可以透過頁面網址閱讀和變更此頁面。`,
     },
     signedInEdit: {
-      title: '允許持有連結的使用者編輯？',
+      title: '允許持有連結的已登入使用者編輯？',
       text: '本站任何帳號只要持有連結，即可閱讀和變更此頁面。連結可能會被轉傳。',
+    },
+    anyoneEdit: {
+      title: '無需登入即可編輯？',
+      text: '持有連結的任何人無需登入即可閱讀此頁面及其使用的檔案，並變更內文。連結可能會被轉傳。',
     },
     allow: '允許',
     everyoneEdit: (org: string) => `${org} 的所有成員也可以。`,

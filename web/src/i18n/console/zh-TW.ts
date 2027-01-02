@@ -232,6 +232,7 @@ export const consoleZhTW = {
     'storage/manage': '各空間佔用的位置、釘選與匯出。',
     'storage/usage': '每個組織和每個人的用量。',
     'storage/pending': '還沒有移到自己儲存庫的使用者和組織。',
+    'spaces/guests': '訪客輸入但未能寫入頁面的文字，保留 30 天。此處只顯示數量，不顯示內容。',
     'storage/connections': '空間連到的遠端儲存。',
     'security/signin': '登入的方式與密碼、工作階段的規則。',
     'security/providers': '允許人們用哪些外部帳號登入。',
