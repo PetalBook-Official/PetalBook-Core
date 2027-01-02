@@ -49,6 +49,7 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | An entry the site's administrators put in the menus of the app or at the foot of pages | link | 链接 |
 | The menu with a person's name at the foot of the sidebar | account menu | 账号菜单 |
 | Where people reach the administrators (`legal.contact`) | contact address | 联系方式 |
+| What the home page shows each day, its sources and its settings (the same name everywhere; 每日一句 is kept only as a word the search finds, and in the names of the services) | daily text | 每日文案 |
 | What an administrator does when closing a report | action ("take action") | 措施（「采取措施」） |
 | Closing a report without an action | no action | 不采取措施 |
 | A report past its time | overdue | 已超时 |
