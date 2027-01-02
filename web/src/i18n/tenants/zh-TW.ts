@@ -376,13 +376,13 @@ export const tenantsZhTW = {
         known: '僅共用空間的使用者',
       },
       'sharing.maxOpen': {
-        anyone: '知道連結的任何人',
-        signedIn: '知道連結且已登入的任何人',
+        anyone: '持有連結的任何人',
+        signedIn: '持有連結的已登入使用者',
         organization: '組織的所有成員',
         members: '僅空間成員',
       },
       'sharing.maxEdit': {
-        signedIn: '知道連結且已登入的任何人',
+        signedIn: '持有連結的已登入使用者',
         organization: '組織的所有成員',
         members: '僅空間成員',
       },

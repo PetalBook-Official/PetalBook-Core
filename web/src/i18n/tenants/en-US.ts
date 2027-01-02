@@ -392,12 +392,12 @@ export const tenantsEn: TenantsMessages = {
       },
       'sharing.maxOpen': {
         anyone: 'Anyone with the link',
-        signedIn: 'Anyone signed in, with the link',
+        signedIn: 'Anyone signed in with the link',
         organization: 'Everyone in the organization',
         members: 'Members of the space only',
       },
       'sharing.maxEdit': {
-        signedIn: 'Anyone signed in, with the link',
+        signedIn: 'Anyone signed in with the link',
         organization: 'Everyone in the organization',
         members: 'Members of the space only',
       },
