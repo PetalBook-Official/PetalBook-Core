@@ -173,7 +173,7 @@ describe('a page that slides in', () => {
   it('opens its editor at the place of the text that was tapped meanwhile, with what was typed since', async () => {
     const asked = vi
       .spyOn(EditorView.prototype, 'posAtCoords')
-      .mockImplementation(({ left, top }) => (left === 40 && top === 30 ? { pos: 6, inside: 0 } : null))
+      .mockImplementation(({ left, top }) => (left === 40 && top === 30 ? { pos: 6, inside: 0, affinity: 1 } : null))
     await open('First line\n\nSecond line')
     await settle(() => part('text') !== null, 'the still page')
     const tap = () =>
@@ -503,7 +503,7 @@ describe('a page that slides in', () => {
     }
 
     it('is kept: the editor opens with the caret there, and with what was typed since', async () => {
-      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 6, inside: 0 })
+      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 6, inside: 0, affinity: 1 })
       const { until, let_go } = held()
       await open('First line\n\nSecond line', {}, { until })
       await tap(40, 30)
@@ -524,7 +524,7 @@ describe('a page that slides in', () => {
     }
 
     it('below a short text puts the caret at its end, and beside it at the nearest place', async () => {
-      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 3, inside: 0 })
+      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 3, inside: 0, affinity: 1 })
       measured()
       let held_ = held()
       await open('Short', {}, { until: held_.until })
@@ -544,7 +544,7 @@ describe('a page that slides in', () => {
     })
 
     it('is taken for the place on the screen where the page has been scrolled since', async () => {
-      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 1, inside: 0 })
+      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 1, inside: 0, affinity: 1 })
       const real = Element.prototype.getBoundingClientRect
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
         if (this.matches('[data-pressable]')) return new DOMRect(0, 100, 300, 100)

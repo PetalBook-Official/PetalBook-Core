@@ -10,6 +10,7 @@
 export interface MermaidApi {
   initialize(config: Record<string, unknown>): void
   render(id: string, text: string): Promise<{ svg: string }>
+  registerPlugins(plugins: readonly unknown[]): Promise<void>
 }
 
 let api: Promise<MermaidApi> | null = null
@@ -18,7 +19,16 @@ let initializedFor: boolean | null = null
 let queue: Promise<unknown> = Promise.resolve()
 let counter = 0
 
-const load = () => (api ??= import('mermaid').then((m) => m.default as unknown as MermaidApi))
+// The hand-drawn look (`look: handDrawn` in a diagram) is a package of its own, whose code is loaded with the first
+// diagram that asks for it.
+const load = () =>
+  (api ??= Promise.all([import('mermaid'), import('@mermaid-js/plugin-hand-drawn/loader')]).then(
+    async ([m, { handDrawnLoader }]) => {
+      const mermaid = m.default as unknown as MermaidApi
+      await mermaid.registerPlugins([handDrawnLoader])
+      return mermaid
+    },
+  ))
 
 // Mermaid writes `width="100%"`, which an image has no container to be a
 // percentage of: it would be stretched to the full line. The natural size is in
@@ -69,6 +79,9 @@ export function renderDiagram(text: string, dark: boolean): Promise<string> {
         // cannot show in every browser.
         htmlLabels: false,
         flowchart: { htmlLabels: false },
+        // The colours themselves instead of CSS variables in the root's `style`, which withNaturalSize removes: without
+        // them every shape is black.
+        output: { cssVariables: false },
         // An error is reported to the caller, not drawn into the page.
         suppressErrorRendering: true,
       })

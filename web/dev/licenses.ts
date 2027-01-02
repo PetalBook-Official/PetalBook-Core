@@ -15,7 +15,7 @@ export interface LicenseEntry {
   text: string
 }
 
-// Each may be combined with AGPL-3.0. GPL-3.0-or-later is here for elkjs, which offers it beside EPL-2.0 (that one alone
+// Each may be combined with AGPL-3.0. GPL-3.0-or-later is here for packages like elkjs, which offers it beside EPL-2.0 (that one alone
 // may not be combined).
 const ALLOWED = new Set([
   'MIT',
@@ -31,22 +31,12 @@ const ALLOWED = new Set([
 ])
 
 // A package.json that names no license, read from its license file.
-const UNNAMED: Record<string, string> = { 'khroma@2.1.0': 'MIT' }
+const UNNAMED: Record<string, string> = {}
 
-// Packages that others have built into their published files and that are not installed (mermaid's): their texts are in
+// Packages that others have built into their published files and that are not installed (none now): their texts are in
 // licenses/<name>@<version>.txt, copied from the published package of that version (with LF at the ends of lines), and
 // their licenses are those its package.json names. Any other one, or another version, fails the build until its text is added.
-const EMBEDDED: Record<string, string> = {
-  'chevrotain-allstar@0.5.0': 'MIT',
-  'fastdom@1.0.12': 'MIT',
-  'js-yaml@4.3.2': 'MIT',
-  'langium@4.4.0': 'MIT',
-  'vscode-jsonrpc@9.0.3': 'MIT',
-  'vscode-languageserver-protocol@3.18.4': 'MIT',
-  'vscode-languageserver-textdocument@1.0.15': 'MIT',
-  'vscode-languageserver-types@3.18.4': 'MIT',
-  'vscode-uri@3.1.0': 'MIT',
-}
+const EMBEDDED: Record<string, string> = {}
 
 export function allowed(expression: string): boolean {
   const bare = expression.replace(/^\((.*)\)$/, '$1')
