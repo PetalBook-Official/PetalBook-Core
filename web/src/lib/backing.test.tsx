@@ -70,6 +70,8 @@ beforeAll(() => {
     animate(this: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions) {
       return new Played(this, frames, options)
     },
+    // As in a browser, where a layer is closed first and off the page after its motions: none that is not recorded.
+    getAnimations: () => [],
   })
   for (const [name, value] of Object.entries(BOX))
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => value })
@@ -77,6 +79,7 @@ beforeAll(() => {
 afterAll(() => {
   exitGhostSwitch.off = true
   delete (Element.prototype as { animate?: unknown }).animate
+  delete (Element.prototype as { getAnimations?: unknown }).getAnimations
   for (const name of Object.keys(BOX)) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
 })
 beforeEach(() => {
@@ -252,7 +255,11 @@ const press = async (text: string) => {
 }
 const backing = (phase: string, progress?: number, edge = 'left') =>
   act(async () => shell!.emit('nav.backing', { phase, progress, edge }))
-const navBack = (began?: number) => act(async () => shell!.emit('nav.back', began === undefined ? {} : { began }))
+const navBack = async (began?: number) => {
+  await act(async () => shell!.emit('nav.back', began === undefined ? {} : { began }))
+  // (A closed layer is off the page a frame later.)
+  await wait(25)
+}
 const popup = () =>
   document.querySelector<HTMLElement>(
     '[data-layer]:not([data-exit-ghost]), [data-by-hand], [data-slot$="-content"]:not([data-exit-ghost])',

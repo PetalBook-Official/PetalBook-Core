@@ -58,7 +58,7 @@ async function hover(editor: Editor, text: string) {
   editor.state.doc.descendants((node, pos) => {
     if (at < 0 && node.isText && node.text!.includes(text)) at = pos
   })
-  editor.view.posAtCoords = () => ({ pos: at + 1, inside: -1 })
+  editor.view.posAtCoords = () => ({ pos: at + 1, inside: -1, affinity: 1 })
   await act(async () => void editor.view.dom.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })))
   await frames()
 }
@@ -269,7 +269,7 @@ describe('the + button', () => {
     const { editor, view } = await page('甲\n')
     editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph' })
     await hover(editor, '甲')
-    editor.view.posAtCoords = () => ({ pos: editor.state.doc.content.size - 1, inside: -1 })
+    editor.view.posAtCoords = () => ({ pos: editor.state.doc.content.size - 1, inside: -1, affinity: 1 })
     await act(async () => void editor.view.dom.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })))
     await frames()
     await click(plus()!)
@@ -451,7 +451,7 @@ async function hoverMarker(editor: Editor, text: string) {
   editor.state.doc.descendants((node, pos) => {
     if (item < 0 && node.type.name.endsWith('tem') && node.textContent.startsWith(text)) item = pos
   })
-  editor.view.posAtCoords = () => ({ pos: item, inside: item })
+  editor.view.posAtCoords = () => ({ pos: item, inside: item, affinity: 1 })
   await act(async () => void editor.view.dom.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })))
   await frames()
 }

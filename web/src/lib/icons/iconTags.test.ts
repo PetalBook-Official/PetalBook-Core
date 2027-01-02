@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import tags from './iconTags.json'
 import { CORE_ICONS } from './coreIcons'
+import { FORMER_NAMES } from './formerNames'
 import { ALL_NAMES, SEARCH_TEXT } from './lucideAll'
 
 // What the picker finds a name by is its Lucide tags; iconTags.json is built again (scripts/lucide-tags.mjs) when
@@ -10,7 +11,7 @@ const find = (word: string) => ALL_NAMES.filter((n) => SEARCH_TEXT[n].includes(w
 describe('the search words of the icons', () => {
   it('has at least one tag for every icon of the core set', () => {
     const words = tags as Record<string, string>
-    const bare = Object.keys(CORE_ICONS).filter((n) => !words[n]?.trim())
+    const bare = Object.keys(CORE_ICONS).filter((n) => !words[FORMER_NAMES[n] ?? n]?.trim())
     expect(bare).toEqual([])
   })
 
@@ -25,7 +26,9 @@ describe('the search words of the icons', () => {
     }
     // The cycling icon, whatever Lucide calls it now, is found by "bicycle".
     expect(find('bicycle').some((n) => n === 'bike' || n.includes('cycling'))).toBe(true)
-    expect(find('unlink')).toContain('unlink')
-    expect(find('accessibility')).toContain('accessibility')
+    expect(find('unlink')).toContain('link-broken')
+    expect(find('accessibility')).toContain('person-wheelchair-mobility')
+    // And by the name it had before.
+    expect(find('link 2')).toContain('link-horizontal')
   })
 })

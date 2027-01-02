@@ -28,7 +28,7 @@ afterEach(closeEditorPage)
 const grip = () => document.querySelector<HTMLElement>('[aria-label="块菜单"]')
 async function hover() {
   const editor = editorOf()
-  editor.view.posAtCoords = () => ({ pos: 2, inside: -1 })
+  editor.view.posAtCoords = () => ({ pos: 2, inside: -1, affinity: 1 })
   await act(async () => void editor.view.dom.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })))
   await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
 }

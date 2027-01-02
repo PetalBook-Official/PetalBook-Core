@@ -8,7 +8,8 @@ import { click, installDomShims, mount, settle, type, type FxMounted } from '@/t
 import { PageIcon } from './PageIcon'
 import IconPickerBody from './IconPickerBody'
 import { IconPicker } from './IconPicker'
-import { ALL_NAMES } from '@/lib/icons/lucideAll'
+import { ALL_ICONS, ALL_NAMES } from '@/lib/icons/lucideAll'
+import { FORMER_NAMES } from '@/lib/icons/formerNames'
 import { ICON_COLORS } from '@/lib/icons/colors'
 import { readRecent } from '@/lib/icons/recent'
 import { t } from '@/i18n'
@@ -104,9 +105,18 @@ describe('a name that is a key of every object', () => {
     expect(search.className).toContain('shrink-0')
   })
 
+  it('is drawn by the name it had before, which the picker does not offer', () => {
+    for (const [former, name] of Object.entries(FORMER_NAMES)) {
+      expect(ALL_ICONS[former], former).toBeDefined()
+      expect(ALL_ICONS[former]).toBe(ALL_ICONS[name])
+      expect(ALL_NAMES).toContain(name)
+      expect(ALL_NAMES).not.toContain(former)
+    }
+  })
+
   it('is refused by the server, whose list of names is the one the app ships', () => {
     const server = readFileSync('../internal/icons/lucide.txt', 'utf8').trim().split('\n')
-    expect(server, 'run `node scripts/lucide-names.mjs > ../internal/icons/lucide.txt`').toEqual(ALL_NAMES)
+    expect(server, 'run scripts/lucide-names.mjs').toEqual([...ALL_NAMES, ...Object.keys(FORMER_NAMES)].sort())
     expect(server).not.toContain('constructor')
   })
 })

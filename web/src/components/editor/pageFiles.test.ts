@@ -325,7 +325,7 @@ describe('paste and drop', () => {
   })
   it('dropping files from outside uploads them at the drop position', async () => {
     const h = setup({}, { type: 'doc', content: [p(t0('一二三'))] })
-    editor.view.posAtCoords = () => ({ pos: 3, inside: -1 })
+    editor.view.posAtCoords = () => ({ pos: 3, inside: -1, affinity: 1 })
     const event = new Event('drop', { bubbles: true, cancelable: true })
     Object.defineProperty(event, 'dataTransfer', {
       value: { files: [file('a.png', 'image/png')], getData: () => '', types: ['Files'] },
@@ -341,7 +341,7 @@ describe('paste and drop', () => {
     const h = setup({}, { type: 'doc', content: [p(t0('一')), p(t0('二'))] })
     const block = blockAt(editor.state.doc.resolve(editor.state.doc.content.size - 2))!
     startBlockDrag(editor, block)
-    editor.view.posAtCoords = () => ({ pos: 1, inside: -1 })
+    editor.view.posAtCoords = () => ({ pos: 1, inside: -1, affinity: 1 })
     const event = new Event('drop', { bubbles: true, cancelable: true })
     Object.defineProperty(event, 'dataTransfer', {
       value: { files: [file('a.png', 'image/png')], getData: () => '', types: ['Files', BLOCK_MIME] },
@@ -354,7 +354,7 @@ describe('paste and drop', () => {
   })
   it('a drop with no files is left to the editor', () => {
     setup()
-    editor.view.posAtCoords = () => ({ pos: 1, inside: -1 })
+    editor.view.posAtCoords = () => ({ pos: 1, inside: -1, affinity: 1 })
     const event = new Event('drop', { bubbles: true, cancelable: true })
     Object.defineProperty(event, 'dataTransfer', { value: { files: [], getData: () => '', types: [] } })
     editor.view.dom.dispatchEvent(event)
