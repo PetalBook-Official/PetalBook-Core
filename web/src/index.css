@@ -161,8 +161,11 @@ html[data-pointed]
     --banner-h: 0px;
     --viewas-h: var(--banner-h);
     --app-top: var(--safe-top);
-    /* The top bar: 56 px, under what is above the app. */
-    --topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));
+    /* The row at the top of the page: 56 px under a finger, and lower with a mouse (below), its buttons 36 px in both.
+       lib/titleBar says the same to a shell. */
+    --top-row: 3.5rem;
+    /* The top bar, under what is above the app. */
+    --topbar-h: calc(var(--top-row) + var(--app-top) + var(--bar-raise));
     /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
        toolbar) are this high, border not counted, so their bottom borders are on one line. It is the toolbar's own
        content: its buttons (28 px and 4 px above and below; 48 px on a wide touch screen, below). */
@@ -233,6 +236,12 @@ html[data-pointed]
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+}
+
+@media (pointer: fine) {
+    :root {
+        --top-row: 3.25rem;
+    }
 }
 
 /* The Simplified ones stay behind for what these lack: people write in both. */

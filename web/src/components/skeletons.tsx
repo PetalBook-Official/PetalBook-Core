@@ -685,7 +685,7 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
       {wide && start && (
         <div
-          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(3.5rem+var(--bar-raise))] items-center pb-px"
+          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(var(--top-row)+var(--bar-raise))] items-center pb-px"
           {...row}
         >
           <AdminWindowButtons menu />

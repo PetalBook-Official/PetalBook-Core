@@ -1706,13 +1706,21 @@ Windows `geometrychange` may come before the page has its new width), and never
 from the name of the system: macOS has them at the left, Windows at the right, Linux at either side
 or both, as the person set it. A side with no controls, and an empty area (full
 screen on some systems), leaves nothing free at that side. Where the area stays
-reduced in full screen (Windows), the room stays. When the controls at the left go or
+reduced in full screen (Windows), the room stays. While the window is pulled the area
+is wrong for a moment at every step: macOS first says its buttons stand where they usually
+do, and a moment later where they really are. So the script holds the room (`--held-l`,
+`--held-r`): another one counts once it has stayed for 120 ms of drawn pictures, and at once only when the
+whole area or the controls at the left come or go, or the zoom changes. When the controls at the left go or
 come, what stood beside them moves to its new place with the app's own motion
 (`lib/titleBarShift`): not on the first paint, not on a change of size, not for
 less motion. The web learns of it from the area alone, so the motion begins when
-the area changes.
+the area changes. macOS holds the page for about half a second while it takes the
+window there or back, so the motion goes by the pictures that were drawn and not by
+the clock. As the controls come back, the room they had before is used until the area
+has said another one for as long.
 
-**The row.** The window's top 56 px belong to one row, and only these reach it:
+**The row.** The window's top 52 px, or 56 where a finger is the main pointer
+(`--top-row`), belong to one row, and only these reach it:
 the docked sidebar's head, the top bar, the notice at the top, or, on a page
 with none of them (sign-in, errors, loading), a bare strip
 in the page's own color, which what scrolls goes under. In the administration
@@ -1779,8 +1787,8 @@ and on popups, each by name. The property is inherited, an element with
 explicit `none` counts as `no-drag`: a rule that reaches the page's content makes
 holes in the row above it.
 
-**Height.** `titlebar.set` sends 55 CSS px: the bar is 56 with its line, which
-so runs on under the controls. The controls keep their own size when the page
+**Height.** `titlebar.set` sends 51 CSS px, or 55: the bar is one more with its
+line, which so runs on under the controls. The controls keep their own size when the page
 is zoomed, so the shell multiplies the height by the window's zoom factor, and
 the web calls again after a zoom. The call applies to the calling window.
 

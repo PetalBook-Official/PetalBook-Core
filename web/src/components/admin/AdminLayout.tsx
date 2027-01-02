@@ -138,7 +138,7 @@ export function AdminLayout({
           : 'flex min-h-0 w-full flex-1 flex-col'
       }
     >
-      {lead && <div className="h-14 shrink-0" />}
+      {lead && <div className="h-(--top-row) shrink-0" />}
       {beside && collapsed && <div data-slot="controls-room" className="h-(--topbar-row) shrink-0" />}
       <Nav
         sections={sections}
@@ -177,7 +177,7 @@ export function AdminLayout({
       {lead && (
         <div
           data-slot="admin-lead"
-          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(3.5rem+var(--bar-raise))] items-center pb-px"
+          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(var(--top-row)+var(--bar-raise))] items-center pb-px"
           {...titleRow}
         >
           <AdminWindowButtons menu />
@@ -382,11 +382,13 @@ function Nav({
   }
   return (
     <>
-      <OverList className={`px-2 pb-1 [--fade-ground:var(--sidebar)] ${head ? '' : 'pt-2'}`}>
+      <OverList
+        className={`px-2 pb-1 [--fade-ground:var(--sidebar)] ${head ? '' : 'pt-[calc((var(--top-row)-2.5rem)/2)]'}`}
+      >
         <div
           data-slot="admin-brand"
           {...head}
-          className={`flex items-center ${head ? 'h-14 pb-px' : 'h-10'} ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 ${head && has('menu.popup') ? 'pl-1' : head || closeRoom ? 'pl-[max(0.75rem,calc(var(--row-l,0px)-0.5rem))]' : 'pl-3'} ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
+          className={`flex items-center ${head ? 'h-(--top-row) pb-px' : 'h-10'} ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 ${head && has('menu.popup') ? 'pl-1' : head || closeRoom ? 'pl-[max(0.75rem,calc(var(--row-l,0px)-0.5rem))]' : 'pl-3'} ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
         >
           {head && !collapsed && <RowMenuButton className="size-7 pointer-coarse:size-7" />}
           <Logo />

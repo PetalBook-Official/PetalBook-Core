@@ -29,6 +29,7 @@ export function SpaceSwitcher() {
         to={id ? spaceUrls(id).home() : '/'}
         className="flex shrink-0 items-center px-1 max-md:pt-0.5"
         aria-label={t.nav.home}
+        data-slot="switcher-logo"
       >
         <Logo />
       </NavLink>

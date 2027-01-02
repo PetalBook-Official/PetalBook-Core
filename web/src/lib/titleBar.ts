@@ -11,10 +11,13 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { motionOk } from './motion'
 import { has, onAppFocus, setTitleBar, type WindowControls } from './shell'
-import { shiftRows } from './titleBarShift'
+import { rowHeight, shiftRows, whileDrawn } from './titleBarShift'
 
-// One less than the top bar, so its bottom line runs on under the controls.
-export const TITLE_BAR_HEIGHT = 55
+// While the window changes its size the area is told piece by piece: macOS says its buttons stand where they usually do,
+// and where they really are a moment later, at every step; elsewhere the area comes before the page's new width. What
+// the controls take does not change by that, so it is held, and another room counts once it has stayed this long, by
+// the pictures that were drawn: around full screen macOS holds the page for half a second between the two.
+const SETTLE_MS = 120
 
 // The button that opens the menu, wherever it stands (components/layout/AppMenuButton).
 export const MENU_ATTR = 'data-titlebar-menu'
@@ -170,7 +173,7 @@ function installBar(): () => void {
     const color = style ? style.backgroundColor : page.getPropertyValue('--background').trim()
     const symbol = style ? style.color : page.getPropertyValue(inactive ? '--muted-foreground' : '--foreground').trim()
     if (!color || !symbol) return
-    const bar = { height: TITLE_BAR_HEIGHT, color: hex(color, ctx), symbolColor: hex(symbol, ctx) }
+    const bar = { height: rowHeight(), color: hex(color, ctx), symbolColor: hex(symbol, ctx) }
     // For what the page draws beside a colored row (its scrollbar's column, titlebar.css); there is no
     // line under such a row.
     for (const name of ['--titlebar-ground', '--titlebar-line'])
@@ -189,12 +192,57 @@ function installBar(): () => void {
   undo.push(() => cancelAnimationFrame(frame))
   // What the controls at the left took when they were last there.
   let took = 0
+  // What the rows go by: whether there are controls at all, what they take at each side, and the zoom that is in.
+  interface Room {
+    any: boolean
+    left: number
+    right: number
+    zoom: number
+  }
+  let held: Room | null = null
+  // The last room with controls at the left: what the area says as they come back is wrong for a moment too.
+  let before: Room | null = null
+  // A change that counted at once, and may have been told wrong: what follows it counts at once too, until it is quiet.
+  let open = false
+  let wait = () => {}
+  undo.push(() => wait())
+  const quiet = (then: () => void) => void (wait = whileDrawn(SETTLE_MS, then))
+  const close = () => void (open = false)
 
-  const measure = () => {
+  const measure = (settled = false) => {
+    wait()
     const rect = overlay?.visible ? overlay.getTitlebarAreaRect() : null
-    const start = !!rect && rect.width > 0 && rect.x > 0
-    const end = !!rect && rect.width > 0 && Math.round(rect.x + rect.width) < window.innerWidth
+    const any = !!rect && rect.width > 0
+    let left = any ? Math.max(0, rect.x) : 0
+    const beyond = any ? window.innerWidth - rect.x - rect.width : 0
+    let right = beyond >= 0.5 ? beyond : 0
+    const zoom = window.devicePixelRatio
+    if (held && seen && !settled) {
+      if (held.any === any && held.left === left && held.right === right && held.zoom === zoom) {
+        if (open) quiet(close)
+        return
+      }
+      // Controls that come or go at the left, an area that does, as in full screen, and another zoom count at once.
+      if (!open && held.any === any && held.left > 0 === left > 0 && held.zoom === zoom) {
+        quiet(() => measure(true))
+        return
+      }
+    }
+    if (held && held.left === 0 && left > 0 && !settled && before?.zoom === zoom) {
+      if (before.left !== left || before.right !== right) quiet(() => measure(true))
+      ;({ left, right } = before)
+      open = false
+    } else if (held && seen && !settled) {
+      open = true
+      quiet(close)
+    }
+    held = { any, left, right, zoom }
+    if (left > 0) before = held
+    const start = left > 0
+    const end = right > 0
     const apply = () => {
+      root().style.setProperty('--held-l', `${left}px`)
+      root().style.setProperty('--held-r', `${right}px`)
       mark('data-titlebar-start', start)
       mark('data-titlebar-end', end)
       change({ start, end })
@@ -202,7 +250,7 @@ function installBar(): () => void {
     // Full screen takes the controls at the left away and brings them back: the rows move to their places.
     if (seen && start !== state.start && motionOk() && document.visibilityState !== 'hidden') shiftRows(apply, took)
     else apply()
-    if (start) took = rect!.x
+    if (start) took = left
   }
 
   const focus = (focused: boolean) => {
@@ -224,6 +272,9 @@ function installBar(): () => void {
   overlay?.addEventListener('geometrychange', geometry)
   // On Windows geometrychange may come before the page has its new width, which the measuring compares with.
   window.addEventListener('resize', geometry)
+  // A mouse that is plugged in, or taken away, changes the height of the row.
+  const mouse = window.matchMedia?.('(pointer: fine)')
+  mouse?.addEventListener?.('change', paint)
   const watch = new MutationObserver(paint)
   watch.observe(root(), {
     attributes: true,
@@ -243,12 +294,14 @@ function installBar(): () => void {
     undo.forEach((u) => u())
     overlay?.removeEventListener('geometrychange', geometry)
     window.removeEventListener('resize', geometry)
+    mouse?.removeEventListener?.('change', paint)
     watch.disconnect()
     unfocus?.()
     window.removeEventListener('focus', gained)
     window.removeEventListener('blur', lost)
     send = () => {}
-    for (const name of ['--titlebar-ground', '--titlebar-line']) root().style.removeProperty(name)
+    for (const name of ['--titlebar-ground', '--titlebar-line', '--held-l', '--held-r'])
+      root().style.removeProperty(name)
     for (const name of ['', '-start', '-end', '-bare', '-covered']) mark(`data-titlebar${name}`, false)
     mark('data-window-inactive', false)
     state = off
