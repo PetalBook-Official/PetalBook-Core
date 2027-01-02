@@ -11,6 +11,7 @@ import {
   useCleanupAttachments,
   useRemovedAttachments,
   useRestoreAttachments,
+  useSpaceStorage,
 } from '@/api/hooks'
 import type { CleanupAttachmentsResult, Problem } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -33,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { keptInHistory } from '@/lib/attachmentPlace'
 import { formatBytes } from '@/lib/bytes'
 import { daysSince, relativeTime } from '@/lib/time'
 import { ct } from '@/i18n/checks'
@@ -70,6 +72,7 @@ export function CleanupDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const checks = useChecks(KIND)
   const cleanup = useCleanupAttachments()
+  const inHistory = keptInHistory(useSpaceStorage())
   const [phase, setPhase] = useState<Phase>('pick')
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [preview, setPreview] = useState<CleanupAttachmentsResult | null>(null)
@@ -186,7 +189,7 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                       </div>
                       <Rows
                         aria-label={ct.attachments.dialog.listLabel}
-                        className="max-h-[50dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border"
+                        className="max-h-[50dvh] overflow-y-auto overscroll-contain rounded-lg border"
                       >
                         {items.map((i) => (
                           <li key={i.path} data-attachment={i.path}>
@@ -229,7 +232,7 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                     : ct.attachments.dialog.nothingToRemove}
                 </p>
                 {preview.removed.length > 0 && (
-                  <ul className="max-h-[30dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
+                  <ul className="max-h-[30dvh] overflow-y-auto overscroll-contain rounded-lg border">
                     {preview.removed.map((r) => (
                       <li
                         key={r.path}
@@ -304,7 +307,12 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           <AlertDialogHeader>
             <AlertDialogTitle>{ct.attachments.confirm.title}</AlertDialogTitle>
             <AlertDialogDescription>
-              {preview ? ct.attachments.confirm.help(preview.removed.length, formatBytes(sum(preview.removed))) : ''}
+              {preview
+                ? ct.attachments.confirm[inHistory ? 'help' : 'helpGone'](
+                    preview.removed.length,
+                    formatBytes(sum(preview.removed)),
+                  )
+                : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -333,7 +341,7 @@ function Kept({ kept, intro }: { kept: CleanupAttachmentsResult['kept']; intro: 
   return (
     <div className="grid min-w-0 gap-1.5" data-testid="cleanup-kept">
       <p className="text-xs font-medium text-muted-foreground">{intro}</p>
-      <Rows className="max-h-[22dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
+      <Rows className="max-h-[22dvh] overflow-y-auto overscroll-contain rounded-lg border">
         {kept.map((k) => (
           <li
             key={k.path}
@@ -357,6 +365,7 @@ export function RemovedDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const removed = useRemovedAttachments(true)
   const restore = useRestoreAttachments()
+  const inHistory = keptInHistory(useSpaceStorage())
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState('')
 
@@ -399,7 +408,7 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
       <DialogContent sheet className="sm:max-w-xl" data-testid="removed-dialog">
         <DialogHeader>
           <DialogTitle>{ct.attachments.removed.title}</DialogTitle>
-          <DialogDescription>{ct.attachments.removed.help}</DialogDescription>
+          <DialogDescription>{ct.attachments.removed[inHistory ? 'help' : 'helpGone']}</DialogDescription>
         </DialogHeader>
         <Arrive
           waiting={
@@ -421,7 +430,7 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           ) : (
             <Rows
               aria-label={ct.attachments.removed.listLabel}
-              className="max-h-[50dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border"
+              className="max-h-[50dvh] overflow-y-auto overscroll-contain rounded-lg border"
             >
               {items.map((i) => (
                 <li key={i.path} data-removed={i.path}>

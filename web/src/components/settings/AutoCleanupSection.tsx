@@ -1,6 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
 import { Save } from 'lucide-react'
-import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions } from '@/api/hooks'
+import {
+  errorMessage,
+  useAutoCleanup,
+  usePutAutoCleanup,
+  useSession,
+  useSpacePermissions,
+  useSpaceStorage,
+} from '@/api/hooks'
 import type { AutoCleanup, AutoCleanupInput } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
@@ -10,7 +17,10 @@ import { Switch } from '@/components/ui/switch'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { useOwnToast } from '@/lib/ownToast'
 import { t } from '@/i18n'
-import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { HOME_TENANT } from '@/lib/currentTenant'
+import { useOrgPlace } from '@/lib/known'
+import { keptInHistory } from '@/lib/attachmentPlace'
+import { SettingsBlock, SettingsLine, SettingsSave } from './SettingsParts'
 import { Reveal } from '@/components/ui/motion'
 
 const a = t.general.auto
@@ -20,23 +30,31 @@ const a = t.general.auto
 export function AutoCleanupSection() {
   const q = useAutoCleanup()
   const { manage } = useSpacePermissions()
+  const inHistory = keptInHistory(useSpaceStorage())
   return (
-    <SettingsSection title={a.title} id="auto-cleanup-title" description={a.description}>
+    <SettingsBlock className={q.isSuccess ? '' : 'px-3'}>
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError ? (
         <ErrorState error={q.error} message={errorMessage(q.error, a.failed)} onRetry={() => void q.refetch()} />
       ) : (
-        <Rows key={`${q.data.days}`} v={q.data} manage={manage} />
+        <Rows v={q.data} manage={manage} inHistory={inHistory} />
       )}
-    </SettingsSection>
+    </SettingsBlock>
   )
 }
 
-function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
+function Rows({ v, manage, inHistory }: { v: AutoCleanup; manage: boolean; inHistory: boolean }) {
   const toast = useOwnToast()
   const put = usePutAutoCleanup()
-  const [days, setDays] = useState(String(v.days ?? v.effective.days))
+  const from = String(v.days ?? v.effective.days)
+  const [days, setDays] = useState(from)
+  // The value changed on the server: the field follows, unless something else is typed in it.
+  const [read, setRead] = useState(from)
+  if (from !== read) {
+    setRead(from)
+    if (days === read) setDays(from)
+  }
   const [error, setError] = useRefusal()
   const save = (input: AutoCleanupInput, done?: () => void) =>
     void put.mutateAsync(input).then(
@@ -53,77 +71,122 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
     e.preventDefault()
     if (put.isPending) return
     if (!valid) return setError(a.invalid(v.daysMin, v.daysMax))
-    save({ days: n })
+    const typed = days
+    // As the server writes it, unless the field was changed while the save was under way.
+    save({ days: n }, () => setDays((now) => (now === typed ? String(n) : now)))
   }
   const lockText = (locked: boolean, by: string) => (locked ? a.lockedBy(by) : undefined)
-  const enabledHelp =
-    lockText(v.enabledLocked, v.enabledBy) ?? (!manage ? a.noManage : v.enabledOnlyOff ? a.onlyOff : a.enabledHelp)
+  // Why the switch cannot be used is how things stand: under its name. What it does is in the "?".
+  const enabledWhy =
+    lockText(v.enabledLocked, v.enabledBy) ?? (!manage ? a.noManage : v.enabledOnlyOff ? a.onlyOff : undefined)
+  const daysWhy = lockText(v.daysLocked, v.daysBy)
+  const enabledWhyId = useId()
+  const daysWhyId = useId()
   const daysLocked = v.daysLocked || !manage
+  // Off, there are no days to ask for, and nothing typed for them is kept.
+  const on = v.effective.enabled
+  const [wasOn, setWasOn] = useState(on)
+  if (on !== wasOn) {
+    setWasOn(on)
+    if (!on) {
+      setDays(from)
+      setError('')
+    }
+  }
+  const field = useRef<HTMLInputElement>(null)
+  const back = useCallback(() => field.current, [])
+  // The default organization has no settings of its own beside the site's; without accounts there is neither.
+  const single = useSession().data?.mode === 'single'
+  const org = useOrgPlace()
+  const followName = a.useDefault(single ? 'app' : org === HOME_TENANT ? 'site' : 'organization')
+  const useDefault = manage && !v.enabledLocked && v.enabled !== null && (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      busy={put.isPending && put.variables?.enabled === null && followName}
+      disabled={put.isPending}
+      onClick={() => save({ enabled: null })}
+    >
+      {followName}
+    </Button>
+  )
   return (
-    <SettingsRows>
-      <SettingsRow inline title={a.enabled} help={enabledHelp} controlId="auto-cleanup-on">
-        <div className="flex flex-wrap items-center gap-3">
+    <>
+      <SettingsLine
+        title={<label htmlFor="auto-cleanup-on">{a.title}</label>}
+        headingId="auto-cleanup-title"
+        help={inHistory ? a.description : undefined}
+        value={
           <Switch
             id="auto-cleanup-on"
+            aria-describedby={enabledWhy ? enabledWhyId : undefined}
             checked={v.effective.enabled}
             disabled={!manage || v.enabledLocked || put.isPending || (v.enabledOnlyOff && !v.effective.enabled)}
             onCheckedChange={(on) => save({ enabled: on })}
           />
-          {manage && !v.enabledLocked && v.enabled !== null && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-
-              busy={put.isPending && put.variables?.enabled === null && a.useDefault}
-              disabled={put.isPending}
-              onClick={() => save({ enabled: null })}
-            >
-              {a.useDefault}
-            </Button>
-          )}
-        </div>
-      </SettingsRow>
-      <SettingsRow
-        title={a.days}
-        help={lockText(v.daysLocked, v.daysBy) ?? a.daysHelp(v.daysMin, v.daysMax)}
-        controlId="auto-cleanup-days"
-      >
-        <form className="flex flex-wrap items-center gap-2" onSubmit={submit} noValidate>
-          <Input
-            id="auto-cleanup-days"
-            type="number"
-            inputMode="numeric"
-            min={v.daysMin}
-            max={v.daysMax}
-            className="w-24"
-            value={days}
-            disabled={daysLocked}
-            aria-invalid={error !== ''}
-            onChange={(e) => {
-              setDays(e.target.value)
-              setError('')
-            }}
+        }
+        // What is gone for good is said without a press.
+        note={inHistory ? enabledWhy : [a.descriptionGone, enabledWhy].filter(Boolean).join(' ')}
+        noteId={enabledWhyId}
+        below={useDefault && <div className="px-0.5 pb-1">{useDefault}</div>}
+      />
+      <Reveal open={on}>
+        <form onSubmit={submit} noValidate>
+          <SettingsLine
+            wide="title"
+            title={<label htmlFor="auto-cleanup-days">{a.days}</label>}
+            help={
+              <div className="grid gap-2">
+                {!daysWhy && <p>{a.daysHelp(v.daysMin, v.daysMax)}</p>}
+                <p>{a.skipped}</p>
+              </div>
+            }
+            value={
+              <Input
+                ref={field}
+                id="auto-cleanup-days"
+                type="number"
+                inputMode="numeric"
+                min={v.daysMin}
+                max={v.daysMax}
+                className="w-20 bg-background text-right text-foreground"
+                value={days}
+                disabled={daysLocked}
+                aria-invalid={error !== ''}
+                aria-describedby={daysWhy ? daysWhyId : undefined}
+                onChange={(e) => {
+                  setDays(e.target.value)
+                  setError('')
+                }}
+              />
+            }
+            note={daysWhy}
+            noteId={daysWhyId}
           />
-          {!daysLocked && (
-            <Button
-              type="submit"
-              variant="outline"
-
-              busy={put.isPending && put.variables?.days !== undefined && a.save}
-              disabled={put.isPending || n === v.effective.days}
-            >
-              <Save aria-hidden="true" />
-              {a.save}
-            </Button>
-          )}
-          <Reveal open={!!error} className="w-full">
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          </Reveal>
+          <div className="flex flex-col gap-2 px-3 empty:hidden">
+            <Reveal open={!!error}>
+              <p role="alert" className="pb-2 text-sm text-destructive">
+                {error}
+              </p>
+            </Reveal>
+            {!daysLocked && (
+              <SettingsSave dirty={days !== from} back={back}>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="mb-2"
+                  busy={put.isPending && put.variables?.days !== undefined && a.save}
+                  disabled={put.isPending}
+                >
+                  <Save aria-hidden="true" />
+                  {a.save}
+                </Button>
+              </SettingsSave>
+            )}
+          </div>
         </form>
-      </SettingsRow>
-    </SettingsRows>
+      </Reveal>
+    </>
   )
 }

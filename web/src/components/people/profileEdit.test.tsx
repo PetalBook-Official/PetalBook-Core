@@ -9,7 +9,7 @@ import { LANG_KEY, content } from '@/i18n'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tp } from '@/i18n/people'
 import { shortDate } from '@/lib/time'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { profileRow, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
 // Editing a profile in dialogs, an administrator's edits of a person, and the temporary password's hold, against
 // the fixture server.
@@ -55,7 +55,7 @@ describe('my profile', () => {
 
   it('edits the name and username in a dialog, and says when the username is taken', async () => {
     await openProfile()
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     const form = () => document.querySelector<HTMLFormElement>('#edit-profile-form')!
     await type(form().querySelector<HTMLInputElement>('input[autocomplete="username"]')!, 'olive')
@@ -82,7 +82,7 @@ describe('my profile', () => {
     const username = () =>
       document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="username"]')!
     const change = async (to: string) => {
-      await click(button(tp.profile.editProfile))
+      await click(profileRow())
       await settle(() => username() !== null, 'the dialog')
       await type(username(), to)
       await click(button(tp.profile.save, lastDialog()))
@@ -102,10 +102,9 @@ describe('my profile', () => {
     await settle(() => shown() === apiErrorText('username_reserved', {}), 'the other refusal')
   })
 
-  it('changes the email in the edit dialog: the new address is asked to verify, and the facts have no Change button', async () => {
+  it('changes the email in the edit dialog: the new address is asked to verify, and there is no other Change button', async () => {
     await openProfile()
-    expect(document.querySelector('[data-slot="profile-values"] button')).toBeNull()
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'me@example.test')
     await click(button(tp.profile.save, lastDialog()))
@@ -123,7 +122,7 @@ describe('my profile', () => {
 
   it('sends the name and the email in one request, and leaves the email out when it was not touched', async () => {
     await openProfile()
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     const email = () => document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!
     expect(email().value).toBe('admin@example.test')
@@ -132,7 +131,7 @@ describe('my profile', () => {
     await settle(() => document.querySelector('#edit-profile-form') === null, 'saved')
     expect(patches()).toEqual([{ name: 'Only Name' }])
     // Both changed: one request, so a refusal of either leaves nothing half saved.
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog again')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!, 'Two')
     await type(email(), 'two@example.test')
@@ -143,7 +142,7 @@ describe('my profile', () => {
 
   it('refuses an empty email with an inline error and sends nothing', async () => {
     await openProfile()
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, '')
     await click(button(tp.profile.save, lastDialog()))
@@ -154,7 +153,7 @@ describe('my profile', () => {
 
   it('a refused email saves nothing: the name stays as it was and the refusal is shown', async () => {
     await openProfile()
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!, 'Half')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'vera@example.test')
@@ -166,7 +165,7 @@ describe('my profile', () => {
 
   it('a language chosen with an email change is kept however the dialog is closed after the result', async () => {
     await openProfile()
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     const select = document.querySelector<HTMLSelectElement>('#edit-profile-language')!
     await type(select, content === 'en-US' ? 'zh-CN' : 'en-US')
@@ -184,7 +183,7 @@ describe('my profile', () => {
     await openProfile()
     const settings = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')!
     expect(settings().hasAttribute('data-nested-dialog-open')).toBe(false)
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     expect(settings().hasAttribute('data-nested-dialog-open')).toBe(true)
     expect(settings().className).toContain('data-nested-dialog-open:brightness-')
@@ -194,7 +193,7 @@ describe('my profile', () => {
 
   it('has one avatar control in the edit dialog, the avatar itself', async () => {
     await openProfile()
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     const form = document.querySelector('#edit-profile-form')!
     expect(form.querySelectorAll('[data-slot="avatar"]')).toHaveLength(1)
@@ -213,7 +212,7 @@ describe('my profile, a name the word filter refuses', () => {
       { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/settings/profile'] },
     )
     await settle(() => document.querySelector('[data-slot="profile-values"]') !== null, 'the profile')
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     const name = () => document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!
     // The mock's invented word.
@@ -245,7 +244,7 @@ describe('my profile, a new address', () => {
     await settle(() => document.querySelector('[data-slot="profile-values"]') !== null, 'the profile')
     const values = () => document.querySelector('[data-slot="profile-values"]')!
     const before = values().textContent
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'held@example.test')
     await click(button(tp.profile.save, lastDialog()))
@@ -270,7 +269,7 @@ describe('my profile, a new address', () => {
         .map((r) => JSON.parse(r.body!)),
     ).toEqual([{ email: 'held@example.test' }, { email: 'admin@example.test' }])
     // One held verified is answered alike; only the message to it differs.
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'VERA@example.test')
     await click(button(tp.profile.save, lastDialog()))
@@ -291,7 +290,7 @@ describe('my profile on a server without mail', () => {
       { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/settings/profile'] },
     )
     await settle(() => document.querySelector('[data-slot="profile-values"]') !== null, 'the profile')
-    await click(button(tp.profile.editProfile))
+    await click(profileRow())
     const email = () => document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')
     await settle(() => email()?.disabled === true, 'the field')
     expect(document.querySelector('#edit-profile-form')!.textContent).toContain(tp.profile.emailNoMail)

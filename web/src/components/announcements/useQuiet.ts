@@ -3,7 +3,7 @@ import { keyboardOpen, typing } from '@/hooks/use-keyboard-open'
 import { anyLayerOpen, onLayers } from '@/lib/layers'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 
-// Whether the row above the app may change by itself (docs/design/motion.md, "Row above the app"): no field or editor
+// Whether the notice at the top may change by itself (docs/design/motion.md, "The notice at the top"): no field or editor
 // has the focus, nothing is laid over the page, and the on-screen keyboard is down. Text must never move under the hand.
 export type Calm = 'quiet' | 'busy' | 'keyboard'
 

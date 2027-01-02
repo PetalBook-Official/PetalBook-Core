@@ -74,6 +74,28 @@ describe('the handle', () => {
     await view.unmount()
   })
 
+  it('scrolls with the text: it lies in the same box, and its place does not change', async () => {
+    const { editor, view } = await page('甲\n\n乙\n')
+    let scrolled = 0
+    const real = Element.prototype.getBoundingClientRect
+    Element.prototype.getBoundingClientRect = () => new DOMRect(100, 300 - scrolled, 500, 24)
+    try {
+      await hover(editor, '乙')
+      const layer = grip()!.closest<HTMLElement>('.pb-fade')!
+      expect(layer.parentElement!.contains(editor.view.dom)).toBe(true)
+      expect(layer.className).not.toMatch(/\bfixed\b/)
+      const { top, left } = grip()!.parentElement!.style
+      expect(top).toBe('0px')
+      scrolled = 120
+      await act(async () => void window.dispatchEvent(new Event('scroll')))
+      await frames()
+      expect([grip()!.parentElement!.style.top, grip()!.parentElement!.style.left]).toEqual([top, left])
+    } finally {
+      Element.prototype.getBoundingClientRect = real
+    }
+    await view.unmount()
+  })
+
   it('shows a + and a grip beside the block under the pointer, and goes when the pointer leaves', async () => {
     const { editor, view } = await page('甲\n\n乙\n')
     expect(grip()).toBeNull()
@@ -316,6 +338,25 @@ describe('the block menu', () => {
     expect(labels).not.toContain('标题 1')
     await click(item('标题 2'))
     expect(markdownOf(editor)).toBe('## 标题\n')
+    await view.unmount()
+  })
+
+  it('turns a callout into another kind or a quote', async () => {
+    const { editor, view } = await page('> [!NOTE]\n> 甲\n')
+    await hover(editor, '甲')
+    await click(grip()!)
+    const sub = item('转换为')
+    await act(async () => {
+      sub.focus()
+      sub.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    await expect.poll(() => all('[role^="menuitem"]').some((el) => el.textContent === '警告')).toBe(true)
+    const labels = all('[role^="menuitem"]').map((el) => el.textContent)
+    expect(labels).toContain('引用')
+    expect(labels).not.toContain('说明')
+    expect(labels).not.toContain('标题 1')
+    await click(item('警告'))
+    expect(markdownOf(editor)).toBe('> [!WARNING]\n> 甲\n')
     await view.unmount()
   })
 

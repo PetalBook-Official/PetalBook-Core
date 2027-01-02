@@ -48,6 +48,17 @@ func TestChangedViaTrailerAndSeparateCommits(t *testing.T) {
 	if h, _, err := s.History(t.Context(), off.ID, 10, ""); err != nil || len(h) != 1 || h[0].Via != "offline" {
 		t.Fatalf("%+v %v", h, err)
 	}
+	// By somebody who has the link of a page and no account.
+	guest, err := s.Create(Author{Name: "Guest", Email: "guest@example.com", Via: ViaLink}, CreateInput{Meta: meta("title", "List"), Body: "d\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if h, _, err := s.History(t.Context(), guest.ID, 10, ""); err != nil || len(h) != 1 || h[0].Via != "link" {
+		t.Fatalf("%+v %v", h, err)
+	}
 	ha, _, err := s.History(t.Context(), a.ID, 10, "")
 	if err != nil || len(ha) != 1 || ha[0].Via != "" {
 		t.Fatalf("%+v %v", ha, err)

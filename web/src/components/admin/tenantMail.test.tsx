@@ -1,3 +1,4 @@
+import { ownLine, revealSetting } from '@/testing/settingsPage'
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
@@ -76,6 +77,13 @@ const field = (label: string) =>
 const allowed = (d: FixtureData, id: string) => ownRule(d, id, 'mail.ownSender', { value: true })
 const sw = (label: string) => document.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`)
 
+const use = tt.settings.names['mail.useSite']!
+// The line opened with a value of the organization's own, and its switch pressed.
+const turn = async () => {
+  await ownLine('mail.useSite')
+  await click(sw(use))
+}
+
 describe("an organization's own mail server", () => {
   it('keeps what was typed when going back, on, or to Advanced', async () => {
     await open(allowed, undefined, true)
@@ -113,7 +121,7 @@ describe("an organization's own mail server", () => {
     await settle(() => root() !== null && text().includes(to.notAllowed), 'the notice')
     expect(document.querySelector('[data-slot="org-mail-form"]')).toBeNull()
     // Whether it may borrow the site's mail is still the organization's to read.
-    expect(sw(to.useSite.label)).not.toBeNull()
+    expect(document.querySelector('[data-slot="setting-row"][data-key="mail.useSite"]')).not.toBeNull()
   })
 
   it('saves the settings, shows the password only as set, and sends a test message', async () => {
@@ -160,14 +168,14 @@ describe("an organization's own mail server", () => {
     await open(allowed)
     await settle(() => field(to.host) !== undefined, 'the form')
     await type(field(to.host), 'smtp.acme.example')
-    await click(sw(to.useSite.label))
+    await turn()
     expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
     expect(field(to.host).closest('[data-changed]')).not.toBeNull()
-    expect(sw(to.useSite.label)!.closest('[data-changed]')).not.toBeNull()
+    expect(sw(use)!.closest('[data-changed]')).not.toBeNull()
     await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
     expect(saveBar()).toBeNull()
     expect(field(to.host).value).toBe('')
-    expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('true')
+    expect(sw(use)!.getAttribute('aria-checked')).toBe('true')
     expect(m!.requests.some((r) => r.method === 'PUT')).toBe(false)
   })
 
@@ -175,25 +183,25 @@ describe("an organization's own mail server", () => {
     await open(allowed)
     await settle(() => field(to.host) !== undefined, 'the form')
     await type(field(to.host), '127.0.0.1')
-    await click(sw(to.useSite.label))
+    await turn()
     await savePage()
     await settle(() => text().includes(to.errors.mail_host_not_public), 'the refusal')
     // The organization would be left with no sender at all: the switch is not sent, stays changed and says why.
     expect(m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/mail.useSite'))).toBe(false)
     expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
     expect(text()).toContain(tt.settings.skippedAfter)
-    expect(sw(to.useSite.label)!.closest('[data-changed]')).not.toBeNull()
-    expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('false')
+    expect(sw(use)!.closest('[data-changed]')).not.toBeNull()
+    expect(sw(use)!.getAttribute('aria-checked')).toBe('false')
   })
 
   it('decides on the switch after the own server even where the switch is drawn first', async () => {
     await open(allowed)
     await settle(() => field(to.host) !== undefined, 'the form')
     await type(field(to.host), '127.0.0.1')
-    await click(sw(to.useSite.label))
+    await turn()
     // Draw the switch above the form: the order of the page no longer puts the form first.
     const wrap = document.querySelector<HTMLElement>('[data-slot="tenant-mail"]')!
-    const switchPart = [...wrap.children].find((c) => c.contains(sw(to.useSite.label)!))!
+    const switchPart = [...wrap.children].find((c) => c.contains(sw(use)!))!
     wrap.insertBefore(switchPart, wrap.firstChild)
     await savePage()
     await settle(() => text().includes(to.errors.mail_host_not_public), 'the refusal')
@@ -206,7 +214,7 @@ describe("an organization's own mail server", () => {
     await settle(() => field(to.host) !== undefined, 'the form')
     await type(field(to.host), 'smtp.acme.example')
     await type(field(to.from), 'hello@acme.example')
-    await click(sw(to.useSite.label))
+    await turn()
     await savePage()
     await settle(() => saveBar() === null, 'saved')
     expect(m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/mail.useSite'))).toBe(true)
@@ -220,12 +228,11 @@ describe("an organization's own mail server", () => {
         rules: [{ source: 'manual', value: true, lower: { mode: 'restrict' }, inEffect: true, setBy: 'root' }],
       })
     })
-    await settle(() => sw(to.useSite.label) !== null, 'the switch')
-    await click(sw(to.useSite.label))
-    await settle(() => sw(to.useSite.label)!.getAttribute('aria-checked') === 'false', 'off')
-    expect(sw(to.useSite.label)!.getAttribute('aria-disabled')).not.toBe('true')
-    await click(sw(to.useSite.label))
-    await settle(() => sw(to.useSite.label)!.getAttribute('aria-checked') === 'true', 'on again')
+    await turn()
+    await settle(() => sw(use)!.getAttribute('aria-checked') === 'false', 'off')
+    expect(sw(use)!.getAttribute('aria-disabled')).not.toBe('true')
+    await turn()
+    await settle(() => sw(use)!.getAttribute('aria-checked') === 'true', 'on again')
     expect(saveBar()).toBeNull()
   })
 
@@ -295,9 +302,9 @@ describe("an organization's own mail server", () => {
 describe('borrowing the site’s mail (mail.useSite)', () => {
   it('is on by default, and the organization turns it off', async () => {
     await open(allowed)
-    await settle(() => sw(to.useSite.label) !== null, 'the switch')
-    expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('true')
-    await click(sw(to.useSite.label))
+    await ownLine('mail.useSite')
+    expect(sw(use)!.getAttribute('aria-checked')).toBe('true')
+    await turn()
     // Nothing is sent until the page is saved; the switch is a change like the rows of the Settings page.
     expect(m!.requests.some((r) => r.method === 'PUT')).toBe(false)
     expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
@@ -329,11 +336,13 @@ describe('borrowing the site’s mail (mail.useSite)', () => {
         ],
       })
     })
-    await settle(() => sw(to.useSite.label) !== null, 'the switch')
-    expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('false')
-    expect(sw(to.useSite.label)!.getAttribute('aria-disabled')).toBe('true')
-    const rule = document.querySelector('[data-slot="org-mail-usesite-rule"]')!.textContent!
-    expect(rule).toContain(to.useSite.lockedOff)
-    expect(rule).toContain('Use your own.')
+    await revealSetting('mail.useSite')
+    const row = () => document.querySelector<HTMLElement>('[data-slot="setting-row"][data-key="mail.useSite"]')!
+    await click(row().querySelector('[data-slot="open-row"]'))
+    // The site's page of the organization: the site's force for it, which only this page changes.
+    expect(row().textContent).toContain(tt.settings.siteLockedByYou)
+    expect(row().textContent).toContain(tt.settings.off)
+    expect(sw(`${use}: ${tt.settings.siteLock}`)!.getAttribute('aria-checked')).toBe('true')
+    expect(row().textContent).toContain('Use your own.')
   })
 })

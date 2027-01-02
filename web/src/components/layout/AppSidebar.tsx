@@ -27,13 +27,14 @@ import {
   Settings,
   Upload,
 } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
+import { hashKey, useQueryClient } from '@tanstack/react-query'
 import {
   keys,
   useActiveSpace,
   useFolderPreview,
   useSession,
   useSpaceId,
+  useByLinkOnly,
   useSpacePermissions,
   useTagColors,
   useTags,
@@ -48,10 +49,12 @@ import { isTagColor } from '@/lib/tagColors'
 import { tagPillClass, tagPillStyle } from '@/components/TagChip'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { useOpenSettingsFront } from '@/components/settings/useSettings'
+import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { Button } from '@/components/ui/button'
 import { ENTRY_ATTR, FileContextMenu } from '@/components/files/FileContextMenu'
 import { useFileOps } from '@/components/files/FileOps'
-import { useDropTarget } from '@/components/files/useDropTarget'
+import { useDragSourceAs } from '@/components/files/dnd'
+import { DROP_GROUND, useDropTarget } from '@/components/files/useDropTarget'
 import {
   Sidebar,
   SidebarContent,
@@ -77,7 +80,7 @@ import { buildFolderTree, ancestorsOf, isSameOrUnder, pathAfter, type FileItem, 
 import { t } from '@/i18n'
 import { SidebarFavorites } from '@/components/favorites/SidebarFavorites'
 import { SidebarTodos } from '@/components/todos/SidebarTodos'
-import { HelpMenu } from '@/components/onboarding/HelpMenu'
+import { SidebarLinks } from '@/components/links/SidebarLinks'
 import { useQuickCapture } from './QuickCapture'
 import { SidebarToggle } from './SidebarToggle'
 import { AppMenuButton } from './AppMenuButton'
@@ -103,7 +106,7 @@ import { onButton } from '@/i18n/menuWords'
 import { PILL, PILL_GROUP } from '@/lib/density'
 
 // A folder that would accept what is being dragged.
-const DROP_CLASS = 'bg-primary/15 text-primary ring-2 ring-primary/40'
+const DROP_CLASS = `${DROP_GROUND} text-primary`
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 // Looks like a search box and opens the search dialog (⌘K does too); typing
@@ -229,7 +232,8 @@ interface TreeCtx {
 
 // A row is 32 px tall; on a touch screen 44 px, indented a step more so that the chevron's 44 by 44 px box is beside
 // the icon (not over it).
-const ROW_CLASS = 'pl-(--pad) pointer-coarse:h-11 pointer-coarse:pl-(--padc)'
+// What is carried from the tree (components/ui/carried) leaves its indent and its chevron there.
+const ROW_CLASS = 'pl-(--pad) pointer-coarse:h-11 pointer-coarse:pl-(--padc) in-data-[slot=carried]:pl-3!'
 // The indents of a row, by its depth: for a mouse, and for a touch screen (where the chevron has more room).
 const rowVars = (depth: number) =>
   ({
@@ -249,7 +253,14 @@ function useCurrentPage(): { id: string | null; page: CurrentPage | null } {
   const id = pathAfter(pathname, `${urls.base}/p`) || null
   const live = useEditorPage()
   const loaded = useSyncExternalStore(
-    (notify) => qc.getQueryCache().subscribe(notify),
+    // Told of this page alone: a folder that opens adds its own query to the cache while it is drawn, and the tree must
+    // not be drawn again from there.
+    (notify) => {
+      const hash = id && hashKey(keys.page(space, id))
+      return qc.getQueryCache().subscribe((event) => {
+        if (event.query.queryHash === hash) notify()
+      })
+    },
     () => (id ? qc.getQueryData<Page>(keys.page(space, id)) : undefined),
   )
   const page = useMemo((): CurrentPage | null => {
@@ -266,12 +277,15 @@ function useCurrentPage(): { id: string | null; page: CurrentPage | null } {
 // A page of an open folder: a link, highlighted when it is the one being read.
 function PageRow({
   page,
+  folder,
   depth,
   level,
   active,
   ctx,
 }: {
   page: Pick<PageSummary, 'id' | 'label' | 'icon' | 'color'>
+  // The folder it is in.
+  folder: string
   depth: number
   level: number
   active: boolean
@@ -281,13 +295,21 @@ function PageRow({
   const row = useRef<HTMLLIElement>(null)
   const key = `p:${page.id}`
   useTreeRow(ctx, key)
+  const drag = useDragSourceAs(useSpacePermissions().write, () => [
+    { kind: 'page', id: page.id, folder, label: page.label },
+  ])
   useEffect(() => {
     if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
   return (
     <li ref={row} role="none" className="min-w-0">
       {/* A key of its own, so the folder above is not what a right-click here finds. */}
-      <div className="group/menu-item relative" style={rowVars(depth)} {...{ [ENTRY_ATTR]: key }}>
+      <div
+        className={`group/menu-item relative ${drag.dragging ? 'opacity-50' : ''}`}
+        style={rowVars(depth)}
+        {...{ [ENTRY_ATTR]: key }}
+        {...drag.props}
+      >
         <SidebarMenuButton
           isActive={active}
           render={<NavLink to={urls.page(page.id)} end />}
@@ -386,11 +408,20 @@ function FolderBranch({
         <FolderRow key={c.path} node={c} depth={depth + 1} level={level + 1} ctx={ctx} />
       ))}
       {shown.map((p) => (
-        <PageRow key={p.id} page={p} depth={depth + 1} level={level + 1} active={ctx.activePage === p.id} ctx={ctx} />
+        <PageRow
+          key={p.id}
+          page={p}
+          folder={path}
+          depth={depth + 1}
+          level={level + 1}
+          active={ctx.activePage === p.id}
+          ctx={ctx}
+        />
       ))}
       {extra && (
         <PageRow
           page={{ id: extra.id, label: extra.label, icon: extra.icon, color: extra.color }}
+          folder={path}
           depth={depth + 1}
           level={level + 1}
           active
@@ -459,6 +490,8 @@ function FolderItem({
     (items, target) => void ops?.moveTo(items, target),
     expandable && !open ? () => ctx.expand(path) : undefined,
   )
+  // (The top level is no folder that could be moved.)
+  const drag = useDragSourceAs(useSpacePermissions().write && !isRoot, () => [{ kind: 'folder', path }])
   const row = useRef<HTMLLIElement>(null)
   const active = ctx.activeFolder === path
   const key = `f:${path}`
@@ -471,9 +504,10 @@ function FolderItem({
     <li ref={row} role="none" className="min-w-0">
       {/* The top level is a place to drop onto, not a folder to rename, move or delete: no entry for the menu. */}
       <div
-        className="group/menu-item relative"
+        className={`group/menu-item relative ${drag.dragging ? 'opacity-50' : ''}`}
         style={rowVars(depth)}
         {...(isRoot ? {} : { [ENTRY_ATTR]: key })}
+        {...drag.props}
         {...drop.props}
       >
         {expandable && (
@@ -484,7 +518,7 @@ function FolderItem({
             aria-expanded={open}
             onClick={() => ctx.toggle(path)}
             data-touch-free=""
-            className="absolute top-1.5 left-(--cl) z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-0 pointer-coarse:left-(--clc) pointer-coarse:size-11 pointer-coarse:rounded-none"
+            className="absolute top-1.5 left-(--cl) z-10 flex size-5 items-center in-data-[slot=carried]:hidden justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-0 pointer-coarse:left-(--clc) pointer-coarse:size-11 pointer-coarse:rounded-none"
           >
             <ChevronRight
               className={`size-3.5 transition-transform duration-base ease-move ${open ? 'rotate-90' : ''}`}
@@ -827,7 +861,7 @@ export function AppSidebar({ app = true, children }: { app?: boolean; children?:
   // How far down the app's contents were when the administration took their place: they come back there. Of one space.
   const left = useRef({ space: '', y: 0 })
   return (
-    // Below the banner of a view as a person, in its tab (0 otherwise).
+    // Below the notice at the top of the window (0 without one).
     <Sidebar collapsible={app ? 'offcanvas' : 'icon'} className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
       {app && (
         <PageBehind>
@@ -848,6 +882,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const { id, spaces, resolving } = useActiveSpace()
   const ops = useFileOps()
   const { write } = useSpacePermissions()
+  const linked = useByLinkOnly()
   const openSettings = useOpenSettingsFront()
   const accounts = session?.mode === 'accounts'
   const dropAvailable = useDropAvailable()
@@ -864,6 +899,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const treePending = useTree().isPending
   // Another space's folders and tags fade in, also when they are at hand.
   const content = useRef<HTMLDivElement>(null)
+  useScrollFadeDown(content)
   useOpening(id ?? '', content)
   useLayoutEffect(() => {
     const el = content.current
@@ -931,7 +967,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
             </>
           ))}
       </SidebarHeader>
-      <SidebarContent ref={content}>
+      <SidebarContent ref={content} className={`overflow-x-hidden ${scrollFadeUpDownClass}`}>
         <SidebarGroup>
           <SidebarGroupContent>
             {waiting ? (
@@ -996,14 +1032,16 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                 <FolderPlus />
               </SidebarGroupAction>
               {/* Next to "new folder"; brings files into the folder being viewed. */}
-              <SidebarGroupAction
-                title={onButton(t.nav.import)}
-                aria-label={onButton(t.nav.import)}
-                className="right-9"
-                render={<NavLink to={urls.import(activeFolder ?? '')} />}
-              >
-                <Upload />
-              </SidebarGroupAction>
+              {!linked && (
+                <SidebarGroupAction
+                  title={onButton(t.nav.import)}
+                  aria-label={onButton(t.nav.import)}
+                  className="right-9"
+                  render={<NavLink to={urls.import(activeFolder ?? '')} />}
+                >
+                  <Upload />
+                </SidebarGroupAction>
+              )}
             </>
           )}
           {/* No scroll of its own: the sidebar has one, and the list here is bounded. */}
@@ -1034,23 +1072,26 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
           ) : inLocalPlace() ? (
             <AccountPlaceButton />
           ) : null}
-          <div className="ml-auto flex items-center">
-            {/* With accounts, Settings is in the account menu; a single-user server has no such menu. */}
-            {!accounts && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t.nav.settings}
-                title={t.nav.settings}
-                onClick={openSettings}
-                {...settingsPreload}
-              >
-                <Settings className="size-4" />
-              </Button>
-            )}
-            <HelpMenu />
-            <ThemeToggle />
-          </div>
+          <SidebarLinks
+            className="ml-auto flex items-center"
+            // With accounts, Settings is in the account menu; a single-user server has no such menu.
+            lead={
+              !accounts && (
+                <Button
+                  key="settings"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t.nav.settings}
+                  title={t.nav.settings}
+                  onClick={openSettings}
+                  {...settingsPreload}
+                >
+                  <Settings className="size-4" />
+                </Button>
+              )
+            }
+            end={<ThemeToggle key="theme" />}
+          />
         </SidebarFooter>
       )}
     </>

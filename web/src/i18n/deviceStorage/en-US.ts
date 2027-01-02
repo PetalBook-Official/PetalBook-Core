@@ -19,6 +19,19 @@ export const deviceStorageEn = {
   usesShare: (share: string) => `PetalBook uses ${share} of this device's storage.`,
   deviceFree: (free: string, all: string) => `${free} of ${all} available on this device`,
   lessThan: (share: string) => `less than ${share}`,
+  others: {
+    section: 'Other accounts',
+    label: 'Content left by other accounts',
+    note: 'May include changes that are not sent',
+    clear: 'Clear content',
+    title: 'Clear content left by other accounts?',
+    text: (size: string) =>
+      `${size && `This frees about ${size}. `}Changes that these accounts have not sent are deleted and cannot be recovered. Content on the server is not affected.`,
+    yours: 'If one of these accounts is yours, sign in with it first to send its changes.',
+    confirm: 'Delete',
+    done: 'Content cleared',
+    partly: 'Some content could not be cleared. Try again later.',
+  },
   cache: 'Cache',
   clearCache: 'Clear cache',
   cacheHelp: 'Cached items stay on the server and are downloaded again when opened.',
@@ -50,6 +63,10 @@ export const deviceStorageEn = {
   spaceTextUnknown:
     'All pages and attachments stay on the server. Without a connection, the space can no longer be opened here.',
   spaceUnsent: 'Some changes are only on this device. The space can be removed once they are sent.',
+  spaceUnreadable: 'Some changes cannot be read on this device, so they cannot be sent.',
+  // A newer version of the app wrote some of them, which this one cannot send.
+  spaceNewer:
+    'Some changes in this space are only on this device, saved by a newer version of the app. Update the app first to remove it.',
   lastCopy: 'The server no longer provides this space. This may be the last copy.',
   unshared: (day: string) =>
     `This space is no longer shared with you. The copy on this device is kept until ${day} and is then removed.`,
@@ -86,6 +103,8 @@ export const deviceStorageEn = {
     inHome: 'Only spaces that belong to no organization are counted.',
     ownRepository: 'Stored in your own repository, takes no cloud storage',
     ownStorage: "Stored in the organization's own storage, takes no cloud storage",
+    ownRepositoryAttachments: 'Pages are in your own repository; only the attachments take up cloud storage',
+    ownStorageAttachments: "Pages are in your organization's storage; only the attachments take up cloud storage",
     notMeasured: 'Not measured yet',
     measuredAt: (when: string) => `The server measures sizes and pages at intervals. Last updated: ${when}`,
     measuredNever: 'The server measures sizes and pages at intervals. There are no figures yet.',

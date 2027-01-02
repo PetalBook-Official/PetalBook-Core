@@ -337,6 +337,22 @@ describe('blockquotes', () => {
     expect(q.type).toBe('blockquote')
     expect(runs(q.content![0]).some((x) => x[0] === 'ins')).toBe(true)
   })
+  it('a callout of another kind is a format change of the quote, with what it was', () => {
+    const r = compare('> [!NOTE]\n> Read this.', '> [!WARNING]\n> Read this.')
+    expect(kinds(r)).toEqual(['blockquote:fmt'])
+    expect(JSON.parse(String(blocks(r)[0].attrs!.diffOld))).toEqual({ type: 'blockquote', attrs: { alert: 'NOTE' } })
+  })
+
+  it('a quote made a callout, and a callout made a quote', () => {
+    expect(kinds(compare('> Read this.', '> [!TIP]\n> Read this.'))).toEqual(['blockquote:fmt'])
+    expect(kinds(compare('> [!TIP]\n> Read this.', '> Read this.'))).toEqual(['blockquote:fmt'])
+  })
+
+  it('a callout that is only written another way is of the same kind', () => {
+    const r = diffVersions({ meta: {}, body: '> [!note]\n> Read this.' }, { meta: {}, body: '> [!NOTE]\n> Read this.' })
+    expect(r.doc.content![0].attrs).not.toHaveProperty('diff')
+  })
+
   it('a paragraph put into a quote', () => {
     const r = compare('这是一段话，写得足够长了。\n', '> 这是一段话，写得足够长了。\n')
     expect(kinds(r)).toEqual(['paragraph:del', 'blockquote:ins'])
@@ -434,6 +450,26 @@ describe('blocks that are only the same or replaced', () => {
     const r = compare('```js\nlet a = 1\n```\n', '```js\nlet a = 2\n```\n')
     expect(kinds(r)).toEqual(['codeBlock:del', 'codeBlock:ins'])
   })
+  const code = (s: string) => '```js\n' + s + '\n```\n'
+  const lines = (r: ReturnType<typeof compare>) =>
+    (blocks(r)[0].content ?? []).map((n) => `${n.marks?.[0]?.type ?? 'eq'}:${n.text}`)
+  it('changed lines of code are marked in the one block', () => {
+    const r = compare(code('let a = 1\nlet b = 2\nlet c = 3'), code('let a = 1\nlet b = 4\nlet c = 3'))
+    expect(kinds(r)).toEqual(['codeBlock:eq'])
+    expect(lines(r)).toEqual(['eq:let a = 1', `${DEL}:\nlet b = 2`, `${INS}:\nlet b = 4`, 'eq:\nlet c = 3'])
+  })
+  it('a line after the last one is added, and one gone at the end removed, without the line before', () => {
+    expect(lines(compare(code('a'), code('a\nb')))).toEqual(['eq:a', `${INS}:\nb`])
+    expect(lines(compare(code('a\nb'), code('a')))).toEqual(['eq:a', `${DEL}:\nb`])
+  })
+  it('a diagram is never both versions in one', () => {
+    const r = compare('```mermaid\ngraph TD\nA-->B\n```\n', '```mermaid\ngraph TD\nA-->C\n```\n')
+    expect(kinds(r)).toEqual(['codeBlock:del', 'codeBlock:ins'])
+  })
+  it('code in another language, or with only empty lines in common, is another block', () => {
+    expect(kinds(compare(code('a\nb'), '```py\na\nb\n```\n'))).toEqual(['codeBlock:del', 'codeBlock:ins'])
+    expect(kinds(compare(code('a\n\nb'), code('c\n\nd')))).toEqual(['codeBlock:del', 'codeBlock:ins'])
+  })
   it('an image replaced shows the old and the new one', () => {
     const r = compare('![封面](a.png)\n', '![封面](b.png)\n')
     expect(kinds(r)).toEqual(['paragraph:del', 'paragraph:ins'])
@@ -451,6 +487,13 @@ describe('blocks that are only the same or replaced', () => {
   it('raw HTML', () => {
     const r = compare('<div class="a">x</div>\n\n正文。\n', '<div class="b">x</div>\n\n正文。\n')
     expect(kinds(r)).toEqual(['rawBlock:del', 'rawBlock:ins', 'paragraph:eq'])
+  })
+  it('what a page only keeps is not shown, and no change in it is counted', () => {
+    const at = (body: string) => ({ meta: {}, body })
+    const r = diffVersions(at('a\n\n[//]: # (one)'), at('a b[](u)\n\n[//]: # (two)\n\n[r]: v'))
+    expect(r.stats.changes).toBe(1)
+    expect(JSON.stringify(r.doc)).not.toMatch(/raw|one|two/)
+    expect(diffVersions(at('a\n\n[//]: # (one)'), at('a\n\n[//]: # (two)')).identical).toBe(true)
   })
   it('inline raw HTML is a unit', () => {
     const r = compare('文字<br class="a">更多\n', '文字<br class="b">更多\n')

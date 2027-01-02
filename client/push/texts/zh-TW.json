@@ -1,0 +1,149 @@
+{
+  "groups": {
+    "shares": "新的分享或邀請",
+    "reminders": "待辦事項提醒",
+    "account": "帳號與安全通知",
+    "announcements": "緊急公告",
+    "results": "新通知"
+  },
+  "details": {
+    "invite": [
+      "{by}將你加入「{space}」",
+      "已加入空間「{space}」"
+    ],
+    "invite:invited": [
+      "{by} 邀請你加入空間「{space}」"
+    ],
+    "page_shared": [
+      "{by} 與你分享了「{title}」",
+      "{by} 與你分享了「未命名頁面」",
+      "{byUsername} 與你分享了「{title}」",
+      "{byUsername} 與你分享了「未命名頁面」"
+    ],
+    "page_shared:invited": [
+      "{by} 與你分享了一個頁面",
+      "{byUsername} 與你分享了一個頁面"
+    ],
+    "join_approved": [
+      "已加入組織 {tenant}"
+    ],
+    "mention": [
+      "頁面中提到了你"
+    ],
+    "password_set": [
+      "{by} 為你設定了臨時密碼",
+      "臨時密碼已設定"
+    ],
+    "account_changed": [
+      "{by} 修改了你的帳號",
+      "帳號資訊已修改"
+    ],
+    "email_released": [
+      "電子郵件「{email}」已轉至其他帳號"
+    ],
+    "viewed_as": [
+      "{by} 以你的身分檢視了應用程式",
+      "管理員以你的身分檢視了應用程式"
+    ],
+    "viewed_as:pending": [
+      "{by} 想以你的身分檢視應用程式"
+    ],
+    "emergency_signin": [
+      "{name} 用緊急帳號進入了組織",
+      "{username} 用緊急帳號進入了組織"
+    ],
+    "emergency_unready": [
+      "{name} 不再是可用的緊急帳號",
+      "{username} 不再是可用的緊急帳號"
+    ],
+    "emergency_action": [
+      "{name} 在緊急存取時變更了登入方式",
+      "{username} 在緊急存取時變更了登入方式"
+    ],
+    "account_deletion_canceled": [
+      "帳號刪除已取消"
+    ],
+    "app_disconnected": [
+      "第三方應用程式不能再使用空間「{space}」",
+      "管理員停用了你的應用程式或權杖"
+    ],
+    "offline_copy_removal": [
+      "「{name}」的離線副本將被移除",
+      "離線副本將被移除"
+    ],
+    "moderation_notice": [
+      "管理員對「{title}」採取了措施"
+    ],
+    "moderation_notice:overturned": [
+      "關於「{title}」的處理決定已撤銷"
+    ],
+    "announcement": [
+      "{title}"
+    ],
+    "sync:event=failed": [
+      "「{space}」的同步出現問題"
+    ],
+    "sync:event=ok": [
+      "「{space}」的同步已恢復"
+    ],
+    "space_taken_over": [
+      "{by} 接管了「{space}」"
+    ],
+    "space_transferred": [
+      "{by} 轉讓了「{space}」"
+    ],
+    "space_refetched": [
+      "「{space}」已從遠端儲存庫重新拉取"
+    ],
+    "link_reauth": [
+      "需要重新連線 {name} 帳號",
+      "需要重新連線 {provider} 帳號"
+    ],
+    "domain_lapsed": [
+      "{domain} 已不再處於已驗證狀態"
+    ],
+    "join_requested": [
+      "{name} 申請加入",
+      "{username} 申請加入"
+    ],
+    "publishing_taken_down": [
+      "「{space}」的公開頁面被管理員下架了"
+    ],
+    "publishing_failed": [
+      "「{space}」無法發布到 GitHub Pages"
+    ],
+    "pages_left_on_github": [
+      "頁面還留在 GitHub 上：{repository}（{branch}）"
+    ],
+    "attachments_auto_removed": [
+      "{space} 的附件已自動清理"
+    ],
+    "space_moved_tenant": [
+      "「{space}」已從 {from} 移轉到 {to}"
+    ],
+    "space_moved_tenant:removed": [
+      "「{space}」已從 {from} 移轉到 {to}，你不再有權存取它"
+    ],
+    "tenant_merged": [
+      "{from} 已合併到 {to}"
+    ],
+    "export_ready": [
+      "「{name}」的匯出已就緒"
+    ],
+    "export_ready:format=account": [
+      "帳號資料已就緒"
+    ],
+    "export_failed": [
+      "「{name}」的匯出產生失敗"
+    ],
+    "export_failed:format=account": [
+      "帳號資料產生失敗"
+    ],
+    "report_closed": [
+      "你對「{title}」的檢舉已處理"
+    ],
+    "todo": [
+      "{title}"
+    ]
+  }
+}

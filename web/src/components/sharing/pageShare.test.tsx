@@ -28,7 +28,25 @@ let space = ''
 function Shared() {
   const [open, setOpen] = useState(true)
   const s = useSpaces().data?.spaces.find((x) => x.id === space)
-  return s ? <PageShareDialog open={open} onOpenChange={setOpen} space={s} page={PAGE} title="Plan" /> : null
+  return s ? (
+    <PageShareDialog
+      open={open}
+      onOpenChange={setOpen}
+      space={s}
+      page={PAGE}
+      title="Plan"
+      copy={() => ({
+        space: s.id,
+        page: PAGE,
+        title: 'Plan',
+        readMarkdown: () => '',
+        unsaved: false,
+        files: [],
+        sheetPdf: false,
+        onPrint: () => {},
+      })}
+    />
+  ) : null
 }
 
 async function open(
@@ -78,6 +96,14 @@ async function choose(who: string) {
   await click([...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.startsWith(who)))
 }
 
+const guestsEdit = (fx: FixtureServer) =>
+  void (fx.data.admin.settings.find((x) => x.key === 'sharing.guestEdit')!.site.value = true)
+async function chooseLevel(level: string) {
+  await click(document.querySelector('[data-slot="page-what"]'))
+  await settle(() => !!document.querySelector('[role="menuitemradio"]'), 'the levels')
+  await click([...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.startsWith(level)))
+}
+
 describe('the Share dialog of a page', () => {
   it('asks before more people can see the page, and not before fewer', async () => {
     await open('members')
@@ -117,6 +143,16 @@ describe('the Share dialog of a page', () => {
     await settle(() => rec().link!.ends === null, 'open again')
   })
 
+  it('says that an ended link of a page people may edit lets them edit again', async () => {
+    await open('signedIn', Date.parse('2026-01-02T12:00:00Z'), (fx) => {
+      fx.data.spaces[0].pageSharing![PAGE].access = 'edit'
+    })
+    await click(document.querySelector('[data-slot="page-ends"]'))
+    await settle(() => !!document.querySelector('[role="menuitemradio"]'), 'the choices')
+    await click([...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent === tps.endsNever))
+    await says(tps.ask.signedInEdit.text)
+  })
+
   it('asks before the page goes on the public site', async () => {
     await open('anyone', null, (fx) => {
       const s = fx.data.spaces[0]
@@ -126,6 +162,45 @@ describe('the Share dialog of a page', () => {
     await click(document.querySelector('[role="switch"]'))
     await says(tps.ask.site.title)
     expect(changes()).toHaveLength(0)
+  })
+
+  it('offers editing to anyone only where the settings let it, and asks before', async () => {
+    await open('anyone')
+    expect(document.querySelector('[data-slot="page-what"]')!.textContent).toBe(tsh.canRead)
+    expect(document.querySelector('[data-slot="page-what"]')!.closest('button')).toBeNull()
+    await m!.unmount()
+    await open('anyone', null, guestsEdit)
+    await chooseLevel(tsh.canEdit)
+    await says(tps.ask.anyoneEdit.text)
+    expect(changes()).toHaveLength(0)
+    await click(button(tps.ask.allow))
+    await settle(() => rec().access === 'edit', 'saved')
+    await says(tps.aboutEdit.anyone)
+    await chooseLevel(tsh.canRead)
+    await settle(() => rec().access === 'read', 'narrowed at once')
+  })
+
+  it('starts with reading when a page is opened to anyone', async () => {
+    await open('signedIn', null, (fx) => {
+      guestsEdit(fx)
+      fx.data.spaces[0].pageSharing![PAGE].access = 'edit'
+    })
+    await choose(tps.who.anyone)
+    await says(tps.ask.anyone.text)
+    await click(button(tps.ask.anyone.confirm))
+    await settle(() => rec().who === 'anyone', 'saved')
+    expect(rec().access).toBe('read')
+  })
+
+  it('does not offer the public site for a page that anyone may edit', async () => {
+    await open('anyone', null, (fx) => {
+      guestsEdit(fx)
+      const s = fx.data.spaces[0]
+      s.pageSharing![PAGE].access = 'edit'
+      s.publishing.section = { ...s.publishing.section, site: true, slug: 'handbook' }
+    })
+    await says(tps.aboutEdit.anyone)
+    expect(document.querySelector('[data-return="page-site"]')).toBeNull()
   })
 
   it('lists who opened the page, asks before blocking and lets the block end', async () => {

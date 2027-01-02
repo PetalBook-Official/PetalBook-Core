@@ -48,6 +48,11 @@ type Page struct {
 	// base, and what was saved was merged with that (mergesave.go). TextRev is
 	// then a base a later save can be merged from again.
 	Merged bool
+	// MergedFrom says whose changes a merge brought in (mergedfrom.go); nil
+	// when Merged is not set or that is not known.
+	MergedFrom *MergedFrom
+	// before is the rev a save found the file at, "" when it wrote nothing.
+	before string
 	// LastEditor is who last changed the page in Git and when, as the index
 	// has it (no git call); nil when no commit of it is known, such as a page
 	// that is not committed yet.
@@ -434,6 +439,9 @@ func (s *Space) Create(by Author, in CreateInput) (*Page, error) {
 }
 
 func (s *Space) createLocked(tx *txn, in CreateInput, meta page.Meta) (*Page, error) {
+	if meta.Newer() {
+		return nil, ErrNewerFormat
+	}
 	now := s.now().UTC()
 	id := in.id
 	for i := 0; id == ""; i++ {
@@ -533,7 +541,12 @@ func (s *Space) afterWrite(tx *txn, rel string, data []byte, touched ...string) 
 //     leaves it out.
 //   - Values equal to what the file has are kept exactly as written; a known
 //     field the client emptied is dropped rather than written empty.
+//   - The format of the file stays as it is, whatever the request says, and
+//     one this version does not know is refused (ErrNewerFormat).
 func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
+	if old.Newer() || req.Newer() {
+		return nil, ErrNewerFormat
+	}
 	if err := checkStyle(old, req); err != nil {
 		return nil, err
 	}
@@ -550,12 +563,12 @@ func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
 	{
 		kept := in[:0:0]
 		for _, f := range in {
-			if !isPublishKey(f.Key) {
+			if !isPublishKey(f.Key) && f.Key != page.FormatKey {
 				kept = append(kept, f)
 			}
 		}
 		for _, of := range old {
-			if isPublishKey(of.Key) {
+			if isPublishKey(of.Key) || of.Key == page.FormatKey {
 				kept = append(kept, of)
 			}
 		}
@@ -618,6 +631,7 @@ func (s *Space) Save(by Author, id, baseRev string, meta page.Meta, body string)
 		})
 		var need *needMerge
 		if !errors.As(err, &need) {
+			s.wrote(by, p, err)
 			return p, err
 		}
 		if n == 0 {
@@ -626,7 +640,7 @@ func (s *Space) Save(by Author, id, baseRev string, meta page.Meta, body string)
 		} else if n >= mergeTriesMost || n >= mergeTries && time.Since(began) > mergeQuick {
 			return nil, &ConflictError{Current: need.current}
 		}
-		if with, err = s.prepareMerge(id, baseRev, meta, body); err != nil {
+		if with, err = s.prepareMerge(by, id, baseRev, meta, body); err != nil {
 			return nil, err
 		}
 	}
@@ -647,7 +661,9 @@ func (s *Space) saveLocked(tx *txn, id, baseRev string, with *preparedMerge, met
 // edit may be called more than once, and must give the same answer.
 func (s *Space) Update(by Author, id, baseRev string, edit func(meta page.Meta, body string) (page.Meta, string, error)) (*Page, error) {
 	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseNone, nil, edit) })
+	p, err := mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseNone, nil, edit) })
+	s.wrote(by, p, err)
+	return p, err
 }
 
 // UpdateBody is Update for an edit whose body is text of the caller's own,
@@ -656,7 +672,9 @@ func (s *Space) Update(by Author, id, baseRev string, edit func(meta page.Meta, 
 // makes them. The header edit returns is taken as it is.
 func (s *Space) UpdateBody(by Author, id, baseRev string, edit func(meta page.Meta, body string) (page.Meta, string, error)) (*Page, error) {
 	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseBody, nil, edit) })
+	p, err := mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseBody, nil, edit) })
+	s.wrote(by, p, err)
+	return p, err
 }
 
 // rebaseMode says what of a write is based on baseRev, so gets the link
@@ -679,6 +697,9 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 	rel, data, mtime, err := s.load(id, false)
 	if err != nil {
 		return nil, err
+	}
+	if page.Newer(data) {
+		return nil, ErrNewerFormat
 	}
 	// A base that is behind only because the service rewrote links in the
 	// file (a page it links to moved, or it did) is no conflict: the same
@@ -751,15 +772,25 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 			if err := s.mb.keep(id, merged.sent); err != nil {
 				s.log.Warn("could not keep the text of a merged save; what is typed on it may have to be chosen", "error", err)
 			}
+			// The person goes on from their own text: the next save on it is
+			// merged with what this one was merged with, too.
+			// (Not when it was only sent again, and writes nothing.)
+			if !bytes.Equal(newData, data) {
+				s.mb.anchor(id, textRev, textBase{base: baseRev, saved: page.Rev(newData)})
+			}
 		}
 	}
 	isMerged := merged != nil && textRev != page.Rev(newData)
+	var from *MergedFrom
+	if isMerged {
+		from = with.from
+	}
 
 	wantRename := old.Title() != newMeta.Title()
 	if bytes.Equal(newData, data) && !wantRename {
 		s.rb.addNew(textSteps...)
 		p := s.pageFrom(rel, data, mtime)
-		p.TextRev, p.Merged = textRev, isMerged
+		p.TextRev, p.Merged, p.MergedFrom = textRev, isMerged, from
 		return p, nil
 	}
 	abs, err := s.abs(rel)
@@ -817,7 +848,7 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 	}
 	p, err := s.afterWrite(tx, newRel, newData, rel)
 	if p != nil {
-		p.TextRev, p.Merged = textRev, isMerged
+		p.TextRev, p.Merged, p.MergedFrom, p.before = textRev, isMerged, from, page.Rev(data)
 	}
 	return p, err
 }
@@ -1248,6 +1279,12 @@ func (s *Space) patchProps(by Author, id, baseRev string, set page.Meta, unset [
 		}
 		doc := page.Parse(data)
 		meta := doc.Meta().Clone()
+		// Of a page this version may not change only this can be done: it stops
+		// being public.
+		newer := meta.Newer()
+		if newer && (len(set) > 0 || unsetOf != nil || slices.ContainsFunc(unset, func(k string) bool { return !isPublishKey(k) })) {
+			return nil, ErrNewerFormat
+		}
 		if unsetOf != nil {
 			unset = unsetOf(rel, doc)
 		}
@@ -1256,6 +1293,11 @@ func (s *Space) patchProps(by Author, id, baseRev string, set page.Meta, unset [
 			return nil, invalidf("%v.", err)
 		}
 		newData := doc.Bytes()
+		if newer {
+			if newData, err = page.WithMeta(data, meta); err != nil {
+				return nil, err
+			}
+		}
 		if bytes.Equal(newData, data) {
 			return s.pageFrom(rel, data, mtime), nil
 		}

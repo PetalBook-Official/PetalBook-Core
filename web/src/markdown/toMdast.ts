@@ -4,6 +4,9 @@ import type { DocJSON, MdNode } from './types'
 import { joinFirstFormula, joinFormulas, markDollars, mathSpanEnd, texOnOneLine } from './math'
 import { writeAddresses } from './addresses'
 import { ended, opensToTheEnd } from './openHtml'
+import { alertOf, putAlert } from './alerts'
+import { isDefinitions, writeDefinitions } from './kept'
+import { blockParser } from './processors'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
 // HTML tag stands for it, and fromMdast.ts turns it back.
@@ -20,6 +23,10 @@ interface Item {
   rest?: string
 }
 
+// A link with no text (kept.ts), the one chip that is not HTML. It cannot stand in another link, which would no longer
+// be one: that link ends before it and goes on after it.
+const isEmptyLinkChip = (node: DocJSON) => node.type === 'rawInline' && String(node.attrs!.value).startsWith('[')
+
 const sameMark = (a: Mark, b: Mark) =>
   a.type === b.type && JSON.stringify(a.attrs ?? {}) === JSON.stringify(b.attrs ?? {})
 
@@ -28,7 +35,9 @@ function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
   // run that shares one mark.
   const items: Item[] = nodes.map((n, i) => ({
     node: n,
-    marks: (n.marks ?? []).filter((m) => m.type !== 'code' && m.type !== 'escapedDollar'),
+    marks: (n.marks ?? []).filter(
+      (m) => m.type !== 'code' && m.type !== 'escapedDollar' && !(m.type === 'link' && isEmptyLinkChip(n)),
+    ),
     lineStart: i === 0 || nodes[i - 1].type === 'hardBreak',
     rest: n.text?.includes('$')
       ? nodes
@@ -37,7 +46,28 @@ function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
           .join('') + linkEnd(nodes[nodes.length - 1])
       : '',
   }))
-  return writeAddresses(nest(items))
+  return wholeBoldItalic(writeAddresses(nest(items)))
+}
+
+// Bold and italic over the same text, which starts and ends with a letter: `***` opens and closes it whatever stands
+// next to it. The writer itself looks at each of the two alone, and would write a letter before or after them as a
+// character reference (`&#x61;***b***`). With struck-out text within, it may write the letters inside as such, which
+// `***` does not open or close, and has to choose the marks itself.
+function wholeBoldItalic(nodes: MdNode[]): MdNode[] {
+  return nodes.map((node) => {
+    if (!node.children) return node
+    const inner: MdNode[] = node.children.length === 1 ? (node.children[0].children ?? []) : []
+    const [first, last] = [inner[0], inner[inner.length - 1]]
+    const whole =
+      node.type === 'emphasis' &&
+      node.children[0].type === 'strong' &&
+      first?.type === 'text' &&
+      /^[\p{L}\p{N}]/u.test(first.value) &&
+      last.type === 'text' &&
+      /[\p{L}\p{N}]$/u.test(last.value) &&
+      !inner.some((n) => n.type === 'delete')
+    return whole ? { type: 'boldItalic', children: inner } : { ...node, children: wholeBoldItalic(node.children) }
+  })
 }
 
 // What is written after a node where a link ends: its address could close a formula that opens in its text.
@@ -60,6 +90,11 @@ function roughly(node: DocJSON): string {
   return node.type === 'hardBreak' ? '\\\n' : 'x'
 }
 
+// Which of two marks over the same text stands outside. A link, so that it never gets split by emphasis; then italic,
+// with bold in it: `***so***` is read that way round, and the writer has to take underscores for the other one, which
+// open nothing next to a letter or a Chinese character wherever the rules of CommonMark alone hold.
+const outermost = (mark: Mark) => ['link', 'italic', 'bold', 'strike'].indexOf(mark.type)
+
 function nest(items: Item[]): MdNode[] {
   const out: MdNode[] = []
   let i = 0
@@ -74,8 +109,7 @@ function nest(items: Item[]): MdNode[] {
     for (const mark of item.marks) {
       let j = i
       while (j < items.length && items[j].marks.some((m) => sameMark(m, mark))) j++
-      // Links go outermost when tied so a link never gets split by emphasis.
-      if (!best || j > best.end || (j === best.end && mark.type === 'link')) best = { mark, end: j }
+      if (!best || j > best.end || (j === best.end && outermost(mark) < outermost(best.mark))) best = { mark, end: j }
     }
     const chosen = best!
     const inner = items
@@ -205,7 +239,7 @@ function leaf(node: DocJSON, lineStart = false, rest = ''): MdNode | MdNode[] {
     case 'image':
       return { type: 'image', url: node.attrs!.src, alt: node.attrs!.alt ?? '', title: node.attrs!.title ?? null }
     case 'rawInline':
-      return { type: 'html', value: node.attrs!.value }
+      return { type: isEmptyLinkChip(node) ? 'emptyLink' : 'html', value: node.attrs!.value }
     case 'footnoteRef':
       // No `label`: it would be written as it is, with the backslashes the id still holds.
       return { type: 'footnoteReference', identifier: node.attrs!.id }
@@ -231,7 +265,36 @@ function keepReferences(children: MdNode[]): MdNode[] {
   })
 }
 
-export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = false } = {}): MdNode[] {
+// Whether HTML at the start of a line ends the text before it. The name of the tag, with what follows it, tells.
+const ending = new Map<string, boolean>()
+function endsText(html: string): boolean {
+  const tag = /^<(?:[!?]|\/?[^\s/>]{0,20}\/?)/.exec(html)?.[0] ?? ''
+  let ends = ending.get(tag)
+  if (ends === undefined) {
+    ends = (blockParser.parse(`a\n${/^.*/.exec(html)![0]}`) as MdNode).children!.length > 1
+    ending.set(tag, ends)
+  }
+  return ends
+}
+
+// Marks HTML that is to be written as part of the text (`htmlInText` in processors.ts): what starts a further line and
+// would there be a block of its own, and what has further lines that start with a space.
+function keepInText(children: MdNode[]): MdNode[] {
+  return children.map((node, i) => {
+    if (node.children) return { ...node, children: keepInText(node.children) }
+    const before = children[i - 1]
+    const starts = before?.type === 'break' || (before?.type === 'text' && /[\r\n]$/.test(before.value))
+    if (node.type !== 'html') return node
+    const ends = starts && endsText(node.value)
+    return ends || /[\r\n][ \t]/.test(node.value) ? { ...node, type: 'lineHtml', ends } : node
+  })
+}
+
+// `nested`: the blocks stand in a list item, a quote or a note.
+export function blocksToMdast(
+  nodes: DocJSON[] = [],
+  { inItem = false, inTask = false, nested = false } = {},
+): MdNode[] {
   const out: MdNode[] = []
   for (const [index, node] of nodes.entries()) {
     switch (node.type) {
@@ -245,7 +308,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
           if (children[0]?.type === 'html' && opensToTheEnd(children[0].value))
             children.unshift({ type: 'link', url: '', children: [] })
         } else if (children[0]?.type === 'inlineMath') children[0].afterBox = true
-        if (children.length) out.push({ type: 'paragraph', children: markDollars(children) })
+        if (children.length) out.push({ type: 'paragraph', children: markDollars(keepInText(children)) })
         // The editor requires a list item to start with a paragraph. When
         // that paragraph is empty and a non-paragraph follows, the item really
         // starts with that block ("- > quote"); alone, it is an empty item.
@@ -257,34 +320,43 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
       case 'heading': {
         // Only the first two levels have a form that holds more than one line.
         const content = trimTrailingBreaks(inlineToMdast(node.content))
-        const children = node.attrs!.level > 2 ? joinFormulas(content) : joinFirstFormula(content, true)
-        out.push({ type: 'heading', depth: node.attrs!.level, children: markDollars(children) })
+        const { level } = node.attrs!
+        const children = level > 2 ? joinFormulas(content) : joinFirstFormula(content, true)
+        out.push({ type: 'heading', depth: level, children: markDollars(level > 2 ? children : keepInText(children)) })
         break
       }
       case 'bulletList':
       case 'orderedList':
       case 'taskList': {
         const items = (node.content ?? []).map((item) => {
-          const children = blocksToMdast(item.content, { inItem: true, inTask: node.type === 'taskList' })
+          const children = blocksToMdast(item.content, { inItem: true, inTask: node.type === 'taskList', nested: true })
           return {
             type: 'listItem',
             checked: node.type === 'taskList' ? Boolean(item.attrs?.checked) : null,
             // Without an empty line, what follows a list would belong to its last item.
-            spread: children.some((c, i) => i > 0 && c.type !== 'list'),
+            // (A list whose first number is not 1 would belong to a definition before it.)
+            spread: children.some((c, i) => i > 0 && (c.type !== 'list' || children[i - 1].type === 'definitions')),
             children,
           }
         })
         out.push({
           type: 'list',
-          ordered: node.type === 'orderedList',
-          start: node.type === 'orderedList' ? (node.attrs?.start ?? 1) : null,
+          // A task list has a number where it was read from a numbered one.
+          ordered: node.type === 'orderedList' || node.attrs?.start != null,
+          start: node.type === 'orderedList' ? (node.attrs?.start ?? 1) : (node.attrs?.start ?? null),
           spread: items.some((it) => it.spread),
           children: items,
         })
         break
       }
       case 'blockquote':
-        out.push({ type: 'blockquote', children: blocksToMdast(node.content) })
+        {
+          const children = blocksToMdast(node.content, { nested: true })
+          // A callout without a word in it is its first line alone.
+          const none = children.length === 1 && children[0].type === 'html' && children[0].value === EMPTY_PARAGRAPH
+          const callout = alertOf(node) && putAlert(node.attrs!.alert, none ? [] : children)
+          out.push({ type: 'blockquote', children: callout || children })
+        }
         break
       case 'codeBlock': {
         // The attribute holds the whole info string ("js title=a.js"); Markdown
@@ -307,7 +379,12 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         })
         break
       case 'rawBlock':
-        out.push({ type: 'html', value: node.attrs!.value })
+        if (isDefinitions(node.attrs!.value))
+          out.push({
+            type: 'definitions',
+            value: writeDefinitions(node.attrs!.value, { afterList: out[out.length - 1]?.type === 'list', nested }),
+          })
+        else out.push({ type: 'html', value: node.attrs!.value })
         break
       case 'mathBlock':
         out.push({ type: 'math', value: node.attrs!.value, meta: node.attrs!.meta || null })
@@ -316,7 +393,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         out.push({
           type: 'footnoteDefinition',
           identifier: node.attrs!.id,
-          children: blocksToMdast(node.content),
+          children: blocksToMdast(node.content, { nested: true }),
         })
         break
       default:
@@ -333,7 +410,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
 function oneLine(node: MdNode): MdNode {
   if (node.type === 'break') return { type: 'html', value: '<br>' }
   // HTML is written as it is: a newline would end the row and a bare pipe the cell.
-  if (node.type === 'html') {
+  if (node.type === 'html' || node.type === 'emptyLink') {
     const value = node.value.replace(/\r\n?|\n/g, ' ')
     return { ...node, value: value.replace(/\\[\\|]|\|/g, (m: string) => (m === '|' ? '\\|' : m)) }
   }

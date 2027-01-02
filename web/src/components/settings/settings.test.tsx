@@ -12,11 +12,14 @@ import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
 import { tsg } from '@/i18n/setup'
 import { ts as tst } from '@/i18n/storage'
-import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
-import { tp } from '@/i18n/people'
+import { to } from '@/i18n/onboard'
 import { ts } from '@/i18n/signin'
 import {
+  openLines,
+  pickInLine,
+  profileRow,
+  featuresAnswered,
   byLabel,
   byText,
   click,
@@ -24,12 +27,12 @@ import {
   locationState,
   locationText,
   mount,
-  pickFromMenu,
   press,
   settle,
   type,
   type FxMounted,
 } from '@/testing/harness'
+import { tu } from '@/i18n/usage'
 import SettingsRoute from './SettingsRoute'
 
 // The dialog is built only when it is open, and each section is a different
@@ -56,6 +59,9 @@ const routes = (
 )
 
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+// What the page shows (the list beside it has the search field).
+const page = () => dialog()!.querySelector<HTMLElement>('[data-slot="settings-page"]:not([data-motion-ghost])')!
+const spaceFold = () => dialog()?.querySelector<HTMLElement>('[data-slot="space-fold"]') ?? null
 const navLinks = () => [...(dialog()?.querySelectorAll('nav a') ?? [])].map((a) => a.textContent)
 const heading = () => dialog()?.querySelector('header h2')?.textContent
 const panelText = () => dialog()?.textContent ?? ''
@@ -71,6 +77,9 @@ describe('the settings dialog, accounts mode, administrator', () => {
       },
     })
     await settle(() => dialog() !== null && navLinks().length > 0, 'dialog')
+    // The space's sections are one entry until it is opened.
+    await settle(() => spaceFold() !== null, 'the space')
+    if (spaceFold()!.getAttribute('aria-expanded') === 'false') await click(spaceFold())
   }
 
   it('saves the language chosen in the account too, and the browser keeps it whatever the server says', async () => {
@@ -90,14 +99,13 @@ describe('the settings dialog, accounts mode, administrator', () => {
     const want = [
       t.settingsUi.sections.profile,
       t.settingsUi.sections.preferences,
+      t.settingsUi.sections.notifications,
       t.settingsUi.sections.security,
-      t.settingsUi.sections.blocked,
       t.settingsUi.sections.tokens,
       t.settingsUi.sections.organizations,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
       t.settingsUi.sections.templates,
-      t.settingsUi.sections.home,
       t.settingsUi.sections.members,
       t.settingsUi.sections.sync,
       t.settingsUi.sections.publishing,
@@ -137,7 +145,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(heading()).toBe(t.settingsUi.sections.profile)
     expect(dialog()!.querySelector('input[autocomplete="name"]')).toBeNull()
     expect(dialog()!.querySelector('[data-slot="profile-values"]')!.textContent).toContain('管理员')
-    await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     expect(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!.value).toBe(
       '管理员',
@@ -152,7 +160,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await settle(() => panelText().includes(ts.methods.addTitle), 'security loaded')
     expect(heading()).toBe(t.settingsUi.sections.security)
     expect(document.querySelector('input[type="password"]')).toBeNull()
-    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
+    await pickInLine(document.querySelector('[data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => document.querySelector('[data-slot="dialog-content"]') !== null, 'password dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
     expect(box.textContent).toContain(t.settings.newPassword)
@@ -165,7 +173,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
   it('security: the password dialog has its action in the footer, not in the form', async () => {
     await open('/settings/security')
     await settle(() => panelText().includes(ts.methods.addTitle), 'security loaded')
-    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
+    await pickInLine(document.querySelector('[data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input[type="password"]') !== null, 'dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
     const foot = box.querySelector<HTMLElement>('[data-slot="dialog-footer"]')
@@ -175,15 +183,23 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect([...foot!.querySelectorAll('button')]).toHaveLength(2)
   })
 
+  it('opened at a section, puts the focus on that section’s entry', async () => {
+    await open('/settings/preferences')
+    await settle(
+      () => document.activeElement?.getAttribute('href') === '/settings/preferences',
+      'the focus on the open section',
+    )
+  })
+
   it('the navigation has an icon for each entry', async () => {
     await open('/settings/profile')
     // Entries that depend on what the server offers come and go with their answers: wait for all of them.
     await settle(
-      () => navLinks().length === 16 && !navLinks().includes(t.settingsUi.sections.connections),
+      () => navLinks().length === 15 && !navLinks().includes(t.settingsUi.sections.connections),
       'the sections',
     )
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(16)
+    expect(items).toHaveLength(15)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 
@@ -199,8 +215,9 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('general: the space name and its inbox folder, both editable for the owner', async () => {
     await open('/settings/general')
-    await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
+    await settle(() => page().querySelectorAll('[data-spot-opens]').length >= 2, 'general')
+    await openLines(page())
+    const inputs = [...page().querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
     expect(inputs.map((i) => i.value)).toEqual(['我的笔记', expect.any(String)])
     expect(inputs.every((i) => !i.readOnly)).toBe(true)
   })
@@ -214,15 +231,24 @@ describe('the settings dialog, accounts mode, administrator', () => {
         data: (d) => void (d.spaces[0].info.readOnly = { quota: 'bytes', scope: 'person', limit: 10, used: 20 }),
       },
     })
-    await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
-    expect(inputs.map((i) => i.readOnly)).toEqual([true, false])
+    await settle(() => page().querySelector('[aria-labelledby="inbox-title"] [data-spot-opens]') !== null, 'general')
+    await openLines(page())
+    // The name is its value and why, with nothing to open.
+    const name = page().querySelector('[aria-labelledby="space-name-title"]')!
+    expect(name.querySelector('[data-spot-opens]')).toBeNull()
+    expect(name.textContent).toContain(tu.readOnly.title('bytes', 'person'))
+    const inputs = [...page().querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
+    expect(inputs.map((i) => i.readOnly)).toEqual([false])
   })
 
   it('general: renaming the space saves it', async () => {
     await open('/settings/general')
-    await settle(() => panelText().includes(t.spaces.nameLabel), 'general')
-    const name = dialog()!.querySelector<HTMLInputElement>('input')!
+    await settle(
+      () => page().querySelector('[aria-labelledby="space-name-title"] [data-spot-opens]') !== null,
+      'general',
+    )
+    await openLines(page().querySelector('[aria-labelledby="space-name-title"]')!)
+    const name = page().querySelector<HTMLInputElement>('input')!
     await type(name, '新名字')
     await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.spaces.save))
     await settle(
@@ -377,10 +403,10 @@ describe('the settings dialog, single-user mode', () => {
     await open('/settings/preferences')
     expect(navLinks()).toEqual([
       t.settingsUi.sections.preferences,
+      t.settingsUi.sections.notifications,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
       t.settingsUi.sections.templates,
-      t.settingsUi.sections.home,
       t.settingsUi.sections.import,
       t.settingsUi.sections.about,
     ])
@@ -404,12 +430,11 @@ describe('the settings dialog, single-user mode', () => {
   it('general: the name and the inbox are shown, not editable', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    // (the automatic cleanup's switch and days are the space's own settings and are editable here too)
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input:not([type="file"])')].filter(
-      (i) => !i.closest('[aria-labelledby="auto-cleanup-title"]'),
-    )
-    expect(inputs).toHaveLength(2)
-    expect(inputs.every((i) => i.readOnly)).toBe(true)
+    for (const row of ['space-name-title', 'inbox-title']) {
+      const section = page().querySelector(`[aria-labelledby="${row}"]`)!
+      expect(section.querySelector('[data-spot-opens], input')).toBeNull()
+    }
+    expect(panelText()).toContain(t.general.nameReadOnly)
     expect(panelText()).toContain(t.inboxSetting.readOnly)
   })
 
@@ -468,7 +493,7 @@ describe('the preferences', () => {
     const options = [...dialog()!.querySelectorAll<HTMLOptionElement>('#pref-language option')].map(
       (o) => o.textContent,
     )
-    expect(options).toEqual(['English', '简体中文'])
+    expect(options).toEqual(['English', '简体中文', '繁體中文'])
   })
 
   it('survives storage that refuses', async () => {
@@ -493,12 +518,13 @@ describe('where settings are opened from', () => {
     )
     const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')
     await settle(() => trigger() !== null, 'user menu')
+    await featuresAnswered(m!.qc)
     await click(trigger())
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'menu open')
     const items = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map((e) =>
       e.textContent?.trim(),
     )
-    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, tmo.rules.title, t.userMenu.signOut])
+    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tmo.rules.title, to.help.label, t.userMenu.signOut])
     await click(byLabelText(t.userMenu.admin))
     await settle(() => locationText() === '/admin', 'administration')
   })

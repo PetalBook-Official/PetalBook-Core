@@ -3,12 +3,12 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { oa } from '@/i18n/oauth'
+import { ttp } from '@/i18n/thirdParty'
 import { tk } from '@/i18n/tokens'
 import { useFeature } from '@/lib/features'
 import { isOn, SITE_PLACE, usePresence } from '@/lib/known'
 import { useMcpEndpoint } from '@/lib/mcpEndpoint'
-import { SettingsSection } from './SettingsParts'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Reveal } from '@/components/ui/motion'
 
 // The text a client is configured with: the common `mcpServers` shape, with a placeholder where the token goes.
@@ -44,27 +44,19 @@ function CopyText({ text, label, onFailed }: { text: string; label: string; onFa
 }
 
 // How to connect an MCP client, on the page of API tokens. It is there only where /mcp is served and MCP is on for the
-// person; where an administrator switched MCP off one line says so. While that is being found out nothing is, unless it was
-// there the last time: then a placeholder holds its room.
+// person. While that is being found out nothing is, unless it was there the last time: then a placeholder holds its room.
 export function McpGuide() {
-  const g = tk.mcp
-  const mcpOn = useFeature('features.mcp')
+  const mcpOn = useFeature('thirdParty.access')
   // (Of the same answer.)
-  const tokensOn = isOn(useFeature('features.tokens'))
+  const tokensOn = isOn(useFeature('tokens.access'))
   const mcp = useMcpEndpoint(isOn(mcpOn))
   const pending = isOn(mcpOn) && mcp.pending
   const served = usePresence('mcp.served', isOn(mcpOn) && !pending ? mcp.served : undefined, SITE_PLACE)
-  const there = mcpOn === 'off' || (isOn(mcpOn) && isOn(served))
+  const there = isOn(mcpOn) && isOn(served)
   return (
     <Reveal open={there}>
       {!there ? null : pending ? (
-        <Skeleton data-slot="mcp-pending" aria-hidden="true" className="h-40 w-full" />
-      ) : mcpOn === 'off' ? (
-        <SettingsSection title={g.title}>
-          <p className="text-sm text-muted-foreground" data-slot="mcp-off">
-            {g.off}
-          </p>
-        </SettingsSection>
+        <Skeleton data-slot="mcp-pending" aria-hidden="true" className="h-5 w-48" />
       ) : (
         <Guide address={mcp.address} configured={mcp.configured} oauth={mcp.oauth} tokens={tokensOn} />
       )}
@@ -91,13 +83,13 @@ function Guide({
     input.current?.select()
     setFailed(true)
   }
+  // Long and for few: folded away behind its name.
   return (
-    <SettingsSection
-      title={g.title}
-      description={oauth || tokens ? `${g.help} ${oauth && tokens ? g.helpBoth : g.helpOne}` : g.help}
-      id="mcp-guide-title"
-    >
-      <div className="grid min-w-0 gap-5" data-slot="mcp-guide">
+    <Disclosure data-slot="mcp-guide" label={g.title} buttonClassName="text-sm font-semibold pointer-coarse:py-3">
+      <div className="grid min-w-0 gap-5 pt-3">
+        <p className="text-sm break-words text-muted-foreground">
+          {oauth || tokens ? `${g.help} ${oauth && tokens ? g.helpBoth : g.helpOne}` : g.help}
+        </p>
         <div className="grid min-w-0 gap-1.5">
           <Label htmlFor="mcp-address">{g.addressLabel}</Label>
           <div className="flex min-w-0 flex-wrap gap-2">
@@ -122,7 +114,7 @@ function Guide({
         {oauth && (
           <div className="grid min-w-0 gap-1">
             <h4 className="text-sm font-medium">{g.oauthTitle}</h4>
-            <p className="text-sm break-words text-muted-foreground">{g.oauthBody(oa.yours.title)}</p>
+            <p className="text-sm break-words text-muted-foreground">{g.oauthBody(ttp.mine.title)}</p>
           </div>
         )}
         {tokens && (
@@ -162,6 +154,6 @@ function Guide({
           <p className="text-sm break-words text-muted-foreground">{g.limits}</p>
         </div>
       </div>
-    </SettingsSection>
+    </Disclosure>
   )
 }

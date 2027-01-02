@@ -34,6 +34,10 @@ import {
   setShellTheme,
   shellGoesBack,
   setTitleBar,
+  enablePush,
+  keepNotices,
+  onNoticesChanged,
+  pushState,
 } from './shell'
 
 let fake: FakeShell | null = null
@@ -250,13 +254,13 @@ describe('places', () => {
 
   it('are none where the shell does not list both calls, or fails', async () => {
     await expect(listPlaces()).resolves.toEqual([])
-    await expect(openPlace('local')).resolves.toBe(false)
+    await expect(openPlace('local')).resolves.toBe('failed')
     fake = installFakeShell({ calls: ['places.list'], answers: { 'places.list': [{ id: 'local', kind: 'local' }] } })
     await expect(listPlaces()).resolves.toEqual([])
     fake.remove()
     fake = installFakeShell({ calls, reject: true })
     await expect(listPlaces()).resolves.toEqual([])
-    await expect(openPlace('local')).resolves.toBe(false)
+    await expect(openPlace('local')).resolves.toBe('failed')
   })
 
   it('are read as they are meant, and what is no place is passed over', async () => {
@@ -279,12 +283,20 @@ describe('places', () => {
 
   it('opens one, with a path only when there is one', async () => {
     fake = installFakeShell({ calls })
-    await expect(openPlace('local')).resolves.toBe(true)
-    await expect(openPlace('account', '/login')).resolves.toBe(true)
+    await expect(openPlace('local')).resolves.toBe('opened')
+    await expect(openPlace('account', '/login')).resolves.toBe('opened')
     expect(fake.calls).toEqual([
       { name: 'places.open', payload: { id: 'local' } },
       { name: 'places.open', payload: { id: 'account', path: '/login' } },
     ])
+  })
+
+  it('tells what a newer version of the app made from another failure', async () => {
+    fake = installFakeShell({
+      calls,
+      answers: { 'places.open': () => Promise.reject(Object.assign(new Error(), { code: 'newer' })) },
+    })
+    await expect(openPlace('local')).resolves.toBe('newer')
   })
 
   it("is this device only in a phone's local place", () => {
@@ -322,10 +334,12 @@ describe('reminders', () => {
     fake = installFakeShell({ calls, answers: { 'reminders.set': { notices: 'off', exact: false } } })
     await expect(setReminders([item])).resolves.toEqual({ notices: 'off', exact: false })
     await setReminders([], true)
+    await setReminders([], false, '2026-12-22T09:00:00.123Z')
     openReminderSettings('exact')
     expect(fake.calls).toEqual([
       { name: 'reminders.set', payload: { items: [item] } },
       { name: 'reminders.set', payload: { items: [], ask: true } },
+      { name: 'reminders.set', payload: { items: [], asOf: '2026-12-22T09:00:00.123Z' } },
       { name: 'reminders.settings', payload: { of: 'exact' } },
     ])
   })
@@ -336,6 +350,38 @@ describe('reminders', () => {
     onNavOpen(seen)
     for (const path of ['/todos', '//elsewhere', 'https://elsewhere', 5]) fake.emit('nav.open', { path })
     expect(seen.mock.calls).toEqual([['/todos']])
+  })
+})
+
+describe('push', () => {
+  const calls = ['push.state', 'push.enable', 'notices.keep']
+
+  it('is unknown where the shell does not list both calls, fails, or answers something else', async () => {
+    await expect(pushState()).resolves.toBeNull()
+    keepNotices(['1'])
+    expect(onNoticesChanged(() => {})).toBeNull()
+    fake = installFakeShell({ calls: ['push.state'], answers: { 'push.state': { state: 'on' } } })
+    await expect(pushState()).resolves.toBeNull()
+    fake.remove()
+    fake = installFakeShell({ calls, reject: true })
+    await expect(enablePush()).resolves.toBeNull()
+    fake.remove()
+    fake = installFakeShell({ calls, answers: { 'push.state': { state: 'later' } } })
+    await expect(pushState()).resolves.toBeNull()
+  })
+
+  it('says how it stands, is turned on, and hears of notices', async () => {
+    const answers = { 'push.state': { state: 'unasked' }, 'push.enable': { state: 'on' } }
+    fake = installFakeShell({ calls, events: ['notices.changed'], answers })
+    await expect(pushState()).resolves.toBe('unasked')
+    await expect(enablePush()).resolves.toBe('on')
+    keepNotices(['019354a1b2c3000007'])
+    expect(fake.calls.map((c) => c.name)).toEqual(calls)
+    expect(fake.calls[2]!.payload).toEqual({ unread: ['019354a1b2c3000007'] })
+    const seen = vi.fn()
+    onNoticesChanged(seen)
+    fake.emit('notices.changed')
+    expect(seen).toHaveBeenCalledOnce()
   })
 })
 

@@ -1,5 +1,5 @@
-// "Shared with me" (`/shared`): the pages people shared with the person by name and those opened by a link, as far as they
-// can be read now, with removal from the list, and above them the invitations that wait for an answer (docs/api.md,
+// "Shared with me" (`/shared`): the pages people shared with the person by name, and the pages and whole spaces opened
+// by a link, as far as they can be read now, with removal from the list, and above them the invitations that wait for an answer (docs/api.md,
 // "Sharing one page, and links").
 
 import { useEffect, useRef, useState } from 'react'
@@ -12,6 +12,7 @@ import { ErrorState } from '@/components/common'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { PageHeading } from '@/components/layout/PageHeading'
+import { PlainSpace, SpaceMark } from '@/components/spaces/SpaceMark'
 import { InvitationList } from '@/components/people/InvitationList'
 import { usePersonActions } from '@/components/people/usePersonActions'
 import { TopBar } from '@/components/layout/TopBar'
@@ -30,7 +31,17 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { failureText } from '@/lib/failure'
-import { ROW, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_SECOND, ROW_TITLE, ROW_TWO } from '@/lib/listRow'
+import {
+  ROW,
+  ROW_ICON,
+  ROW_LINK,
+  ROW_LIST,
+  ROW_LIST_OUT,
+  ROW_MARK,
+  ROW_SECOND,
+  ROW_TITLE,
+  ROW_TWO,
+} from '@/lib/listRow'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { fold } from '@/lib/spaceList'
 import { shortDate } from '@/lib/time'
@@ -73,7 +84,7 @@ export default function SharedWithMePage() {
   }
   return (
     <>
-      <TopBar ownBack>
+      <TopBar>
         <BarTitle icon={PAGE_ICONS.shared} of={heading}>
           {words.title}
         </BarTitle>
@@ -107,13 +118,18 @@ export default function SharedWithMePage() {
             <Rows as="ul" className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
               {found.map((x) => (
                 <li key={`${x.space}/${x.page}`} className={`${ROW} ${ROW_TWO}`}>
-                  <Link to={spaceUrls(x.space).page(x.page)} className={ROW_LINK}>
+                  <Link to={x.page ? spaceUrls(x.space).page(x.page) : spaceUrls(x.space).home()} className={ROW_LINK}>
                     <span className={ROW_ICON}>
-                      <FileText aria-hidden="true" />
+                      {x.page ? (
+                        <FileText aria-hidden="true" />
+                      ) : (
+                        <SpaceMark icon={x.icon} className={ROW_MARK} fallback={<PlainSpace className={ROW_MARK} />} />
+                      )}
                     </span>
                     <span className="grid min-w-0 flex-1">
                       <span className={ROW_TITLE}>{titleOf(x)}</span>
                       <span className={ROW_SECOND}>
+                        {!x.page && `${words.space} · `}
                         {x.access === 'edit' ? words.canEdit : words.canRead} ·{' '}
                         {(x.by ? words.by.bind(null, x.by) : words.opened)(shortDate(new Date(x.at)))}
                       </span>
@@ -159,7 +175,11 @@ export default function SharedWithMePage() {
           <AlertDialogHeader>
             <AlertDialogTitle>{words.removeTitle}</AlertDialogTitle>
             <AlertDialogDescription className="break-words">
-              {asking ? (asking.by ? words.leaveText : words.removeText)(titleOf(asking)) : ''}
+              {asking
+                ? (!asking.page ? words.removeSpaceText : asking.by ? words.leaveText : words.removeText)(
+                    titleOf(asking),
+                  )
+                : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -87,10 +87,8 @@ html[data-pointed]
     --spacing-section: 1.5rem;
     --spacing-page-y: 0.75rem;
     --font-heading: var(--font-sans);
-    --font-sans:
-        "Geist Variable", ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-        "Noto Sans CJK SC", sans-serif;
-    --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+    --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, var(--han-fonts), sans-serif;
+    --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, var(--han-fonts), monospace;
     --color-brand: var(--brand);
     --color-success: var(--success);
     --color-success-foreground: var(--success-foreground);
@@ -118,6 +116,7 @@ html[data-pointed]
     --color-storage-3: var(--storage-3);
     --color-storage-4: var(--storage-4);
     --color-storage-5: var(--storage-5);
+    --color-storage-6: var(--storage-6);
     --color-storage-ink: var(--storage-ink);
     --color-storage-mark: var(--storage-mark);
     --color-chart-5: var(--chart-5);
@@ -153,12 +152,14 @@ html[data-pointed]
 }
 
 :root {
-    /* What is above the app: the safe area (the notch, or the status bar of an installed app), and in a tab that views
-       the app as a person the banner of the view, which sits in it (components/viewas/Banner.tsx). Under a banner may
-       stand a second row, that there is no connection (components/OfflineBar.tsx). */
+    /* The same character is drawn in another form in Taiwan, so a page in Traditional Chinese asks for those fonts first
+       (below). */
+    --han-fonts: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
+    /* What is above the app: the safe area (the notch, or the status bar of an installed app), or the notice at the top
+       of the window (components/layout/Notice), which sits in it. --banner-h: its height (edges.css); --viewas-h is its
+       name in the columns that stand under it. */
     --banner-h: 0px;
-    --offline-h: 0px;
-    --viewas-h: calc(var(--banner-h) + var(--offline-h));
+    --viewas-h: var(--banner-h);
     --app-top: var(--safe-top);
     /* The top bar: 56 px, under what is above the app. */
     --topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));
@@ -202,6 +203,7 @@ html[data-pointed]
     --storage-3: #00b894;
     --storage-4: #f2a600;
     --storage-5: #ee7fac;
+    --storage-6: #8b63d9;
     --storage-ink: #0b0b0b;
     --storage-mark: #ffffff;
     --radius: 0.625rem;
@@ -231,6 +233,13 @@ html[data-pointed]
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+}
+
+/* The Simplified ones stay behind for what these lack: people write in both. */
+:root:lang(zh-TW) {
+    --han-fonts:
+        "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", "PingFang SC", "Microsoft YaHei",
+        "Noto Sans CJK SC";
 }
 /* In a wide window under a finger the toolbar is as high as the one above a phone's keyboard, with its icons (bars.css). */
 @media (pointer: coarse) and (width >= 48rem) {
@@ -269,6 +278,7 @@ html[data-pointed]
     --storage-3: #00a888;
     --storage-4: #d28e05;
     --storage-5: #e24d8b;
+    --storage-6: #9a78e6;
     --brand: oklch(0.74 0.13 5);
     --success: oklch(0.72 0.17 150);
     --success-foreground: oklch(0.2 0.05 150);
@@ -721,6 +731,77 @@ input.pb-check.pb-check-disc::before {
 .pb-prose p {
     margin: 0;
 }
+/* What stands apart from the text (code, raw HTML, a table, a formula, a quote, a paragraph with a picture) has the same
+   space above and below it whatever comes there, on a phone as on a wide screen, and in an item or a quote. */
+.pb-prose
+    :is(
+        .node-codeBlock,
+        .pb-code,
+        pre[data-raw-block],
+        .tableWrapper,
+        .node-mathBlock,
+        .pb-math-block,
+        blockquote,
+        p:has(.pb-picture, .pb-math-inline:where([data-display]))
+    ) {
+    margin-block: 0.9em;
+}
+/* (Its letters are smaller: this is 0.9em of the text.) */
+.pb-prose pre[data-raw-block] {
+    margin-block: 1em;
+}
+.pb-prose
+    :is(
+        .node-codeBlock,
+        .pb-code,
+        pre[data-raw-block],
+        .tableWrapper,
+        .node-mathBlock,
+        .pb-math-block,
+        blockquote,
+        p:has(.pb-picture, .pb-math-inline:where([data-display]))
+    ):first-child {
+    margin-top: 0;
+}
+/* The bar of a quote and the edge of a cell end with it. And a task lies in a row, out of which no margin reaches: the
+   task has it. */
+.pb-prose
+    :is(blockquote, td, th, li > label + div)
+    > :is(
+        .node-codeBlock,
+        .pb-code,
+        pre[data-raw-block],
+        .tableWrapper,
+        .node-mathBlock,
+        .pb-math-block,
+        blockquote,
+        p:has(.pb-picture, .pb-math-inline:where([data-display]))
+    ):last-child {
+    margin-bottom: 0;
+}
+.pb-prose
+    ul[data-type="taskList"]
+    li:has(
+        > label
+            + div
+            > :is(
+                .node-codeBlock,
+                .pb-code,
+                pre[data-raw-block],
+                .tableWrapper,
+                .node-mathBlock,
+                .pb-math-block,
+                blockquote
+            ):last-child,
+        > label + div > p:last-child :is(.pb-picture, .pb-math-inline:where([data-display]))
+    ) {
+    margin-bottom: 0.9em;
+}
+/* (The editor has a box around these, which has it.) */
+.pb-prose .node-codeBlock > .pb-code,
+.pb-prose .node-mathBlock .pb-math-block {
+    margin-block: 0;
+}
 .pb-prose h1,
 .pb-prose h2,
 .pb-prose h3,
@@ -775,6 +856,8 @@ input.pb-check.pb-check-disc::before {
     padding-left: 0.2em;
 }
 .pb-prose ul[data-type="taskList"] li {
+    /* The space between two items is outside of them: inside, over the text only, it would push the text under its box. */
+    margin-top: calc(var(--prose-item, 0.15em) + 0.3em);
     display: flex;
     gap: 0.55em;
     align-items: flex-start;
@@ -800,6 +883,7 @@ input.pb-check.pb-check-disc::before {
     }
 }
 .pb-prose ul[data-type="taskList"] li > div {
+    margin-top: 0;
     flex: 1;
     min-width: 0;
 }
@@ -812,6 +896,38 @@ input.pb-check.pb-check-disc::before {
     border-left: 3px solid color-mix(in oklch, var(--brand) 45%, var(--border));
     padding: 0.1em 0 0.1em 1.1em;
     color: var(--muted-foreground);
+}
+/* A callout: its name and sign over the text, in the color of its kind. */
+.pb-prose blockquote[data-alert] {
+    --alert: var(--info);
+    --alert-text: var(--info-text);
+    border-left-color: var(--alert);
+    color: inherit;
+}
+.pb-prose blockquote[data-alert]::before {
+    content: attr(data-alert-name);
+    display: block;
+    margin-bottom: 0.25em;
+    color: var(--alert-text);
+    font-size: 0.9em;
+    font-weight: 600;
+    user-select: none;
+}
+.pb-prose blockquote[data-alert="tip"] {
+    --alert: var(--success);
+    --alert-text: var(--success-text);
+}
+.pb-prose blockquote[data-alert="important"] {
+    --alert: var(--brand);
+    --alert-text: var(--brand);
+}
+.pb-prose blockquote[data-alert="warning"] {
+    --alert: var(--warning);
+    --alert-text: var(--warning-text);
+}
+.pb-prose blockquote[data-alert="caution"] {
+    --alert: var(--destructive);
+    --alert-text: var(--destructive);
 }
 .pb-prose code {
     font-family: var(--font-mono);
@@ -924,6 +1040,18 @@ input.pb-check.pb-check-disc::before {
     border: 1px dashed var(--border);
     background: transparent;
     color: var(--muted-foreground);
+    /* (The editor's own style for what is not edited in place would join its lines.) */
+    white-space: pre;
+}
+/* Link definitions that nothing uses: there to be kept or deleted, and said quietly. */
+.pb-prose pre[data-definitions] {
+    border: none;
+    padding-block: 0;
+    font-size: 0.8em;
+    white-space: pre-wrap;
+}
+.pb-prose pre[data-definitions]:not(:last-child) {
+    margin-bottom: 0.9em;
 }
 .pb-prose code[data-raw-inline] {
     border: 1px dashed var(--border);
@@ -959,12 +1087,19 @@ input.pb-check.pb-check-disc::before {
 .pb-prose .pb-block-dragging {
     opacity: 0.4;
 }
+/* It takes no room and lets the margins of the blocks beside it meet through it, so a page hardly moves while a block is dragged. */
 .pb-prose .pb-drop-line {
+    position: relative;
     list-style: none;
     height: 0;
-    margin: -1px 0;
-    border-top: 2px solid var(--brand);
+    margin: 0;
     pointer-events: none;
+}
+.pb-prose .pb-drop-line::before {
+    content: "";
+    position: absolute;
+    inset: -1px 0 auto;
+    border-top: 2px solid var(--brand);
 }
 .pb-prose .pb-block-active {
     border-radius: 0.375rem;
@@ -1002,7 +1137,7 @@ input.pb-check.pb-check-disc::before {
 
 /* ---- comparing versions ----
    Insertion: green, underlined. Deletion: red, struck through. Format change:
-   blue, wavy underline. A block that only moved: purple, dashed outline. None of
+   blue, wavy underline. A block that only moved: a purple line beside it, and words. None of
    them depends on color alone, and each carries a hidden label (`data-sr`) that
    a screen reader reads where the change starts. */
 :root {
@@ -1069,42 +1204,168 @@ input.pb-check.pb-check-disc::before {
     opacity: 0.6;
 }
 
-/* Whole blocks: a bar on the left, a tinted background, and the same text
-   decoration as the inline kinds, which runs on into everything inside. */
-.pb-diff [data-diff="ins"]:not(ins):not(del):not(span) {
-    background: var(--diff-ins-bg);
-    box-shadow: inset 3px 0 0 var(--diff-ins-line);
+/* Whole blocks: a line beside them (`pb-diff-bar`), a ground for what is new or gone, and the same text decoration as
+   the inline kinds, which runs on into everything inside. What moved or
+   had another format says so where the mouse rests (DiffTip). */
+.pb-diff {
+    --ins-ground: color-mix(in oklab, var(--diff-ins-bg) 65%, transparent);
+    --del-ground: color-mix(in oklab, var(--diff-del-bg) 65%, transparent);
+}
+/* (Wider than its line, for the mouse.) */
+.pb-diff-bar {
+    --bar-line: var(--diff-fmt-line);
+    position: absolute;
+    left: -14px;
+    width: 10px;
+}
+.pb-diff-bar::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 4px;
+    /* (A border and not a ground: it stays where the system chooses the colors.) */
+    border-left: 2px solid var(--bar-line);
+    /* Round ends. */
+    clip-path: inset(0 round 1px);
+}
+.pb-diff-bar[data-bar="ins"] {
+    --bar-line: var(--diff-ins-line);
+}
+.pb-diff-bar[data-bar="del"] {
+    --bar-line: var(--diff-del-line);
+}
+.pb-diff-bar[data-bar="move"] {
+    --bar-line: var(--diff-move-line);
+}
+.pb-diff-bar[class*="pb-ed-"] {
+    --bar-line: var(--ed-fg);
+}
+/* (The ground is wider than the text, and no higher: two blocks one under the other would have a darker line between.) */
+.pb-diff [data-diff="ins"]:not(ins, del, span) {
+    background: var(--ins-ground);
+    box-shadow:
+        -4px 0 var(--ins-ground),
+        4px 0 var(--ins-ground);
     text-decoration: underline;
     text-decoration-color: var(--diff-ins-line);
     text-decoration-thickness: 1px;
     text-underline-offset: 0.2em;
 }
-.pb-diff [data-diff="del"]:not(ins):not(del):not(span) {
-    background: var(--diff-del-bg);
+.pb-diff [data-diff="del"]:not(ins, del, span) {
+    background: var(--del-ground);
     color: var(--diff-del-fg);
-    box-shadow: inset 3px 0 0 var(--diff-del-line);
+    box-shadow:
+        -4px 0 var(--del-ground),
+        4px 0 var(--del-ground);
     text-decoration: line-through;
     text-decoration-color: var(--diff-del-line);
     text-decoration-thickness: 1px;
 }
-.pb-diff [data-diff="fmt"]:not(ins):not(del):not(span) {
-    background: var(--diff-fmt-bg);
-    box-shadow: inset 3px 0 0 var(--diff-fmt-line);
-    text-decoration: underline dotted var(--diff-fmt-line);
-    text-decoration-thickness: 2px;
-    text-underline-offset: 0.25em;
-}
-.pb-diff [data-diff-move]:not(ins):not(del):not(span) {
-    background: var(--diff-move-bg);
+.pb-diff [data-diff-move]:not(ins, del, span) {
+    background: transparent;
     color: inherit;
     box-shadow: none;
-    outline: 1.5px dashed var(--diff-move-line);
-    outline-offset: 1px;
     text-decoration: none;
-    opacity: 0.85;
 }
-.pb-diff [data-diff="del"][data-diff-move]:not(ins):not(del):not(span) {
-    opacity: 0.6;
+/* Code and raw HTML stand in the frame that code has. What is changed as a whole has its ground in all of the frame,
+   and a changed line in that line. */
+.pb-diff .pb-code,
+.pb-diff pre[data-raw-block] {
+    position: relative;
+    background: var(--code-bg);
+    color: var(--code-fg);
+    border: 1px solid var(--border);
+}
+.pb-diff :is(.pb-code, pre[data-raw-block])[data-diff="ins"]:not(ins, del, span) {
+    background: color-mix(in oklab, var(--diff-ins-bg) 65%, var(--code-bg));
+    box-shadow: none;
+}
+.pb-diff :is(.pb-code, pre[data-raw-block])[data-diff="del"]:not(ins, del, span) {
+    background: color-mix(in oklab, var(--diff-del-bg) 65%, var(--code-bg));
+    color: var(--diff-del-fg);
+    box-shadow: none;
+}
+.pb-diff :is(.pb-code, pre[data-raw-block])[data-diff-move]:not(ins, del, span) {
+    background: var(--code-bg);
+}
+.pb-diff pre[data-raw-block],
+.pb-diff .pb-code:not(:has(.pb-diagram)) pre {
+    padding-block: 0.9em;
+}
+.pb-diff .pb-code[data-diff="del"] code *,
+.pb-diff .pb-code del [class] {
+    color: inherit;
+}
+.pb-diff .pb-code {
+    /* The room of the bar, so that the end of the longest line can be scrolled out from under it. */
+    --bar: 2.5rem;
+}
+.pb-diff .pb-code[data-language] {
+    --bar: 8rem;
+}
+.pb-diff .pb-code code {
+    position: relative;
+    isolation: isolate;
+}
+@media screen {
+    .pb-diff .pb-code code {
+        display: block;
+        width: max-content;
+        min-width: 100%;
+        padding-right: var(--bar);
+    }
+}
+.pb-diff .pb-code code :is(ins, del) {
+    background: transparent;
+    border-radius: 0;
+}
+.pb-diff [data-line] {
+    --line-ground: var(--diff-ins-bg);
+}
+.pb-diff [data-line="del"] {
+    --line-ground: var(--diff-del-bg);
+}
+.pb-diff [data-line][class*="pb-ed-"] {
+    --line-ground: var(--ed-bg);
+}
+/* (Where the line is, as it names no top.) */
+.pb-diff-line {
+    position: absolute;
+    z-index: -1;
+    left: -1.1em;
+    right: -1.1em;
+    height: 1lh;
+    background: var(--line-ground);
+}
+/* The bar stands at the end of the first line and takes no line of its own. */
+.pb-diff .pb-code:not(:has(.pb-diagram)) .pb-code-bar {
+    position: absolute;
+    z-index: 1;
+    top: 0.81em;
+    right: 6px;
+    height: 1.485em;
+    min-height: 0;
+    padding: 0;
+    background: inherit;
+}
+.pb-diff .pb-code:not(:has(.pb-diagram)) .pb-code-bar[data-line] {
+    background: var(--line-ground);
+}
+/* (It still covers the line that it stands over.) */
+.pb-diff .pb-code .pb-code-bar[data-dim] {
+    background: var(--code-bg) !important;
+    opacity: 1;
+}
+/* A rule has nothing but its line. */
+.pb-diff hr[data-diff]:not(ins, del, span) {
+    background: transparent;
+    box-shadow: none;
+}
+.pb-diff hr[data-diff="ins"]:not(ins) {
+    border-top: 3px solid var(--diff-ins-line);
+}
+.pb-diff hr[data-diff="del"]:not(del) {
+    border-top: 3px dashed var(--diff-del-line);
 }
 /* Inside a block that is changed as a whole, the text inside is not marked again. */
 .pb-diff [data-diff="del"] ins,
@@ -1112,16 +1373,15 @@ input.pb-check.pb-check-disc::before {
     background: transparent;
 }
 /* A deleted block's own descendants that are marked as inserted cannot happen; this is only for text color. */
-.pb-diff tr[data-diff] {
+.pb-diff tr[data-diff]:not(ins, del, span) {
+    background: transparent;
     box-shadow: none;
 }
-.pb-diff tr[data-diff="ins"] > td,
-.pb-diff tr[data-diff="ins"] > th {
-    background: var(--diff-ins-bg);
+.pb-diff tr[data-diff="ins"]:not([data-diff-move]) > :is(td, th) {
+    background: var(--ins-ground);
 }
-.pb-diff tr[data-diff="del"] > td,
-.pb-diff tr[data-diff="del"] > th {
-    background: var(--diff-del-bg);
+.pb-diff tr[data-diff="del"]:not([data-diff-move]) > :is(td, th) {
+    background: var(--del-ground);
 }
 .pb-diff td[data-diff="fmt"],
 .pb-diff th[data-diff="fmt"] {
@@ -1130,7 +1390,7 @@ input.pb-check.pb-check-disc::before {
     outline-offset: -2px;
 }
 
-/* The label a screen reader reads; the tooltip (`title`) says the same to everyone else. */
+/* The label a screen reader reads; DiffTip says the same to everyone else. */
 .pb-diff [data-sr]::before {
     content: attr(data-sr);
     position: absolute;
@@ -1140,6 +1400,10 @@ input.pb-check.pb-check-disc::before {
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+}
+/* (In a row it would take the place of a cell; `aria-description` says it there.) */
+.pb-diff tr[data-sr]::before {
+    content: none;
 }
 .pb-diff aside[data-sr]::before {
     content: "[^" attr(data-footnote-def) "]";
@@ -1161,10 +1425,91 @@ input.pb-check.pb-check-disc::before {
     white-space: nowrap;
 }
 
+/* A callout keeps its name over the text; what is said of the change goes after it. */
+.pb-diff blockquote[data-alert][data-sr]::before {
+    content: attr(data-alert-name);
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0 0 0.25em;
+    clip: auto;
+    overflow: visible;
+}
+.pb-diff blockquote[data-alert][data-sr]::after {
+    content: attr(data-sr);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
 .pb-diff .pb-diff-current {
     outline: 2px solid var(--brand);
     outline-offset: 3px;
     border-radius: 0.3em;
+}
+
+/* For a short look (components/device/ChangeText): green behind what is new and red letters struck through for what is
+   gone, and nothing else. A block that has no text to mark has a thin line beside it. */
+.pb-diff-quiet ins,
+.pb-diff-quiet .pb-diff-sample ins {
+    background: color-mix(in oklab, var(--diff-ins-bg) 65%, transparent);
+    text-decoration: none;
+    border-radius: 0.2em;
+    padding: 0.05em 0;
+}
+.pb-diff-quiet del,
+.pb-diff-quiet .pb-diff-sample del {
+    background: transparent;
+    color: var(--diff-del-line);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+    padding: 0;
+}
+.pb-diff-quiet .pb-diff-fmt,
+.pb-diff-quiet.pb-diff-sample .pb-diff-fmt {
+    background: transparent;
+    text-decoration: underline dotted var(--diff-fmt-line);
+    text-decoration-thickness: 1.5px;
+}
+.pb-diff-quiet.pb-diff [data-diff="ins"]:not(ins, del, span) {
+    text-decoration: none;
+}
+.pb-diff-quiet.pb-diff [data-diff="del"][data-diff]:not([data-diff-move], ins, del, span) {
+    color: var(--diff-del-line);
+}
+.pb-diff-quiet .pb-code del {
+    background: var(--del-ground);
+}
+@media (forced-colors: active) {
+    .pb-diff-quiet ins,
+    .pb-diff-quiet .pb-diff-sample ins {
+        text-decoration: underline;
+    }
+}
+.pb-folded {
+    display: none !important;
+}
+.pb-prose .pb-fold,
+.pb-fold {
+    margin-block: 0.25rem;
+    list-style: none;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+}
+.pb-fold button {
+    padding: 0.35rem 0;
+    cursor: pointer;
+}
+.pb-fold button:hover {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
 }
 
 /* ---- who made a change ----
@@ -1230,13 +1575,23 @@ input.pb-check.pb-check-disc::before {
 }
 .pb-diff [data-diff="ins"].pb-ed:not(ins):not(del):not(span) {
     background: var(--ed-bg);
-    box-shadow: inset 3px 0 0 var(--ed-fg);
+    box-shadow:
+        -4px 0 var(--ed-bg),
+        4px 0 var(--ed-bg);
 }
 .pb-diff [data-diff="del"].pb-ed:not(ins):not(del):not(span) {
     background: var(--ed-bg);
     color: var(--ed-fg);
-    box-shadow: inset 3px 0 0 var(--ed-fg);
+    box-shadow:
+        -4px 0 var(--ed-bg),
+        4px 0 var(--ed-bg);
     text-decoration-color: var(--ed-fg);
+}
+.pb-diff :is(tr, hr, .pb-code, pre)[data-diff].pb-ed:not(ins):not(del):not(span) {
+    box-shadow: none;
+}
+.pb-diff tr[data-diff].pb-ed:not(ins, del, span) {
+    background: transparent;
 }
 .pb-diff tr[data-diff].pb-ed > td,
 .pb-diff tr[data-diff].pb-ed > th {
@@ -1287,12 +1642,12 @@ input.pb-check.pb-check-disc::before {
     border-radius: 0.2em;
     padding: 0 0.15em;
 }
+.pb-diff-sample .pb-diff-beside {
+    border-left: 2px solid var(--diff-fmt-line);
+    padding-left: 8px;
+}
 .pb-diff-sample .pb-diff-move {
-    background: var(--diff-move-bg);
-    outline: 1.5px dashed var(--diff-move-line);
-    outline-offset: 1px;
-    border-radius: 0.2em;
-    padding: 0 0.15em;
+    border-color: var(--diff-move-line);
 }
 
 /* Line by line. The sign column says what a line is without color. */
@@ -1336,6 +1691,23 @@ input.pb-check.pb-check-disc::before {
     .pb-rawdiff .pb-line {
         grid-template-columns: 2.2rem 2.2rem 1.2rem minmax(0, 1fr);
     }
+}
+
+/* For a short look: the signs and the colors, without the numbers. */
+.pb-rawdiff-quiet .pb-line {
+    grid-template-columns: 1.6rem minmax(0, 1fr);
+}
+.pb-rawdiff-quiet .pb-no {
+    display: none;
+}
+.pb-rawdiff-quiet .pb-line[data-op="ins"] {
+    background: color-mix(in oklab, var(--diff-ins-bg) 55%, transparent);
+}
+.pb-rawdiff-quiet .pb-line[data-op="del"] {
+    background: color-mix(in oklab, var(--diff-del-bg) 45%, transparent);
+}
+.pb-rawdiff-quiet .pb-line[data-op="del"] .pb-text {
+    text-decoration: none;
 }
 
 /* ---- images and attachments ---- */
@@ -2120,19 +2492,6 @@ html[data-palette="rose-pine"].dark {
     --icon-pink: #f472b6;
 }
 
-/* A tab that views the app as a person: its banner, 44 px under the safe area, is above the app (lib/viewAs.ts). */
-html[data-view-as] {
-    --banner-h: calc(2.75rem + var(--safe-top));
-    --app-top: var(--viewas-h);
-}
-
-/* A session for one organization only: its bar (organizations/ScopedBanner.tsx) takes the same room as the one above. */
-html[data-scoped],
-html[data-announcing],
-html[data-offline] {
-    --banner-h: calc(2.75rem + var(--safe-top));
-    --app-top: var(--viewas-h);
-}
 /* The format bar while its tools are above the keyboard, or of no use: out of sight, and its room is kept, or the text under
    it would jump. */
 [data-editor-shell] > header,
@@ -2177,6 +2536,12 @@ html:has([data-own-scroll]) {
     overflow: hidden;
     overscroll-behavior: none;
 }
+/* The bar on its way, or gone: it hangs below the end of the shell, whatever its height, and a transform brings it up. */
+[data-keyboard-shell][data-bar-out] > [data-bar-slot] {
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+}
 /* The system may move the keyboard down a frame or two before the page hears of it. Under the bar above it there is ground
    of the bar's color, behind the keyboard, for as far as that gets in the time, and as deep as the keyboard as that comes up: none of the
    page shows between them.
@@ -2186,9 +2551,21 @@ html:has([data-own-scroll]) {
     position: absolute;
     inset-inline: 0;
     top: 100%;
-    height: max(10rem, var(--kb-more, 0px));
+    height: max(20rem, var(--kb-more, 0px));
     background: var(--background);
     pointer-events: none;
+}
+/* As the keyboard goes there is no such ground, and the bar's own fades: the page's text is behind the bar and the keyboard
+   already, and comes into sight below the capsule, which goes down over it a little after the keyboard. */
+[data-keyboard-shell][data-text-below] > [data-bar-slot] > [data-editor-bar]::after {
+    content: none;
+}
+/* (By a script, frame by frame with the bar: keyboardShell.ts.) */
+[data-keyboard-shell] > [data-bar-slot] .bar-foot {
+    background-color: color-mix(in srgb, var(--background) calc(var(--bar-fade, 1) * 100%), transparent);
+}
+[data-keyboard-shell] > [data-bar-slot] .bar-foot::before {
+    opacity: var(--bar-fade, 1);
 }
 /* While a transform moves the text with the keyboard, the system goes on drawing its cursor where the text was: none is
    drawn until the text is in its place. */
@@ -2272,11 +2649,14 @@ html:has([data-own-scroll]) {
 .pb-prose .pb-math-view {
     cursor: pointer;
 }
+/* A display formula takes a line of its own. It is a box as wide as the line and no block: what the editor puts beside it
+   for the caret would be a line above a block and one below it, which the page has not while it is read. */
 .pb-prose .pb-math-inline[data-display] .pb-math-view {
-    display: block;
-    max-width: 100%;
+    display: inline-block;
+    width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
+    vertical-align: bottom;
 }
 /* A formula wider than the line scrolls inside its own box instead of widening the page. A box that scrolls cannot sit
    on the text's baseline, so it hangs from the line's bottom: a short formula keeps its place and its line's height. */
@@ -2297,7 +2677,6 @@ html:has([data-own-scroll]) {
 }
 .pb-prose .pb-math-block {
     position: relative;
-    margin: 1em 0;
     border-radius: var(--radius-lg);
 }
 .pb-prose .pb-math-block .pb-math-view {
@@ -2429,8 +2808,8 @@ html:has([data-own-scroll]) {
 /* A display formula's field is the page's width and wraps, growing with the formula (MathViews); its preview sits under
    it in the flow, so it does not cover the next block. */
 .pb-prose .pb-math-inline[data-display] .pb-math-inline-editor {
-    display: block;
     width: 100%;
+    vertical-align: bottom;
 }
 .pb-prose .pb-math-input-display {
     resize: none;
@@ -2453,6 +2832,11 @@ html[data-floating-bar] .pb-connection {
     bottom: calc(5.5rem + var(--float-under));
 }
 
+/* What a space nothing of which may leave as a copy puts on paper (layout/NoCopies): not seen on screen. */
+[data-slot="no-copies-print"] {
+    display: none;
+}
+
 /* ==== Printing: the print view of a page (pages/PrintPage) and Ctrl/Cmd+P on a page of the app ====
    Everything for paper is in this one block. Always light colors, whatever the theme (the page also takes its `dark`
    class off while it prints, lib/printReady, for what draws itself by that class: a diagram). The printable width is
@@ -2461,11 +2845,14 @@ html[data-floating-bar] .pb-connection {
     @page {
         margin: 18mm;
     }
-    /* Paper has no such row above the app (components/layout/TopRow.tsx), and keeps no room for one. */
-    html:is([data-announcing], [data-offline]) {
+    /* Paper has no notice at its top (components/layout/Notice.tsx), and keeps no room for one. */
+    html[data-notice] {
         --banner-h: 0px !important;
-        --offline-h: 0px !important;
         --app-top: var(--safe-top) !important;
+    }
+    /* The changes of a page show the bar of a code block without a pointer: not on paper. */
+    .pb-diff .pb-code-bar {
+        display: none !important;
     }
     /* A picture on its way is printed with what there is of it. */
     img[data-coming] {
@@ -2521,6 +2908,25 @@ html[data-floating-bar] .pb-connection {
     .pb-drop-line,
     .pb-upload-placeholder {
         display: none !important;
+    }
+    /* Nor where the person was typing. */
+    * {
+        caret-color: transparent !important;
+    }
+    /* What says that something could be written where nothing is: not on paper. */
+    textarea.pb-title:placeholder-shown,
+    textarea.pb-subtitle:placeholder-shown,
+    [data-chips][data-empty],
+    [data-slot="edit-presets"],
+    [data-slot="add-icon"],
+    [data-slot="system-fields"]:has(> button[aria-expanded="false"]),
+    [data-slot="property-panel"] [data-field][data-empty],
+    [data-slot="property-panel"]:not(:has([data-field]:not([data-empty]), [data-slot="not-in-type"])) {
+        display: none !important;
+    }
+    .pb-prose p.is-editor-empty:first-child::before,
+    .pb-prose p.is-empty.pb-placeholder::before {
+        content: none;
     }
     [data-slot="sidebar-wrapper"] {
         display: block !important;
@@ -2619,12 +3025,18 @@ html[data-floating-bar] .pb-connection {
     .pb-prose .pb-code pre {
         overflow: visible !important;
     }
+    /* What a reader is not shown is not on the paper of the person who edits the page either. */
+    .pb-prose [data-definitions],
+    .pb-prose [data-empty-link] {
+        display: none;
+    }
     .pb-prose pre code,
     .pb-prose .pb-code pre code {
         white-space: pre-wrap !important;
         overflow-wrap: anywhere;
     }
-    .pb-prose pre {
+    .pb-prose pre,
+    .pb-prose pre[data-raw-block] {
         white-space: pre-wrap;
         background: #f6f6f7;
         color: #111;
@@ -2667,6 +3079,14 @@ html[data-floating-bar] .pb-connection {
         font-size: 0.75em;
         color: #52525b;
         overflow-wrap: anywhere;
+    }
+
+    /* A space nothing of which may leave as a copy: paper gets the sentence that says why, and no more. */
+    html[data-no-copies] body > * {
+        display: none !important;
+    }
+    html[data-no-copies] body > [data-slot="no-copies-print"] {
+        display: block !important;
     }
 }
 
@@ -2741,5 +3161,13 @@ html[data-bottom-bar="away"] {
         background-image:
             repeating-linear-gradient(0deg, transparent 0 3px, var(--color-card) 3px 4px),
             repeating-linear-gradient(90deg, transparent 0 3px, var(--color-card) 3px 4px);
+    }
+}
+/* A list that scrolls by itself keeps the wheel from the page behind it. With `contain` a Mac also lets it be pulled past
+   its ends, and Firefox does so even where all of it is shown: it moves although there is nothing to scroll. With a
+   pointer it therefore stands still at its ends; under a finger the system's own give stays. */
+@media (pointer: fine) {
+    .overscroll-contain {
+        overscroll-behavior: none;
     }
 }

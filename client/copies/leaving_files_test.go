@@ -202,6 +202,39 @@ func TestNothingGoesFromAPhoneUnasked(t *testing.T) {
 	}
 }
 
+// A kept page of a newer format is taken along as a page of its own too: not with the
+// id and the address of the one it was made from, nor public. Its text stays as it is.
+func TestExportingAKeptPageOfANewerFormat(t *testing.T) {
+	t.Parallel()
+	k := newWritten(t, 2)
+	dir := filepath.Join(k.d.dir, "kept", k.id, "2026-12-25", "1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "Old.md"),
+		"---\nid: "+k.pages[0]+"\ntitle: Old\npetalbook_format: 2\npublish: true\nslug: s\n---\nonce  mine \n")
+	to := t.TempDir()
+	stay, err := k.d.svc.Leave(t.Context(), k.d.svc.Accounts()[0].ID, copies.ExportFirst, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stay()
+	found := 0
+	for p, b := range files(t, to) {
+		if !strings.Contains(b, "once  mine \n") {
+			continue
+		}
+		found++
+		m := page.Parse([]byte(b)).Meta()
+		if !m.Newer() || m.ID() == k.pages[0] || m.Index("publish") >= 0 || m.Index("slug") >= 0 || !strings.HasSuffix(b, "---\nonce  mine \n") {
+			t.Errorf("%s: %q", p, b)
+		}
+	}
+	if found != 1 {
+		t.Errorf("%d of it", found)
+	}
+}
+
 // Without anything unsent nobody has to be asked; and a choice that is none is
 // refused.
 func TestLeavingWithNothingUnsent(t *testing.T) {
@@ -299,6 +332,7 @@ func TestAccessIsLostWithSomethingUnsent(t *testing.T) {
 			if err := k.d.svc.Unkeep(t.Context(), k.id, false); !errors.Is(err, copies.ErrUnsent) {
 				t.Fatalf("turned off: %v", err)
 			}
+			k.d.svc.AgreeNow(t, k.id)
 			if err := k.d.svc.Unkeep(t.Context(), k.id, true); err != nil {
 				t.Fatal(err)
 			}

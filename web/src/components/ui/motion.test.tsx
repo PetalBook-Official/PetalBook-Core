@@ -659,9 +659,9 @@ describe('the tokens', () => {
     expect(calm).toMatch(/\.pb-spinner[^}]*animation-delay: var\(--pb-wait\) !important/)
     expect(calm).toMatch(/\.pb-late[^}]*animation-delay: var\(--pb-late, 150ms\) !important/)
   })
-  it('lie between 150 and 250 ms, but for the release of a press and a sheet or a page that comes in', () => {
+  it('lie between 150 and 250 ms, but for the release of a press and what is as large as a sheet or a page', () => {
     for (const [name, ms] of Object.entries(tokens)) {
-      if (name === 'press' || name === 'rise' || name === 'page') continue
+      if (['press', 'grow', 'rise', 'sink', 'page'].includes(name)) continue
       expect(ms, name).toBeGreaterThanOrEqual(150)
       expect(ms, name).toBeLessThanOrEqual(250)
     }

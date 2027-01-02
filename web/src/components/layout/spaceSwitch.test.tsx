@@ -199,6 +199,7 @@ describe('a dialog belongs to the space it was opened in', () => {
   const others: Record<Exclude<keyof FileOps, keyof typeof opens | 'index' | 'ready' | 'spaceName'>, true> = {
     open: true,
     openInNewTab: true,
+    copyPage: true,
     moveTo: true,
     renameFolder: true,
   }
@@ -429,7 +430,7 @@ describe('what was begun in one space stays its own', () => {
     expect(locationText()).toBe(`/s/${B}`)
   })
 
-  const up = '[data-slot="sidebar-favorites"] [data-favorite] button:not([disabled])'
+  const up = '[data-slot="sidebar-favorites"] [data-favorite]:nth-of-type(2) button[data-sort-move="-1"]'
 
   it('favorites: an order answered after a switch stays in its space', async () => {
     await open()

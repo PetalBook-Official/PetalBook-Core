@@ -1,3 +1,4 @@
+import { ownLine, savePage } from '@/testing/settingsPage'
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
@@ -19,7 +20,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
-import { pressSave } from '@/testing/settingsPage'
+import { pressSave, openRows, revealSetting } from '@/testing/settingsPage'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -68,6 +69,12 @@ const buttonIn = (root: ParentNode | null, label: string) =>
   ([...(root?.querySelectorAll('button') ?? [])].find(
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   ) ?? null) as HTMLButtonElement | null
+
+// The role's line, opened with a value of the organization's own: the choice under it.
+const roleSelect = async () => {
+  const row = await ownLine('domains.joinRole')
+  return row.querySelector<HTMLSelectElement>(`select[aria-label="${tt.settings.names['domains.joinRole']}"]`)!
+}
 
 describe("a tenant's email domains", () => {
   it('claims a domain and shows its TXT and CNAME records once, each with a copy button', async () => {
@@ -165,13 +172,13 @@ describe("a tenant's email domains", () => {
 
   it('switching the feature off while tenants use it shows what stops and asks for the count first', async () => {
     await open(
-      () => '/admin/settings',
+      () => '/admin/tenants/settings',
       (d, id) => {
         d.admin.domains[id] = [{ ...newDomain('acme.example', at, at), state: 'verified', verifiedAt: at }]
       },
     )
     const row = () => document.querySelector<HTMLElement>('[data-slot="setting-row"][data-key="features.domains"]')
-    await settle(() => row() !== null, 'the row')
+    await revealSetting('features.domains')
     const sw = row()!.querySelector<HTMLButtonElement>('[role="switch"]')!
     await click(sw)
     await pressSave()
@@ -273,11 +280,26 @@ describe("a tenant's email domains", () => {
         ]
       },
     )
-    await settle(() => document.querySelector('[data-slot="join-role"]') !== null, 'the role setting')
-    const select = document.querySelector<HTMLSelectElement>('[data-slot="join-role"] select')!
+    const select = await roleSelect()
     expect([...select.options].map((o) => o.value)).toEqual(['member', 'viewer'])
     expect(select.value).toBe('member')
-    expect(document.body.textContent).toContain(tdom.joinRole.title)
+    expect(document.body.textContent).toContain(tt.settings.names['domains.joinRole'])
+  })
+
+  it.each([
+    ['the site', (id: string) => `/admin/tenants/${id}/signin`],
+    ['its own console', (id: string) => `/admin/t/${id}/security/sso`],
+  ])('the role of people who join by domain can be set with no verified domain, from %s', async (_, path) => {
+    await open(path)
+    const select = await roleSelect()
+    expect(select.disabled).toBe(false)
+    await type(select, 'viewer')
+    await savePage()
+    await settle(
+      () => m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/domains.joinRole')),
+      'saved',
+    )
+    expect(document.querySelectorAll('[data-key="domains.joinRole"]')).toHaveLength(1)
   })
 
   it("the site's list shows each state as a dot, keeps transfer under the menu, and narrows by state with a chip", async () => {
@@ -294,6 +316,7 @@ describe("a tenant's email domains", () => {
     )
     const row = (d: string) => document.querySelector<HTMLElement>(`[data-slot="site-domain"][data-domain="${d}"]`)!
     await settle(() => row('ok.example') !== null, 'the site list')
+    await openRows()
     const tone = (d: string) => row(d).querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')
     expect([tone('ok.example'), tone('wait.example'), tone('gone.example')]).toEqual(['success', 'warning', 'danger'])
     // Moving a domain is a choice made in the menu; a domain that is not verified has none.
@@ -371,6 +394,7 @@ describe("a tenant's email domains", () => {
     )
     const row = (d: string) => document.querySelector<HTMLElement>(`[data-slot="site-domain"][data-domain="${d}"]`)
     await settle(() => row('plain.example') !== null, 'the site list')
+    await openRows()
     expect(row('xn--pple-43d.example')!.querySelector('[data-slot="mixed-script"]')!.textContent).toContain(
       tdom.mixedBadge,
     )

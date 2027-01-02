@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ownLine, savePage } from '@/testing/settingsPage'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
@@ -157,6 +158,7 @@ const PLACES: Record<string, { to: () => Promise<void>; shown: () => boolean; aw
   'the code that connects a device': {
     to: async () => {
       await open('/settings/connections', (d) => void githubProvider(d, 'app'))
+      await press(tg.account.connect)
       await press(tgd.advanced)
       await press(tg.device.open)
     },
@@ -192,7 +194,9 @@ describe('a secret that is shown once', () => {
     )
     const step = () => document.querySelector('li[aria-current="step"]')!
     await settle(() => step() !== null, 'the guide')
-    await click(step().querySelector('[role="switch"]'))
+    await ownLine('features.scim')
+    await click(step().querySelector(`[role="switch"][aria-label="${tt.settings.names['features.scim']}"]`))
+    await savePage()
     await settle(() => button(tgd.next)?.disabled === false, 'it is on')
     await press(tgd.next)
     await click(document.querySelector('[data-add="scim"]'))

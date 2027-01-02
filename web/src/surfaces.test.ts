@@ -30,6 +30,30 @@ describe('the menu of a folder or a tag, on a phone', () => {
   })
 })
 
+// The rules of a menu and a popover (their motion on a phone, their room under the bar) go by the name of the part. The
+// menu of the spaces had one of its own, and opened and closed on a phone as if it were small.
+describe('a menu or a popover', () => {
+  it('keeps the name of its part', () => {
+    const own = Object.entries(sources).flatMap(([path, text]) => {
+      const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+      const found: string[] = []
+      const look = (node: ts.Node) => {
+        if (
+          (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+          /^(?:DropdownMenu|Popover|ContextMenu)Content$/.test(node.tagName.getText()) &&
+          node.attributes.properties.some((p) => ts.isJsxAttribute(p) && p.name.getText() === 'data-slot')
+        )
+          found.push(path)
+        ts.forEachChild(node, look)
+      }
+      if (/(?:Menu|Popover)Content/.test(text)) look(file)
+      return found
+    })
+    // (A submenu is another part.)
+    expect(own).toEqual(['/src/components/ui/dropdown-menu.tsx'])
+  })
+})
+
 // Every dialog with something to fill in is a sheet on a phone. These are the ones that stand in the middle: a question,
 // something to read, a list of things to press, or one that fills the window. Per file, how many it has.
 const IN_THE_MIDDLE: Record<string, number> = {
@@ -39,7 +63,6 @@ const IN_THE_MIDDLE: Record<string, number> = {
   'components/admin/TenantsPanel': 1, // a question: delete the organization
   'components/admin/users/EmergencyDialog': 1, // a question
   'components/calendar/CalendarView': 1, // a list of the day's pages
-  'components/editor/ExportDialog': 1, // a list of things to press
   'components/files/ExportFolderDialog': 1, // a list of things to press
   'components/layout/TenantVerify': 1, // a check that the service draws
   'components/onboarding/CopyAsk': 1, // a question
@@ -163,7 +186,7 @@ describe('the small motions', () => {
     ['components/todos/TodosPage', 'transition-transform duration-base ease-move'],
     ['components/licenses/OpenSourceLicenses', 'transition-transform duration-base ease-move'],
     ['components/ui/disclosure', 'transition-transform duration-base ease-move'],
-    ['components/admin/StorageBudget', 'transition-transform duration-base ease-move'],
+    ['components/admin/settings/Folds', 'transition-transform duration-base ease-move'],
     ['components/admin/home/Attention', 'transition-transform duration-base ease-move'],
     ['components/sharing/GeneralSelect', 'transition-[grid-template-columns] duration-base ease-move'],
     ['components/sharing/PageShareDialog', 'transition-[grid-template-columns] duration-base ease-move'],

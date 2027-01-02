@@ -6,6 +6,7 @@ import { attachmentTypesOf } from '../data/attachmentTypes.ts'
 import { allows, extOf } from '../../../lib/fileTypes.ts'
 import { withSharing } from '../data/sharing.ts'
 import { excerptOf } from '../../../lib/excerpt.ts'
+import { isNewerFormat } from '../../../lib/pageFormat.ts'
 import { fits, folderTypeName, partialPropsOf, propsOfMeta } from '../../../lib/pageTypes.ts'
 import type {
   Favorite,
@@ -20,14 +21,15 @@ import type {
   TypeField,
 } from '../../types.ts'
 import { editingOf } from '../data/pageSharing.ts'
-import { emptyPublishing, type DraftRec, type SpaceData, type StoredPage } from '../data/model.ts'
+import { type FixtureData, emptyPublishing, type DraftRec, type SpaceData, type StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
 import { publicOf } from './publish.ts'
 import { memberInfo } from '../data/archive.ts'
-import { accessOfGeneral, inList, openToOf, sharingRules } from '../data/sharing.ts'
+import { accessOfGeneral, byLink, inList, sharingRules } from '../data/sharing.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { pausedByStorage } from './pressure.ts'
+import { noticesOf } from '../data/ownMoves.ts'
 import { addToList } from './sharing.ts'
 import { actingTenant, HOME_ID, inOrganizations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
@@ -243,7 +245,17 @@ export function pageView(s: SpaceData, p: StoredPage): Page {
     ...(p.editor ? { lastEditor: { name: p.editor.name, at: rfc3339(p.editor.at) } } : {}),
     ...(partial.length ? { partialProps: partial } : {}),
     public: publicOf(s, p),
+    ...(isNewerFormat(p) ? { newerFormat: true } : {}),
   }
+}
+// A page that a newer version made is not written, nor any page as one (docs/api.md, "Pages of a newer format").
+export function refuseNewer(...metas: PageMeta[]) {
+  if (metas.some((meta) => isNewerFormat({ meta })))
+    throw new Refusal(
+      409,
+      'page_format_newer',
+      'This page was made by a newer version of PetalBook, and this version cannot change it.',
+    )
 }
 
 // What the server did with the draft that is gone (null when it applied none).
@@ -336,6 +348,7 @@ export const keepIdentity = (old: PageMeta, given: PageMeta): PageMeta => {
 
 // Writes the given content to a page; the file name follows the title. Returns the page.
 export function writePage(now: number, s: SpaceData, p: StoredPage, meta: PageMeta, body: string): StoredPage {
+  refuseNewer(p.meta, meta)
   const next = keepIdentity(p.meta, meta)
   if (JSON.stringify([next, body]) === JSON.stringify([p.meta, p.body])) return p
   p.meta = next
@@ -579,7 +592,8 @@ const MAX_PINNED = 20
 function setPin(c: Ctx, pinned: boolean) {
   if (c.data.auth.mode === 'single' && !c.data.auth.local) throw new Refusal(404, 'not_found', 'No such endpoint.')
   const s = spaceOf(c)
-  if (s.info.role === '' && !openToOf(c.data, s)) throw new Refusal(404, 'not_found', 'No such space.')
+  if (s.info.role === '' && !withSharing(c.data, s, s.info).permissions.length)
+    throw new Refusal(404, 'not_found', 'No such space.')
   if (pinned && !s.info.pinned && c.data.spaces.filter((x) => x.info.pinned).length >= MAX_PINNED)
     throw new Refusal(409, 'pin_limit', 'As many spaces are pinned as may be.', { current: { max: MAX_PINNED } })
   if (pinned === !!s.info.pinned) return reply(204, undefined)
@@ -589,6 +603,22 @@ function setPin(c: Ctx, pinned: boolean) {
   // Milliseconds: pins made in one second keep their order.
   s.info.pinnedAt = pinned ? new Date(c.now()).toISOString() : null
   return reply(204, undefined)
+}
+
+// The last days a scene gave a space for a repository of one's own, as the list of spaces says them.
+function withNotices(d: FixtureData, info: SpaceInfo, at: number): SpaceInfo {
+  const { remote, assetsRemote, assetsRequired } = noticesOf(d, info.id, at)
+  if (!remote && !assetsRemote && !assetsRequired) return info
+  const storage = info.storage ?? { cache: 'full' as const, assets: 'space' as const, remote: null }
+  return {
+    ...info,
+    storage: {
+      ...storage,
+      ...(remote ? { remote } : {}),
+      ...(assetsRemote ? { assetsRemote } : {}),
+      ...(assetsRequired ? { assetsRequired } : {}),
+    },
+  }
 }
 
 export const fileRoutes: Route[] = [
@@ -605,7 +635,7 @@ export const fileRoutes: Route[] = [
           .filter(
             (s) => (!cut || tenantOfSpace(s) === here) && (c.data.auth.local ? s.info.role !== '' : inList(c.data, s)),
           )
-          .map((s) => memberInfo(c.data, s.info, c.now())),
+          .map((s) => withNotices(c.data, memberInfo(c.data, s.info, c.now()), c.now())),
       }
     },
   ],
@@ -647,7 +677,8 @@ export const fileRoutes: Route[] = [
       const rules = sharingRules(c.data, tenantOfSpace(s))
       const asked = (c.body as { general?: GeneralAccess | null }).general
       const access = asked === undefined ? undefined : accessOfGeneral(asked)
-      if (asked !== undefined && !access) throw new Refusal(400, 'invalid', 'general is not a general access.')
+      if (asked !== undefined && (!access || byLink(access)))
+        throw new Refusal(400, 'invalid', 'general is not a general access.')
       if (access && !rules.allowed.includes(access)) {
         if (rules.home) throw new Refusal(409, 'no_organization', 'The space belongs to no organization.')
         throw new Refusal(
@@ -690,7 +721,10 @@ export const fileRoutes: Route[] = [
           assets: null,
         }
       }
-      return reply(201, memberInfo(c.data, s.info, c.now()))
+      return reply(201, {
+        ...memberInfo(c.data, s.info, c.now()),
+        storage: { assets: 'local', cache: 'local', remote: null, assetsRemote: null },
+      })
     },
   ],
   [
@@ -701,7 +735,10 @@ export const fileRoutes: Route[] = [
       const s = spaceOf(c)
       if (!s.info.personal && c.body.name !== s.info.name) refuseName(c.data, tenantOfSpace(s), 'name', c.body.name)
       Object.assign(s.info, c.body)
-      return { ...memberInfo(c.data, s.info, c.now()), storage: { assets: 'local', cache: 'local', remote: null } }
+      return {
+        ...memberInfo(c.data, s.info, c.now()),
+        storage: { assets: 'local', cache: 'local', remote: null, assetsRemote: null },
+      }
     },
   ],
 
@@ -803,6 +840,13 @@ export const fileRoutes: Route[] = [
     '/api/spaces/:space/pages/:id',
     (c) => {
       const s = spaceOf(c)
+      const left = s.orphans?.[c.params.id]
+      if (left && !s.pages.some((x) => x.id === c.params.id)) {
+        const { version, baseRev, meta, body } = left
+        throw new Refusal(404, 'not_found', 'No such page.', {
+          draft: { version, baseRev, meta, body, updated: rfc3339(left.updated), stale: true },
+        })
+      }
       const p = pageOf(s, c.params.id)
       const draft = draftView(s, p)
       const committed = draft ? null : committedView(s, p)
@@ -885,8 +929,19 @@ export const fileRoutes: Route[] = [
           type: extOf(given),
           allowed: types,
         })
+      // Past its attachments' last day the space takes none; removing and restoring go on.
+      const late = s.info.storage?.assetsRemote ?? noticesOf(c.data, s.info.id, c.now()).assetsRemote
+      if (late?.overdue)
+        throw new Refusal(409, 'remote_required', 'the attachments have to be moved first', {
+          reason: 'overdue',
+          about: 'assets',
+          deadline: late.deadline,
+        })
       const name = assetName(given, bytes)
       const path = `/assets/${p.id}/${name}`
+      // One the server had no copy of is back.
+      const rec = c.data.area.remotes[s.info.id]
+      if (rec?.missing) rec.missing = rec.missing.filter((m) => `/${m.path}` !== path)
       // The same bytes under the same name again: stored already.
       const stored = (uploaded.get(s) ?? uploaded.set(s, new Set()).get(s)!).has(path)
       uploaded.get(s)!.add(path)

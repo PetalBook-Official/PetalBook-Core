@@ -191,6 +191,7 @@ describe('a folder of the sidebar with pages', () => {
 
   it('opens the folders of the page being read and highlights it', async () => {
     let id = ''
+    const errors = vi.spyOn(console, 'error')
     await boot((d) => {
       addFolders(d, 1, { each: 1 })
       pageIn(d, 'Area 01', 1)
@@ -206,6 +207,9 @@ describe('a folder of the sidebar with pages', () => {
     expect(current.getAttribute('href')).toContain(id)
     expect(current.hasAttribute('data-active')).toBe(true)
     expect(expandedOf('Area 01')).toBe('true')
+    // Nothing was told to draw again while another part was being drawn.
+    expect(errors.mock.calls.filter(([text]) => String(text).includes('Cannot update a component'))).toEqual([])
+    errors.mockRestore()
   })
 
   it('still shows the page being read when it is beyond the first ten, before the "more" row', async () => {

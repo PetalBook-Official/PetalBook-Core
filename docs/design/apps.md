@@ -11,8 +11,8 @@ for the local engine, Git sync in native apps. Facts were checked on
 spike** (listed in §14, with later points) or **not verified** (§2).
 
 Update, 2026-12-05: the repository split (R, §4) is done and this document now
-lives in PetalBook-Core. §3 and §5 were written when the engine and the server
-shared one repository, so their paths are the old ones: `internal/localapi`,
+lives in PetalBook-Core. §5 was written when the engine and the server
+shared one repository, so its paths are the old ones: `internal/localapi`,
 `internal/localstate`, `internal/userstate`, `internal/drafts` and
 `internal/webui` are now under `client/`, and `internal/space`,
 `internal/gitstore`, `internal/index` and `internal/page` under `engine/`.
@@ -24,20 +24,24 @@ owner decided that an app signs in inside its own window, that its interface is
 on the device for server spaces too, and that it opens as a client of the
 official server. §1, §4, §6 to §11, §13 and §14 are revised for that.
 
+Update, 2026-12-29: §1, §3, §4, §7.1, §7.2, §12 and §14 say what the code does now. What is
+not built is marked as planned. §5 stays as it was written for E1, with the paths of then.
+
 ## 1. Scope and decisions
 
 What the owner decided, stated here as decided:
 
 - **The engine first, the split early, then the desktop as a client.** E1, R, E2
-  and the desktop's local mode are built. Sign-in for apps (N) and the shell's
-  account window (S) come next; offline copies (O) continue beside them on the
-  device and follow on the server (§4). This replaces the order O, N, S of
-  2026-12-20 (owner, 2026-12-21).
+  and the desktop's local mode are built, and so is most of sign-in for apps (N) and
+  of the offline copies (O), in Core and on the server. The desktop shell's account
+  window (S) is still to come. How far each step is, is in §4. This replaces the
+  order O, N, S of 2026-12-20 (owner, 2026-12-21).
 - **Five repositories, named alike so that every platform is treated alike**
   (§12): `PetalBook-Server`, `PetalBook-Core` (engine, the whole web app,
   bridge contract; public, AGPL-3.0, the CLA kept), `PetalBook-Desktop`,
-  `PetalBook-iOS`, `PetalBook-Android`. Platforms consume Core's release
-  artifacts, never its sources; the server depends on Core too.
+  `PetalBook-iOS`, `PetalBook-Android`. The desktop takes Core's release
+  artifacts. The phone apps are built from a commit of Core for now, and are to take
+  its releases too (planned, §12). The server depends on Core as well.
 - **The client never ships server code.** A release of any app carries the
   client-only engine (§5), never the `petalbook` server binary. Running the full
   binary in single-user mode behind a shell is acceptable for an internal spike
@@ -71,10 +75,12 @@ What the owner decided, stated here as decided:
   An app has the person's own management only: account, security,
   preferences, their spaces. Administration stays on the web.
 
-Not in scope: mobile storage and the engine on phones (§9.4 records what
-peers do and what is open); the native phone screens' design; mobile store
-listings; real-time collaboration; a server address setting in the official
-build.
+- **A phone holds the engine, without Git** (owner, 2026-12-23; §9.4). It is
+  `client/phone`, a library inside the app. PetalBook-Android has it, in its builds for
+  testing; in PetalBook-iOS it is planned.
+
+Not in scope: the native phone screens' design; mobile store listings; real-time
+collaboration; a server address setting in the official build.
 
 ## 2. What comparable products do
 
@@ -145,31 +151,39 @@ Sources (checked 2026-12-03):
 
 ## 3. What the code gives today
 
+Paths are Core's, unless they are said to be the server's.
+
 | Area | What exists | Where |
 |---|---|---|
-| Commands | Two binaries. `cmd/petalbook`: `serve`, `user`, `security`, `draft`, `token`, `version`. `cmd/petalbook-engine`: `serve` and `version`, the client-only engine (§5). Every flag of both also from `PETALBOOK_<FLAG>` | `cmd/petalbook/root.go`, `cmd/petalbook-engine/root.go` |
-| Single-user mode | `serve --space DIR`: one space, nobody signs in, loopback only unless `--insecure-no-auth`; `--state-dir` (default `<space>/.git/petalbook-state`), `--mcp` (default on, with an API token), `--inbox` | `cmd/petalbook/serve.go` |
-| What single-user mode is built from | `petalbook serve --space` is still built from server packages: `api` (which imports `auth`, `oauth`, `mail`, `quota`, `store`, `tokens` and about twenty more), `store` (the whole state database), `spaces`. It runs the shared handlers of `internal/localapi` for all 65 routes it serves (of the 348 in the route table), so it answers exactly as the engine does. Switching it to the engine's host waits for MCP (§5, out of scope) | `cmd/petalbook/serve.go`, `internal/api/routes.go` (`accountsOnly`), `internal/api/host.go` |
-| The client-only engine | `petalbook-engine serve --space`: the same 65 routes from `localapi` behind the engine's own host (one person who owns one space, no roles), the drafts (`internal/drafts`, on a database and the spaces they are given), the person's own state in a SQLite file of its own (`internal/userstate` holds the statements, `internal/localstate` the file), the web app. No `/mcp`, no tokens | `cmd/petalbook-engine`, `internal/localapi`, `internal/localstate`, `internal/userstate` |
-| The boundary | `internal/boundary/boundary_test.go`: the engine set (`space`, `gitstore`, `index`, `page`, `links`, and the leaf helpers `langtag`, `sentence`, `icons`, `yamlfile`) may not reach any other internal package, nor `net/http`, `net/smtp`, `net/rpc`, `pgx`, `lib/pq`. The client set (the engine command, `localapi`, `userstate`, `localstate`, `drafts`, `importer`, `webui`, `webdist`, `cmdenv`) may reach the engine set, itself and `net/http`, and none of the server's libraries (SAML, WebAuthn, JOSE, OAuth, the MCP SDK). No known exceptions | [boundary.md](boundary.md) |
-| Accounts mode | `serve --data DIR`: sign-in, many spaces, remotes, `--public-url` (needed for providers and for the authorization server) | `cmd/petalbook/serve.go` |
-| Remotes in single-user mode | Refused: `--pull-interval`, `--remote-host` and `--remote-timeout` are for accounts mode, "a single-user space stays local" | `cmd/petalbook/serve.go` (`serveConfig.check`) |
-| Loopback guard | `RestrictHost`: a request whose `Host` is not a loopback name is refused (DNS rebinding); loopback origins on the request's port count as the server's own; cross-site checks on every non-GET | `internal/api/api.go` |
-| Stop | `SIGINT`/`SIGTERM` stop the server; the background committer commits on the way out | `cmd/petalbook/serve.go` |
-| Ready | `onReady` is a test hook only; the listening address is printed in a text log line, not in a form a program should parse | `cmd/petalbook/serve.go` |
-| Web UI | Embedded by `make release` into `internal/webdist/dist` (`webdist` holds only the embed; `webui` takes the file system as an argument and imports no internal package); served as a single-page app with a strict CSP (`script-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`) | `internal/webdist/webdist.go`, `internal/webui/webui.go`, `Makefile` |
-| Mode and version for the web | `GET /api/meta` gives `version`, `maxUpload`, `maxImport`, `spaces`; `GET /api/session` gives `mode` (`single` or `accounts`) and the user; `GET /api/settings` gives the `features` map | `internal/api/accounts.go`, `internal/api/settings.go`, docs/api.md "Meta" |
-| Contract tests | The server's `make contract` runs Core's `scripts/contract.sh ./petalbook` from the tree of the pinned Core version (`.core/<version>`, made by `make core-tree`): the suite `web/src/api/contract.test.ts` once against `serve --space` (single-user, selected when no contract user is set) and once against `serve --data`; every JSON answer is checked against `web/src/api/fixtures/recorded/shapes.json`. Core's own `make contract` runs the single-user half against `./petalbook-engine` | `Makefile`; Core's `scripts/contract.sh` |
-| Git | The engine runs the `git` program (looked up on `PATH`; on macOS the real git behind the Xcode shim). There is no flag to name it | `internal/gitstore/runner.go` |
-| Builds | `CGO_ENABLED=0` cross-compiles both commands for Windows, macOS and Linux; `make cross-compile` builds them. Sizes in §5 (the server 44.6 MB and the engine 19.2 MB before the web is embedded). SQLite is pure Go (`modernc.org/sqlite`). CI runs the tests on Linux only; the binaries have never been run on Windows or macOS | `go.mod`, `.github/workflows/ci.yml`, `Makefile` |
+| Commands | Two binaries. The server's `petalbook`: `serve`, `user`, `security`, `draft`, `token`, `backup`, `version`. Core's `petalbook-engine`: `serve`, `account` (the engine of an account, for a desktop app), `version` and `licenses`. Every flag of both also from `PETALBOOK_<FLAG>` | The server's `cmd/petalbook/root.go`; `cmd/petalbook-engine/root.go` |
+| Single-user mode | `petalbook serve --space DIR`: one space, nobody signs in, loopback only unless `--insecure-no-auth`; `--state-dir` (default `<space>/.git/petalbook-state`), `--mcp` (default on, with an API token), `--inbox` | The server's `cmd/petalbook/serve.go` |
+| What single-user mode is built from | `petalbook serve --space` is still built from server packages. It runs the shared handlers of `client/localapi`, so there it answers as the engine does: 80 of its 91 routes are the engine's (which has `POST /api/spaces` besides, for `--data`). The other 11 are the routes of a device, which the engine does not have. Switching it to the engine's host waits for MCP (§5, out of scope) | The server's `cmd/petalbook/serve.go` and `internal/api/routes.go` (`accountsOnly`) |
+| The client-only engine | `petalbook-engine serve --space` for one space, `serve --data` for several, each of which may follow a repository of the person's own ([local-spaces.md](local-spaces.md)). One person who owns the spaces, no roles. Drafts are in `client/drafts`, the person's own state in a SQLite file (`client/userstate` holds the statements, `client/localstate` the file). It serves the web app too. No `/mcp`, no tokens | `cmd/petalbook-engine`, `client/localapi`, `client/spaces` |
+| The engine of an account | Keeps chosen spaces of a server on the device, to read and to write without a network. On a computer it runs as `petalbook-engine account`, on a phone it is a library (§9.4) | `client/phone`, `client/copies`; docs/api.md, "The engine of an account" |
+| The boundary | The engine set may reach no other internal package, nor `net/http`, mail or a server's database. The client set, from which the command and the phone library are built, may reach the engine set, itself and `net/http`, and none of the server's libraries (SAML, WebAuthn, JOSE, OAuth, the MCP SDK). Neither may reach the server's module. No known exceptions | `internal/boundary/boundary_test.go`, which lists both sets; [boundary.md](boundary.md) |
+| Accounts mode | `petalbook serve --data DIR`: sign-in, many spaces, remotes, `--public-url` (needed for providers, for the authorization server and for the sign-in of the apps) | The server's `cmd/petalbook/serve.go` |
+| Remotes in single-user mode | Refused by the server: `--pull-interval`, `--remote-host` and `--remote-timeout` are for accounts mode, "a single-user space stays local". The engine syncs with `--data` | The server's `cmd/petalbook/serve.go` (`serveConfig.check`); `client/spaces` |
+| Loopback guard | `RestrictHost`: a request whose `Host` is not a loopback name is refused (DNS rebinding); loopback origins on the request's port count as the server's own; cross-site checks on every non-GET | `client/localapi/guard.go` |
+| Start and stop | `--app-launch`: the shell's secret on standard input, one ready line that a program can read on standard output, and the stop when standard input ends. `SIGINT` and `SIGTERM` stop both programs too, and pending commits are made on the way out | docs/api.md, "Started by a desktop shell"; `cmd/petalbook-engine/launch.go` |
+| Web UI | Embedded by `make release-engine` into `internal/webdist/dist`, and by the server's `make release` into its own package; served as a single-page app with a strict policy (`default-src` and `script-src` `'self'`, `frame-ancestors 'none'`) | `internal/webdist/webdist.go`, `client/webui/webui.go`, `Makefile` |
+| Mode and version for the web | `GET /api/meta` gives `maxUpload`, `maxImport`, `publicUrl` and `spaces`, and `version` in single-user mode, from the engine and to a site administrator (`publicUrl` only with `--public-url`); `GET /api/session` gives `mode` (`single` or `accounts`) and the user; `GET /api/settings` gives the `features` map | docs/api.md, "Meta" |
+| Contract tests | The server's `make contract` runs Core's `scripts/contract.sh ./petalbook` from the tree of the pinned Core version (`.core/<version>`, made by `make core-tree`): the suite `web/src/api/contract.test.ts` once against `serve --space` (single-user, selected when no contract user is set) and once against `serve --data`; every JSON answer is checked against `web/src/api/fixtures/recorded/shapes.json`. Core's own `make contract` runs the single-user half against `./petalbook-engine` | Both `Makefile`s; `scripts/contract.sh` |
+| Git | `petalbook-engine serve` runs the `git` program: the one `--git` names, else the one on `PATH` (on macOS the real git behind the Xcode shim). The engine of an account needs none, on a computer or a phone | `engine/gitstore/runner.go`, `engine/filestore` |
+| Builds | `CGO_ENABLED=0` cross-compiles the engine for Windows, macOS and Linux (`make cross-compile`). SQLite is pure Go (`modernc.org/sqlite`). Core's CI runs the tests on Linux and on Windows, a release on macOS too | `go.mod`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `Makefile` |
 
 What the server has for clients that are not a browser:
 
 - **Sessions** are cookies, made by the sign-in routes; each records a proof
   (how the person signed in) that the organizations' sign-in rules and the
   step-up read (`store.Proof`, the server's docs/design/step-up.md).
-- **API tokens** (`internal/tokens`) are bound to spaces, reach only the space
-  routes plus meta, session and the space list, and are never fresh for the
+- **The sign-in of an app** (§8): `POST /api/app/signin`, `…/code`, `…/apple` and `…/finish`, a
+  refresh token for each device, and `POST /api/app/session` for the session of its
+  page (docs/api.md, "The sign-in of an app").
+- **The routes of a device** that keeps copies of spaces (docs/api.md, "Offline copies:
+  the routes of a device"), with an app's sign-in or an API token.
+- **API tokens** (`internal/tokens`) are bound to spaces, reach only
+  routes of a space that read or write (not its drafts, its sharing or its to-dos), those
+  of a device, meta, session, the space list and the search, and are never fresh for the
   step-up.
 - **The authorization server** (`internal/oauth`): OAuth 2.1, public clients,
   PKCE S256 only, resource indicators, `iss`, client ID metadata documents
@@ -177,15 +191,17 @@ What the server has for clients that are not a browser:
   minutes, idle expiry 90 days). Redirects may be https, loopback http with
   any port (RFC 8252 §7.3, `internal/oauth/flow.go`) or a private-use scheme
   (`internal/oauth/cimd.go`); consent is a web page (`/oauth/consent`). It
-  exists only in accounts mode with a public URL and only while MCP is on
-  (`Config.Machine`). Its tokens are for `/mcp` only (`/api` answers
-  `403 token_scope`). A grant has one tenant and chosen spaces; `gateGrant`
-  refuses it when its organization now asks for single sign-on it was made
-  without. There is no revocation endpoint (RFC 7009); a person revokes a
-  grant from a session (`DELETE /api/account/grants/{id}`).
+  exists only in accounts mode with a public URL. The tokens of an MCP client are for
+  `/mcp` only (`/api` answers `403 token_scope`), and it gets none where MCP is off. A
+  grant has one tenant and chosen spaces; `gateGrant` refuses it when its organization
+  now asks for single sign-on it was made without. The apps have a resource of their own
+  ([native-sign-in.md §2](milestones/native-sign-in.md)). `POST /oauth/revoke` (RFC 7009)
+  ends an app's sign-in and an MCP client's grant; a person revokes a grant from a
+  session as well (`DELETE /api/account/grants/{id}`).
 - **Sign-in providers**: password, passkey, OIDC, OAuth 2.0, SAML, GitHub; an
-  organization may be single-sign-on only (`signin.ssoOnly`). All start with a
-  full-page navigation from the web (`LoginPage.tsx`).
+  organization may be single-sign-on only (`signin.ssoOnly`). In a browser a provider
+  starts with a full-page navigation (`LoginPage.tsx`), in an app with
+  `signin.external` (§7.2).
 - **Step-up** (the server's docs/design/step-up.md): a session is fresh for ten minutes after
   sign-in or re-verification; an organization's own sensitive acts also count
   its single sign-on within ten minutes. Changing the password asks every time, for a
@@ -195,45 +211,41 @@ The web's seams a shell meets:
 
 | Seam | Today | File |
 |---|---|---|
-| Routing | A browser history with `/o/{slug}` put on and taken off at the edge; addresses `/s/{space}`, `/s/{space}/p/{id}`, `/f/…`, `/t/…` | `web/src/lib/orgAddress.ts`, `web/src/App.tsx`, `internal/webui/webui.go` (`clientRoutes`) |
-| New tabs | `window.open(url, '_blank', 'noopener')` for a page or folder | `web/src/components/files/FileOps.tsx`, `web/src/components/search/SearchDialog.tsx` |
-| Full-page navigation | Provider sign-in, consent, re-verification by a provider, view-as | `LoginPage.tsx`, `ConsentPage.tsx`, `ReverifyDialog.tsx`, `viewas/Banner.tsx` |
+| Routing | A browser history with `/o/{slug}` put on and taken off at the edge; addresses `/s/{space}`, `/s/{space}/p/{id}`, `/f/…`, `/t/…` | `web/src/lib/orgAddress.ts`, `web/src/App.tsx`, `client/webui/webui.go` (`clientRoutes`) |
+| New tabs | `window.open(url, '_blank', 'noopener')` for a page or folder; offered in an app only where the shell lists `window.open` | `web/src/components/files/FileOps.tsx`, `web/src/components/search/SearchDialog.tsx` |
+| Full-page navigation | Provider sign-in and re-verification by a provider (in an app the shell's calls take their place, §7.2), consent, view-as | `LoginPage.tsx`, `ConsentPage.tsx`, `ReverifyDialog.tsx`, `viewas/Banner.tsx` |
 | Files | `<input type="file">` pickers | `web/src/components/editor/useFilePickers.tsx` |
 | Notifications | The bell polls `GET /api/notifications/unread` every 60 s; `BrowserNotifier` shows a browser notice when the count rises and the page is hidden | `web/src/api/hooks.ts` (`UNREAD_POLL_MS`), `web/src/components/notifications/BrowserNotifier.tsx` |
 | Theme | `theme-init.js` reads `localStorage.theme` and `prefers-color-scheme` before first paint | `web/public/theme-init.js` |
-| Per-device state | `localStorage`: theme, the quick-capture box's unsent text, home preferences, the last account | `web/src/lib/capture.ts`, `homePrefs.ts`, `lastAccount.ts` |
+| Per-device state | `localStorage`: the look, texts that were not sent, home preferences, the last account and more. Which of it is a person's and which the device's, and what a sign-out leaves, is one list (§7.2) | `web/src/lib/leftBehind.ts`, `textKeys.test.ts` |
 | Keyboard on phones | While the keyboard is up the page is laid out inside what it leaves in view (`keyboardShell.ts`, sized from `visualViewport`). The editing bar is the last row of that shell (`KeyboardBar.tsx`) in a window under 768 px wide or 600 px tall, and at the top of the page in a larger one (`barPlace.ts`), so a tablet, a split screen and a folding phone get the one that fits their window | `web/src/components/editor/barPlace.ts`, `web/src/components/editor/keyboardShell.ts`, `web/src/hooks/use-visual-viewport.ts`, `web/src/components/editor/KeyboardBar.tsx` |
-| Passkeys | `navigator.credentials` | `web/src/lib/webauthn.ts` |
+| Passkeys | `navigator.credentials`, or the shell's calls where it lists both | `web/src/lib/webauthn.ts`, `shell.ts` |
 
 ## 4. The order of work
 
-| Step | What | Starts when | Done when |
+| Step | What | State | Done when |
 |---|---|---|---|
-| **E1** | The client-only engine binary, `cmd/petalbook-engine`, in this repository (§5) | Built; see §5 | It serves one local space from engine and client packages only, and the single-user contract run passes against it |
-| **R** | The engine and client packages, the web and the bridge contract move into PetalBook-Core; this repository becomes PetalBook-Server and depends on Core (§12) | Done (2026-12-05) in three steps: R1, Core is a nested module, `core/`, with the engine, the client layer and the web at their final paths (server #187); R2, the server depends on Core v0.1.0 as a module and no longer holds `core/` (server #190); R3, the client-side design documents move to Core, this directory | The server builds and passes `make check` and `make contract` against a pinned Core version; Core builds the engine and passes its own tests and the engine's contract run; nothing in Core imports the server. petalbook.app does not serve Core's `go-import` meta yet, so the `replace` fallback of §12 is in place |
+| **E1** | The client-only engine binary, `cmd/petalbook-engine`, now in Core (§5) | Built; see §5 | It serves one local space from engine and client packages only, and the single-user contract run passes against it |
+| **R** | The engine and client packages, the web and the bridge contract move into PetalBook-Core; the repository they were in becomes PetalBook-Server and depends on Core (§12) | Done (2026-12-05) in three steps: R1, Core is a nested module, `core/`, with the engine, the client layer and the web at their final paths (server #187); R2, the server depends on Core v0.1.0 as a module and no longer holds `core/` (server #190); R3, the client-side design documents move to Core, this directory | The server builds and passes `make check` and `make contract` against a pinned Core version; Core builds the engine and passes its own tests and the engine's contract run; nothing in Core imports the server. petalbook.app does not serve Core's `go-import` meta yet, so the `replace` fallback of §12 is in place |
 | **E2** | In Core: the engine serving several local spaces; sync between two devices on one repository (the merge of [storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23); §9.2). Its design note is [local-spaces.md](local-spaces.md) | Built | Several spaces in one process; a space follows a remote later, not at once, with the per-page three-way merge and conflict copies, tested with two clones |
-| **N** | Sign-in for apps, server and web (§8) | Now | [native-sign-in.md §15](milestones/native-sign-in.md#15-milestones-pull-requests-and-parallel-work) |
-| **S** | The desktop shell (§6). Its local mode is built; next F1, DS2, DS3 and DS4 | F1 now | §6.7 |
-| **O** | Offline copies (§9.3) | The device side now; the server side after A4 of N | [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
-| **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | Now for iOS: the interface carried by the app (§6.9), then the native navigation. It joins sign-in after A3 of N; an engine on the phone has its own design (§9.4) | Each platform's own design |
+| **N** | Sign-in for apps, server and web (§8) | Built for the most part, on the server and in Core; the head of [native-sign-in.md](milestones/native-sign-in.md) lists what is not | [native-sign-in.md §15](milestones/native-sign-in.md#15-milestones-pull-requests-and-parallel-work) |
+| **S** | The desktop shell (§6) | Its local mode is built, F1 for development builds, and an updater that waits for its address and key. DS2, DS3, DS4 and the signing of S3 are planned | §6.7 |
+| **O** | Offline copies (§9.3) | The device's side and most of the server's are built; the head of [server-spaces-offline.md](milestones/server-spaces-offline.md) lists what is not | [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
+| **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | Both carry the interface (§6.9), draw the bar and sign in. Android has sharing, and in its builds for testing the engine, use without an account and reminders. The same on iOS, and the first store versions, are planned | Each platform's own design |
 
-**What the early split costs.** The server's storage rounds still to come
-(partial-sync detection, archive and restore, storage pressure, attachment
-cleanup) change engine internals, so each now spans two repositories: a Core
-pull request and release, then a server pull request raising the pinned
-version. Pinning keeps it small: the server names one exact Core version
+**What the early split costs.** Work of the server that changes engine internals
+spans two repositories: a Core pull request, then a server pull request raising
+the pinned version. Pinning keeps it small: the server names one exact Core version
 (§12), so Core never changes under it; a local `go.work` builds and tests both
 sides together before either merges; Core is in v0, so its Go API changes need
-no shims. What remains is a release step and a second review per engine
-change, the price of two repositories that change separately.
+no shims. What remains is a second review per engine change, the price of two
+repositories that change separately.
 
-Single-user mode today holds one space and refuses a remote. E2 does not
-borrow the server's code for either: the server's remote mode is "the remote
-is the truth" (a write is pushed before it is answered,
-`internal/space/remote.go`), the opposite of what an offline client needs, and
-its multi-space manager (`spaces`) carries tenants, connections and
-permissions. Both are written in the engine and client packages, by then in
-Core; the server takes the shared merge from Core later.
+E2 did not borrow the server's code for several spaces or for a remote: the server's
+remote mode is "the remote is the truth" (a write is pushed before it is answered,
+`engine/space/remote.go`), the opposite of what an offline client needs, and
+its multi-space manager (the server's `internal/spaces`) carries tenants, connections
+and permissions. The engine's own are `client/spaces` and `engine/space/sync.go`.
 
 ## 5. E1, the client-only engine
 
@@ -430,9 +442,9 @@ never sees: there is no ticket, cookie or fixed port. It holds the lock of its
 folder; no account is open until the shell's `open` call. docs/api.md, "The engine
 of an account", has the calls and the lines.
 
-**Start.** The main process spawns `petalbook-engine serve … --app-launch`
-(the app data directory in the multi-space form E2 decides) with stdin, stdout
-and stderr as pipes and `windowsHide`. `--app-launch` is a new hidden flag:
+**Start.** The main process spawns `petalbook-engine serve --data <folder> … --app-launch`
+with stdin, stdout and stderr as pipes and `windowsHide`. With `--app-launch`, a
+hidden flag, the engine does this:
 
 - read one line from stdin: the launch secret (32 random bytes, base64url),
   never on the command line (which other users can read) and never in the
@@ -447,7 +459,7 @@ and stderr as pipes and `windowsHide`. `--app-launch` is a new hidden flag:
   there (Anytype writes a `shutdown` line to stdin on Windows for the same
   reason, §2).
 
-**Quit.** The shell sends `app.quitting` to the web (§7.2), waits up to two
+**Quit.** (The two messages of the bridge are planned, §7.2.) The shell sends `app.quitting` to the web (§7.2), waits up to two
 seconds for `app.readyToQuit` (the page's unsaved typing reaches the engine),
 closes the engine's stdin, waits up to fifteen seconds for it to exit, then
 kills it. A kill at that point loses nothing that was stored: drafts are in the
@@ -472,8 +484,8 @@ shape.
 ### 6.4 How the window reaches the engine
 
 This is about this computer's pages. In the account's window the shell carries
-the requests to the engine itself (§6.9). Two ways, decided by measurement in the
-spike:
+the requests to the engine itself (§6.9). Two ways were weighed; the desktop has
+the first:
 
 1. **Loopback TCP with a per-launch secret.** The engine listens on
    `127.0.0.1` on a port the shell remembers in `app.json` (chosen once; a new
@@ -500,10 +512,7 @@ spike:
 
 The port in option 1 must be **stable**: `localStorage` belongs to the origin,
 which includes the port, and holds the theme, the home preferences and the
-quick-capture box's unsent text. Option 2 is preferred if the spike shows on
-all three systems that large uploads and downloads stream through
-`protocol.handle` without being held in memory (**to verify**); otherwise
-option 1.
+quick-capture box's unsent text.
 
 ### 6.5 What the shell owns, what the web owns
 
@@ -517,14 +526,14 @@ option 1.
 | File pickers: Chromium's own (`<input type=file>`) | Uploads |
 | Notifications: native notices, the dock or taskbar badge | What is new (the bell's polling), what a notice says |
 | Sign-in: the system browser *for providers and single sign-on*, the redirect listener, the stored credential, renewing the session (§8) | The sign-in page itself, the account pages (profile, security, tokens, sessions) |
-| Updates of the app and of the interface (§10): checking, downloading, verifying, restarting | Offering "Restart to Update" |
+| Updates of the app and of the interface (§10): checking, downloading, verifying, restarting | Offering "Restart to update" |
 | App lock, later (§8.5): covering the window, the system's authentication | Nothing; it does not know |
 | The engine process, and carrying requests (§6.9) | Choosing `/api` or `/device/api` |
 | Deep links and the single instance | Reacting to `nav.open` |
 
 Inside a shell the web hides the entry points of site and organization
-administration; an administration route opened there shows "The
-administration is on the web" with a button that calls `link.openExternal`.
+administration. An administration address opened there gets the page of an address
+that leads nowhere, and the server refuses its routes (`app_session_scope`).
 The person's own pages (account, security, sessions, tokens, spaces,
 preferences) stay.
 
@@ -591,7 +600,7 @@ and [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-
 | **F1** | Core v0.3.0's interface at the server's address, carried by the rules of §6.9, in a development build. Today's sign-in page, unchanged; this computer's pages stay in the File menu | The title bar work |
 | **DS2** | The credential, the account's storage, unsent text, sign-out | F1, and the Core release with A1, V1 and N1. Built against a fake server |
 | **DS3** | Both places in one app, copying this computer's pages to the account (§6.8) | DS2 |
-| **DS4** | Server and copies in one window: the switch of the first view (§6.8), "Use Offline" (§9.6) | S2 of the offline work, E2b, E2c, N1, W1, DS3 |
+| **DS4** | Server and copies in one window: the switch in the introduction (§6.8), the change to a kept copy without a connection (§9.6) | S2 of the offline work, E2b, E2c, N1, W1, DS3 |
 
 - **F1 is the first build in which someone can sign in**: with username and
   password against a test server that fits Core v0.3.0. They edit a page, quit,
@@ -639,8 +648,11 @@ in `account.json` ([native-sign-in.md §12.3](milestones/native-sign-in.md#123-k
   in front; with only this computer's pages open the app starts there, with no sign-in page.
   Phones keep the same in their own way ("The places", below).
 
-**What opens.** One pure function in Core, `firstView(facts)`, decides it, with a
-table test. The shell only reports the facts.
+**What opens.** The app opens at once with what the device has: the session, the
+settings, the lists and the pages it showed last (§9.5), and the spaces kept here. It
+does not wait for the server, which is asked at the same time. The interface decides
+what is shown from what it reads (`App.tsx`, the sign-in pages, `lib/lastAnswers.ts`);
+the shell only says which place is open.
 
 | State | Shows | Ways on |
 |---|---|---|
@@ -649,20 +661,20 @@ table test. The shell only reports the facts.
 | New, no network | The same card; one line under Continue after pressing it | Try again; small link |
 | Going to a provider or single sign-on | Transition | Cancel |
 | Browser open | The same card: "Continue in your browser" | Cancel; Open Browser Again |
-| Signed in for the first time on this device | The first view after sign-in, below | Get Started |
+| Signed in for the first time on this device | The introduction, with the question about the personal space, below | Continue |
 | Signed in | The last page | |
-| Not connected, page open | **The page stays**; small label in the top row | |
-| Loading slowly, and the device holds the space | "This is taking longer than usual" (§9.6) | Use Offline; Try Again |
-| Not connected, nothing to show | Card with the cause (§9.6) | Try Again; other spaces kept here; this computer |
-| Sign-in ended elsewhere | "Sign in again" and the reason | Sign In; View Unsent Text; this computer |
-| Account disabled | The reason | Use Another Account; View Unsent Text; this computer |
+| Not connected, page open | **The page stays**; the bar "Not connected" at the top of the window | Try again |
+| Loading slowly | What the device has is on the screen already. Where it has nothing: "Loading is taking longer than usual." (§9.6) | Try again |
+| Not connected, and the session is not on the device either | The cause, over the whole screen (§9.6) | Try again; this computer |
+| Sign-in ended elsewhere | The sign-in page with the reason | Sign in; Use another account; this computer |
+| Account disabled | A page that says so | Download the account's data; Sign out |
 | Removal ordered, account deleted | Data is removed first, then the reason | Sign In; this computer |
 | One organization's single sign-on is due | Only that organization asks | Transition, then back |
 | Local only | This computer's pages | "Sign In…" in the switcher and File menu |
 | App too old | Update view; unsent text stays | Update; this computer |
 
 1. A choice appears only when it leads somewhere: "this computer" when `local` is
-   true, "View Unsent Text" when the count is above zero.
+   true.
 2. The network never covers a page that is open. Only an ended sign-in, a disabled
    account, a removal or an outdated app does.
 3. Both places are also in the native File menu.
@@ -687,39 +699,36 @@ and 2026-12-22).
 - **The other choices of the code step** (a password, another address, other ways to
   sign in) stand in one quiet row.
 
-**The first view after sign-in** (owner, 2026-12-21) is shown once per account and
-device.
+**The first view after sign-in** (owner, 2026-12-21) is a step of the introduction, in
+the apps only, on a computer as on a phone. Who did the introduction on another device
+sees the step alone (`KeepOffer.tsx`). It is asked once for each person and device.
 
-- It has the switch "Keep your personal space on this device", **on by default**,
-  with the size of the text. Attachments come when they are opened.
-- **Nothing is copied before the person leaves the view.** No first copy is made
-  when the disk is nearly full; the view says so.
-- The question about copying this computer's pages stands on the same view, as a
-  choice with "Keep on This Computer Only" selected, not on another step.
-- The switch is not shown where offline copies are forbidden, nor on phones until
-  they have an engine. When neither the switch nor the question applies, the view
-  is left out.
-- The same switch is in Settings. Turning it off sends unsent changes first, then
-  offers to remove the copy.
+- It has the switch "Keep your personal space on this device", **on by default**.
+  Attachments come when they are opened.
+- **Nothing is copied before the person goes on from the step.**
+- The question about copying the pages of this device is a step of its own after it,
+  with "Keep on This Device Only" selected.
+- The step is there only where the app keeps spaces and the person has a personal space
+  that is not kept yet.
+- The same switch is in the menu of the space, as for every other space. What turning it
+  off does with changes that are not sent is in
+  [server-spaces-offline.md](milestones/server-spaces-offline.md).
 - **The introduction speaks of what is there** (`Tour.tsx`): the bar at the bottom,
   tapping, and touching and holding on a phone layout; the sidebar without hovering or
   keys on a wider touch screen; the sidebar and the keys on a computer.
-- **On a phone it is one page of the introduction** that a new device shows after its
-  first sign-in, in the apps only, with one sentence on what it is good for (owner,
-  2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
-  they opened (§9.5). Every other space is chosen in its own menu.
+- The step has one sentence on what it is good for (owner, 2026-12-24). Whoever turns
+  the switch off there, or never came to the step, has only the pages they opened (§9.5).
+  Every other space is chosen in its own menu.
   The page's own button is the answer: going back says nothing, and skipping the
-  introduction, there or before, or closing the page keeps nothing. Who did the
-  introduction on another device sees this page alone. It is asked once for each person
-  and device, and never again.
-- Phones, once they have copies: the first copy waits for Wi-Fi unless mobile
-  data is allowed. Attachments are fetched only when opened
+  introduction, there or before, or closing the page keeps nothing.
+- On a phone the first copy waits for Wi-Fi, on a computer it waits while the connection
+  is metered, unless the person allows it. Attachments are fetched only when opened
   ([server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
 
 **Unsent text.** `unsent.changed {count}` (§7.2) reports the pages whose text
-exists only in this window's storage. The page `/app/unsent` is part of the
-interface on the device and needs no session and no network. "Save as Files…"
-makes a zip of Markdown. In an app, unsent text does not expire. What sign-out
+exists only in this window's storage. It has no page of its own: the lists mark such
+pages ("Not sent", "Needs attention"), and the page opens with its text, also without a
+connection. In an app, unsent text does not expire. What sign-out
 asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-in-the-app).
 
 **Places and accounts.**
@@ -741,13 +750,12 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
   space there and one of the account may have the same name. Only the words differ (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
   phone's shell, web view or engine alone has; `web/src/lib/phoneOnly.test.ts` lists every
   such place with its reason.
-- **A desktop has built** the two places, the small link, the page after it, the way back
-  and the start in the place used last. It has not built copying this computer's pages to
-  the account.
-- **A different person signs in:** the app names the earlier account and asks
-  whether to keep (default) or remove its data here.
-- **Copying this computer's pages to the account** is asked once per account, on
-  the first view after sign-in, and stays in the File menu. Per space:
+- **Copying this computer's pages to the account** is built in the interface, the same on
+  a computer as on a phone ("Copying to the account", below).
+- **A different person signs in:** what the earlier account left stays, and Settings,
+  Storage lists it as "Content left by other accounts" with a button that clears it (§9.5).
+- **Copying this computer's pages to the account** is asked once per account and
+  device, in the introduction. Per space:
   1. Export the saved pages; drafts and originals stay unchanged.
   2. Record the attempt, with the id of its request.
   3. Send it with `POST /api/spaces/{personal}/import`, to "From this
@@ -760,9 +768,9 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
 **Builds.** Which server a build signs in to, and what a development build is:
 [native-sign-in.md §2.1](milestones/native-sign-in.md#21-one-origin-everything-derived-from-it).
 
-**Texts.** They are written once, in Core (`app-strings.json`, native menus
-included), and follow [copy.md](copy.md). On phones "this computer" reads "this
-device", and 本机 reads 此设备. The code step keeps the words of the web's sign-in
+**Texts.** Those of the interface are written once, in Core (`web/src/i18n`), and follow
+[copy.md](copy.md). The native menus and the views a shell draws itself have theirs in
+each shell. On phones "this computer" reads "this device", and 本机 reads 此设备. The code step keeps the words of the web's sign-in
 page.
 
 *Welcome and sign-in*
@@ -783,30 +791,33 @@ page.
 | Unreachable | PetalBook cannot be reached right now. Try again later. | 目前无法连接 PetalBook。请稍后重试。 |
 | Completing | Signing in… | 正在登录…… |
 | Timed out | Sign-in was not completed in time. Try again. | 登录未在限定时间内完成。请重试。 |
-| Passkey canceled | The passkey was not confirmed. Try again. | 未完成通行密钥验证。请重试。 |
+| Passkey canceled | The passkey check was not completed. You can try again. | 未完成通行密钥验证。可以重试。 |
 | Passkey in browser | Passkeys are used in your browser on this system. | 在此系统上，通行密钥需在浏览器中使用。 |
-| Device limit | You are signed in on {n} devices, the most allowed. Sign out of one to continue. | 你已在 {n} 台设备上登录，达到上限。请先退出其中一台。 |
+| Device limit | The words of the error code `device_limit` | 同左 |
 | One organization | You are signed in for {organization} only. | 你当前仅登录了 {组织}。 |
 | | Sign In to Your Account | 登录你的账号 |
 
-*First view after sign-in*
+*The step of the introduction* (`i18n/kept`, `offer`)
 
 | Where | English | 简体中文 |
 |---|---|---|
-| Heading, line | Welcome to PetalBook / Signed in as {email} | 欢迎使用 PetalBook / 已登录 {邮箱} |
+| Title | Keep your pages at hand | 离线时也能使用 |
+| Text | Pages you have opened stay on this device. Your whole personal space can be kept here as well. | 打开过的页面会保留在此设备上，也可保存个人空间。 |
 | Switch | Keep your personal space on this device | 在此设备上保存个人空间 |
-| Its line | View and edit it without a connection. About {size}; pictures and attachments are downloaded when opened. | 没有网络时也可以查看和编辑。约 {大小}，图片和附件在打开时下载。 |
-| Button, note | Get Started / You can change this in Settings at any time. | 开始使用 / 可以随时在设置中更改 |
+| Its line, phones | View and edit it without a connection. The first copy waits for Wi‑Fi, and attachments are downloaded when opened. | 没有网络时也可以查看和编辑。首次保存会等待 Wi‑Fi，附件在打开时下载。 |
+| Its line, computers | View and edit it without a connection. The first copy waits while the connection is metered, and attachments are downloaded when opened. | 没有网络时也可以查看和编辑。使用按流量计费的网络时，首次保存会等待，附件在打开时下载。 |
+| Note | You can change this in the menu of the space at any time. | 可以随时在空间的菜单中更改。 |
+| Button | Continue | 继续 |
 
 *Transition and browser*
 
 | Where | English | 简体中文 |
 |---|---|---|
-| Organization | Taking you to {organization}'s sign-in page | 正在前往 {组织} 的登录页面 |
+| Organization or provider | Going to the sign-in page of {name} | 正在前往{名称}的登录页面 |
 | Line, desktop | {organization} uses single sign-on. The page opens in your browser. | {组织} 使用单点登录，登录页面将在浏览器中打开。 |
-| Line, phones | {organization} uses single sign-on. | {组织} 使用单点登录。 |
-| Name unknown | Taking you to your organization's sign-in page | 正在前往你所在组织的登录页面 |
-| Provider | Taking you to {provider} | 正在前往 {提供方} |
+| Line, organization | Your organization uses single sign-on. | 你的组织使用单点登录。 |
+| Line, provider | You come back to PetalBook once you are signed in. | 登录完成后会返回 PetalBook。 |
+| Button | Cancel | 取消 |
 | Line, desktop | The sign-in page opens in your browser. | 登录页面将在浏览器中打开。 |
 | Verifying | Taking you to {organization} to verify your identity | 正在前往 {组织} 验证身份 |
 | Linking (LK1) | Taking you to {provider} to connect your account | 正在前往 {提供方} 关联账号 |
@@ -814,72 +825,62 @@ page.
 | Waiting | Continue in your browser | 请在浏览器中继续 |
 | | Finish signing in there, then return to PetalBook. | 在浏览器中完成登录，然后返回 PetalBook。 |
 | | Cancel / Open Browser Again | 取消 / 重新打开浏览器 |
-| Before the provider, desktop, where the provider may not ask | Continue in PetalBook for desktop? | 在 PetalBook 桌面版中继续？ |
-| | PetalBook for desktop on “{device}” ({system}) asks to continue with {provider}. | “{设备}”（{系统}）上的 PetalBook 桌面版请求使用 {提供方} 继续。 |
-| | Continue only if you have just started this in the PetalBook app on this computer. Otherwise, select Cancel. | 仅当你刚刚在此电脑的 PetalBook 应用中发起此操作时，才选择“继续”；否则请选择“取消”。 |
+| Before the provider, where the provider may not ask (a page of the server) | Continue in PetalBook for desktop? | 在 PetalBook 桌面版中继续？ |
+| | PetalBook for desktop on “{device}” ({system}) asks to continue with {provider}. | PetalBook 桌面版请求在“{设备}”（{系统}）上使用 {提供方} 继续。 |
+| | Continue only if you have just started this in the PetalBook app on this device. Otherwise, select Cancel. | 仅当你刚刚在此设备的 PetalBook 应用中发起此操作时，才选择“继续”；否则请选择“取消”。 |
 | | Continue / Cancel | 继续 / 取消 |
 | End | Signed in. You can close this tab and return to PetalBook. | 已登录。你可以关闭此标签页并返回 PetalBook。 |
 
-*Connection*
+*Connection* (`i18n/connection`; when each is said: [connection.md](connection.md), "What is said")
 
 | Where | English | 简体中文 |
 |---|---|---|
 | No network | You are offline | 当前没有网络连接 |
-| | Your pages open again when the connection returns. | 网络恢复后，页面将重新打开。 |
+| | Check the network connection. The app keeps trying. | 请检查网络。应用会继续尝试连接。 |
 | Cannot reach | PetalBook cannot be reached | 无法连接 PetalBook |
 | | Check your network, VPN or proxy. The app keeps trying. | 请检查网络、VPN 或代理设置。应用会继续尝试连接。 |
 | Answer not ours | PetalBook cannot be reached through this network | 无法通过此网络连接 PetalBook |
-| | The network may require you to sign in, or it intercepts the connection. Complete the network's sign-in in your browser, or use another network. | 此网络可能需要先登录，或拦截了连接。请在浏览器中完成网络登录，或更换网络。 |
-| Clock | The date or time on this device may be incorrect | 此设备的日期或时间可能不正确 |
-| | A secure connection cannot be made. Check the date and time in the system settings. | 无法建立安全连接。请在系统设置中检查日期和时间。 |
+| | The network may require you to sign in, or it intercepts the connection. Complete the network's sign-in, or use another network. | 此网络可能需要先登录，或拦截了连接。请完成网络登录，或更换网络。 |
 | Server fault | PetalBook is temporarily unavailable | PetalBook 暂时不可用 |
 | | The app keeps trying. | 应用会继续尝试连接。 |
-| Buttons | Try Again / Open Pages on This Computer | 重试 / 打开本机页面 |
-| Slow, the space is kept | This is taking longer than usual | 加载时间较长 |
-| | The app keeps trying. You can use what is kept on this device now; changes are sent when the connection returns. | 应用仍在尝试连接。你可以先使用保存在此设备上的内容，网络恢复后将发送更改。 |
-| | Use Offline / Try Again | 离线使用 / 重试 |
-| Top row | Offline / Slow connection | 离线 / 网络较慢 |
-| Seen before | Showing the version from {time}. Updating… | 显示的是 {时间} 的内容，正在更新…… |
-| Not renewed | Showing the version from {time}. It can be edited when PetalBook can be reached. | 显示的是 {时间} 的内容。连接 PetalBook 后可以编辑。 |
-| Long wait, nothing kept | This is taking longer than usual… | 所需时间比平时长…… |
-| One part failed | This content could not be loaded. | 无法加载此内容。 |
-| Too many requests | Too many requests. The app tries again in {wait}. | 请求次数过多。应用将在 {时长} 后重试。 |
-| Change unconfirmed | It could not be confirmed that the change was saved. Check the list before you try again. | 无法确认更改是否已保存。重试前请先查看列表。 |
+| Buttons | Try again / Open Pages on This Computer | 重试 / 打开本机页面 |
+| Bar at the top | Not connected | 未连接 |
+| Label at the bottom | Slow connection / The connection is unstable. / Loading is taking longer than usual. | 网络较慢 / 网络连接不稳定。 / 加载时间比平时长。 |
+| Seen before | This is the version from {time} on this device. Updating… | 这是此设备上 {时间} 的版本。正在更新… |
+| Not renewed | This is the version from {time} on this device. You can edit it when the connection returns. | 这是此设备上 {时间} 的版本。恢复连接后可以编辑。 |
+| A page that is not on the device | This page cannot be opened right now. It opens by itself when the connection returns. | 暂时打不开这一页。恢复连接后会自动打开。 |
+| One part failed | This part could not be loaded. | 此部分无法加载。 |
+| Change not made | Not connected. The change was not made. | 未连接。更改未生效。 |
+| Change unconfirmed | It could not be confirmed that the change was made. Check the result before you try again. | 无法确认更改是否已生效。重试前请先查看结果。 |
 
-*Offline*
+*Offline* (`i18n/kept`)
 
 | Where | English | 简体中文 |
 |---|---|---|
-| Explanation | You can keep working in spaces kept on this device. Changes are sent when the connection returns. | 你可以继续使用保存在此设备上的空间。网络恢复后将发送更改。 |
-| Not kept | This space is not kept on this device | 此空间未保存在此设备上 |
-| | Connect to the internet to open it. To use it offline, turn on "Keep on this device" in the space's menu. | 请连接网络后打开。如需离线使用，请在空间菜单中开启「保存在此设备上」。 |
-| Online only | Available when you are online | 联网后可用 |
-| Sending | Sending changes… / All changes were sent. | 正在发送更改…… / 所有更改已发送。 |
-| Refused | Changes in "{space}" were not sent: {reason} | 「{空间}」的更改未发送：{原因} |
-| | Open Online Version / View Changes | 打开在线版本 / 查看更改 |
-| First copy | Saving "{space}" to this device… | 正在将「{空间}」保存到此设备…… |
+| Menu of a space | Keep on this device | 保存在此设备上 |
+| Online only | Available when you are online. | 联网后可用。 |
+| Saved | Saved on this device, {time}. It will be sent to the server automatically. | 已保存在此设备上，{时间}。将自动发送到服务器。 |
+| Changes on this device | Not yet sent to the server. / All changes were sent. | 尚未发送到服务器。 / 所有更改已发送。 |
+| One of them | Back to the changes / Open page / Loading the change… / The change could not be loaded | 返回更改列表 / 打开页面 / 正在读取更改… / 无法读取更改 |
+| | Not on the server. Everything is new. | 服务器上没有，全部为新增。 |
+| | ⋯ {n} unchanged paragraphs / ⋯ {n} unchanged items / ⋯ {n} unchanged lines | ⋯ {n} 段未更改 / ⋯ {n} 项未更改 / ⋯ {n} 行未更改 |
+| Refused | Changes in “{space}” were not sent: {reason} | 「{空间}」的更改未发出：{原因} |
+| | View changes | 查看更改 |
+| Not kept | “{space}” could not be kept on this device: {reason} | 「{空间}」未能保存在此设备上：{原因} |
+| A file that is not here | This file is not on this device. A connection is required to open it. | 此文件不在此设备上，连接网络后才能打开。 |
 
 *Ended sign-in, unsent text, accounts*
 
 | Where | English | 简体中文 |
 |---|---|---|
-| Title | Sign in again | 请重新登录 |
-| Not used | You were signed out because the app was not used for {n} days. | 应用已有 {n} 天未使用，因此已退出登录。 |
-| Elsewhere | This device was signed out from another device or by an administrator. | 此设备已在其他设备上或由管理员退出登录。 |
-| Used twice | This device was signed out because its sign-in was used from two places. After signing in, review your devices. | 此设备的登录信息曾在两处使用，因此已退出登录。登录后请检查你的设备。 |
-| Disabled | This account is disabled | 此账号已停用 |
-| | Contact an administrator. You can still get your data on the web. | 请联系管理员。你仍可在网页版中获取自己的数据。 |
-| Deleted | This account was deleted | 此账号已删除 |
-| | Its data was removed from this computer. | 其数据已从本机移除。 |
-| Buttons | Sign In / Use Another Account / View Unsent Text | 登录 / 使用其他账号 / 查看未发送的内容 |
-| Unsent page | Unsent text | 未发送的内容 |
-| | This text is only on this computer. | 这些内容仅保存在本机。 |
-| | Open / Save as Files… | 打开 / 保存为文件… |
+| Expired | Your sign-in has expired. Please sign in again. | 登录已过期，请重新登录 |
+| Elsewhere | You were signed out on another device. | 你已在其他设备上退出登录 |
+| Password changed | Your password was changed. Sign in with the new password. | 密码已修改，请用新密码登录 |
+| Disabled | Your account has been disabled. Please contact an administrator. | 你的账号已被停用，请联系管理员 |
+| Button | Use another account | 使用其他账号 |
+| Unsent text, in the lists | Not sent / Needs attention | 未发出 / 需要处理 |
 | Signing out | The question of the page (`t.unsent.signOut`, [storage-and-sync.md](storage-and-sync.md), "Signing out") | 同左 |
-| Another account | Data of {name} ({email}) is on this computer | 本机存有 {name}（{email}）的数据 |
-| | You signed in with a different account. | 你登录了另一个账号。 |
-| | {n} pages have text that was not sent. Removing the data deletes it. | {n} 个页面有未发送的内容，移除数据时将一并删除。 |
-| | Keep Data / Remove Data | 保留数据 / 移除数据 |
+| Left by another account (Settings, Storage) | Content left by other accounts / Clear content | 其他账号留下的内容 / 清除内容 |
 | Linux, once | This system has no password store, so PetalBook asks you to sign in each time it starts. | 此系统没有可用的密码存储，因此每次启动 PetalBook 都需要登录。 |
 
 *Places, copying, updates, faults*
@@ -889,20 +890,10 @@ page.
 | Menu, switcher | Sign In… / This computer / Open in New Window | 登录… / 本机 / 在新窗口中打开 |
 | Label | Only on this computer | 仅保存在本机 |
 | Me and the account's menu, account place | Pages on This Computer | 本机页面 |
-| Copy question | Copy the pages on this computer to your account? | 将本机页面复制到你的账号？ |
-| | {n} pages in {spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied. | {spaces} 中共有 {n} 个页面。副本将放入你的个人空间，原页面保留在本机且不作更改。历史版本和空间设置不会复制。 |
-| | Copy to Account / Keep on This Computer Only | 复制到账号 / 仅保留在本机 |
-| File menu | Copy Pages to Your Account… | 将页面复制到账号… |
-| Folder | From this computer | 来自本机 |
-| Result | {n} pages were copied. | 已复制 {n} 个页面。 |
-| | {n} pages were copied. {m} items were not copied. | 已复制 {n} 个页面，{m} 个项目未复制。 |
-| | These pages have unsaved text that was not copied: | 以下页面有未保存的内容，未包含在副本中： |
-| Too large | "{space}" is larger than the {size} limit and was not copied. | 「{space}」超过 {size} 的限制，未复制。 |
-| Incomplete | Only some pages of "{space}" were copied. You can copy them again to a new folder. | 「{space}」仅复制了部分页面。你可以重新复制到新文件夹。 |
-| Failed | The pages could not be copied. The pages on this computer are unchanged. | 未能复制页面。本机页面未作更改。 |
+| Copying to the account | The texts are those of phones, below, on a computer too: it reads “this device” there | 同左 |
 | App too old | Update PetalBook to continue | 请更新 PetalBook 后继续 |
 | | This version can no longer open your account. | 此版本已无法打开你的账号。 |
-| Update ready | Restart to Update | 重新启动以更新 |
+| Update ready, the interface and the desktop's menu | Restart to update | 重启以更新 |
 | Required update | Updating PetalBook… | 正在更新 PetalBook…… |
 | Interface failed | PetalBook could not start. Restart the app, or install it again. Your pages are not affected. | PetalBook 无法启动。请重新启动或重新安装应用。你的页面不受影响。 |
 | Stopped while a page is open (`crashTitle`): a card in the middle of the window, over the dimmed page | PetalBook stopped unexpectedly | PetalBook 意外停止 |
@@ -938,9 +929,63 @@ versions in a file of its own.
   put aside and the spaces under `spaces/` are registered again.
 - An app update never makes `local.db`, `versions.db`, `todos.db` or `handover.json` anew. From the
   first test build on, a change of their form converts them: testers' pages are nowhere
-  else.
+  else. "Files of another version of the app", below, has the rules.
 - Deleting the app, or clearing its data in Android's settings, deletes the pages and
   to-dos.
+
+*Files of another version of the app.* What is on a device, in an account's folder or in
+the local place, and what becomes of it when another version of the app opens it:
+
+| File | Something in it that is nowhere else | Made by an earlier version | Made by a newer one |
+|---|---|---|---|
+| `local.db` | Yes: drafts, the list of accounts and copies | Converted, from version 6 on | Refused: `newer` |
+| `versions.db` | Yes: older versions of the pages of this device | Converted | The space is refused: `newer` |
+| `todos.db` | Yes: the to-dos of the local place | Converted | The to-dos are refused: `newer` |
+| `handover.json` | Yes: what was copied, without which a copy is sent twice | Form 1 is the only one so far; the next one reads it | Refused: `newer` |
+| `<id>.unsent` | Yes: a change that is not sent | The same | Kept; its page cannot be changed: `newer` |
+| `pending.journal` | Until the change is in the files | Read. It has no version: a record keeps its meaning, and a new meaning is a new kind of record | Not told apart |
+| `<id>.sent` | No: the changes in it are in `.unsent` too | Read | As one that cannot be read: the server is asked whether it has the change, and nothing in `.unsent` is given up |
+| `copy.db` | No page or change: made of the files, `.unsent` and the server's side. It alone has the texts the server replaced in the last 7 days, on which a save is merged | Made anew. A save on such a text is then refused as a conflict, and the text stays with the person | The same |
+| `index.db` | No: made of the pages | Made anew | Made anew |
+
+A refused `local.db` keeps its form and everything in it. If a `-wal` file lies beside it,
+SQLite may write that file's contents into `local.db` when it is closed; the newer app then
+finds the same data.
+
+- A database is converted by steps, one for each version, all in one transaction
+  (`internal/convert`). A stop leaves it as it was or converted. When a step fails or there is
+  no room, the file stays as it was (SQLite takes in the log that a stop left beside it), and
+  the error says why: it is not opened empty, not put aside as damaged, and not deleted by a
+  sign-out, also with `everything`. An account that cannot be converted can be signed out
+  when there is room, or with a version of the app that converts it.
+- A step is never changed. Each version has two files in `testdata` beside its package: what
+  it is made of, and a sample with something in every table. Tests fail when the tables
+  change without a new version, when a version has no step or no files, and when a step
+  changes a value that was there without saying so. A new version's
+  files are written by `go test <package> -run Forms -write-forms`. For the files that are
+  no databases there are samples too, and two whole devices as the first test build left
+  them in the middle of a change (`engine/filestore/testdata`).
+- `copy.db` and `index.db` have only the first of the two: other tables need another number.
+
+What a shell does with the word `newer` (`docs/api.md`, "The words"), in both apps:
+
+- It comes from `open`, of an account and of the local place. (Of to-dos, one space or the
+  record of what was copied alone the page has the `503`, and the rest works.) It is not tried again by itself,
+  and there is no button for that; the app is of no use with this data until it is updated.
+- The text is zh-CN "此设备上的内容由更新版本的应用保存。请更新应用后再打开。", en-US "A
+  newer version of the app saved what is on this device. Update the app to open it."
+- Nothing is deleted for it by itself or at a sign-out, and nothing is made anew. The other place opens as always.
+- A shell that does not know the word shows it as `failed`, as before. (At a sign-out the page then asks whether to delete
+  what is on this device. The engine refuses that too, so nothing is lost, but the person learns only that signing out
+  failed: a shell passes the word on.)
+- **At a sign-out** the engine answers `newer` whatever is asked of it, and the shell rejects `account.signOut` with
+  that word. The page says to update the app first. It does not offer to delete anything, also not with `everything`.
+  Where the shell lists `account.signOut.leave`, the person can sign out and leave it all on the device (§7.2).
+  It is the same for one unsent change that a newer version wrote, in an account that opens: the page asks this at once,
+  without the list of changes and its button to delete. That change is deleted only with its space, when the person
+  removes that one from the device and confirms it.
+- **`places.open`** is rejected with `newer` as well. The page says the text above and nothing of trying again, so the
+  shell says nothing of its own there.
 
 *The places.* The place a page is in is `place` (§7.1), fixed for the life of the page.
 **Each place has its own web storage** (iOS: a `WKWebsiteDataStore` with a fixed
@@ -1025,21 +1070,16 @@ is asked or copied after it.
 
 The question names the spaces, so on a shared phone a person sees whose pages they are.
 
-*The phone's backup* (**recommended**, the owner has not answered). The local pages are
-part of it, unlike the account's copies and unsent text, which stay out: these pages exist
-nowhere else. iOS excludes only `state/`. Android: a move to a new device takes all but
-`state/`; the cloud only when the backup is encrypted, and without `versions.db` (it takes
-25 MB for each app and nothing at all above that). The app promises no backup and never
-says that pages are backed up. Export (Settings, Import and export) is the way that always
-works, so Android has to save files from the engine too.
+*The phone's backup* (decided). The local pages are part of it: these pages exist nowhere
+else. The account's content and changes that are not sent stay out. `state/` is never in
+it. Android: a move to a new device takes all but `state/`; the cloud only when the backup
+is encrypted, and without `kept/`, the older versions and removed files (it takes 25 MB for
+each app and nothing at all above that). iOS is to exclude only `state/`. The app promises
+no backup and never says that pages are backed up. Export (Settings, Import and export) is
+the way that always works, so Android has to save files from the engine too.
 
-*Questions for the owner, with the recommended answers, which this document takes until
-answered:*
-
-1. Should pages that are only on the phone be in the phone's own backup? **Recommended: yes**
-   (above).
-2. After copying to the account, do the originals stay? **Recommended: yes**, until the
-   person removes the space. Pages then exist twice, which the question says.
+After copying to the account the originals stay, until the person removes the space. Pages
+then exist twice, which the question says.
 
 *Texts of phones.* "{n}", "{space}" and the like are filled in. Where a row of the tables
 below says "this computer" and none here replaces it, a phone reads "this device".
@@ -1164,9 +1204,8 @@ account", "Which engine a request reaches".
   ([WebKit bug 197237](https://bugs.webkit.org/show_bug.cgi?id=197237) is open).
 - Links built from the page's address use a new `publicUrl` in `GET /api/meta`.
 - Public pages open in the browser.
-- On Android, `shouldInterceptRequest` gives the shell no body of a request. How
-  writes reach the engine there is chosen by the trial of the phone engine, before
-  writing offline is built.
+- On Android, `shouldInterceptRequest` gives the shell no body of a request. What the page
+  asks of the engine goes over the bridge there (`engine.request`, `web/src/api/engine.ts`).
 - The carrier reports how a request failed; what that means is decided in Core
   (§9.6).
 
@@ -1183,14 +1222,15 @@ initialization script over its IPC. The web never imports a framework's
 package: it reads only this object, through one module, `web/src/lib/shell.ts`.
 Without the object the web is in a browser and behaves exactly as today. The
 contract is Core's: the interface below and the lists of calls and events are
-published with each Core release (§12), and every shell implements the
-version of the release it pins.
+in this section, and every shell implements the version of the Core it is built with. A
+declaration of it as a file of each Core release is planned (§12).
 
 ```ts
 interface PetalbookShell {
   bridge: 1                          // the major version of this contract
   platform: 'desktop' | 'ios' | 'android'
   os: 'windows' | 'macos' | 'linux' | 'ios' | 'android'
+  version: string                    // the app's version, as `app` of `shell.info`
   place: 'local' | 'account'         // which content this window shows, fixed for the life of the page
   calls: string[]                    // the calls this shell implements
   events: string[]                   // the events it may send
@@ -1198,6 +1238,13 @@ interface PetalbookShell {
   on(name: string, handler: (payload: unknown) => void): () => void
 }
 ```
+
+`version` is required. It is 1 to 4 numbers separated by dots, with a pre-release after `-`
+or without (`1.4.0`, `1.4.0-beta.2`), at most 32 characters, and there before the page's
+first script runs: every request names it, and a server that has a lowest version refuses an
+app that does not say its own (§10). Where it is missing or malformed the web asks
+`shell.info` and holds its requests to the server until that has answered, for 2 seconds at
+the most; after that they go out with `unknown`.
 
 A call that fails rejects with `{code, message}`, where `code` is
 `unsupported`, `denied` (the origin or the arguments were refused) or
@@ -1211,6 +1258,16 @@ user-agent sniffing.
 
 ### 7.2 Calls and events, version 1
 
+**What is not in use yet.** What a shell can do is always what it lists.
+
+- Planned on both sides, as described: `push.state`, `push.enable`, `notices.keep`, `notices.changed`, `badge.set`, `app.quitting`,
+  `app.readyToQuit`, `keyboard.accessory` and `net.changed`.
+- The web uses these, and no shell lists them yet: `passkey.get`, `passkey.create`,
+  `page.print`, `menu.command`, `engine.restart`, `account.signOut.cancel`,
+  `account.signOut.everything`, `account.signOut.leave` and `keyboard.frame`.
+- A shell has these, and the web does not call them: `link.openExternal` (a shell sends a link to
+  another site to the browser by itself), `nav.changed`, and `copies.list` (the web asks the engine).
+
 Calls (web to shell):
 
 | Name | Payload | Result | Without it (browser, or a shell that lacks it) |
@@ -1219,7 +1276,9 @@ Calls (web to shell):
 | `link.openExternal` | `{url}`: http, https or mailto only | none | `window.open(url, '_blank', 'noopener')` |
 | `window.open` | `{path}`: a path of this place | none | `window.open(path, '_blank', 'noopener')` |
 | `nav.changed` | `{path, title}` | none | `document.title` only |
-| `notify.show` | `{id, title, body, path}` | none | The browser's `Notification`, as `BrowserNotifier` does |
+| `notify.show` | `{id, title, body, path}` ("Notices", below) | none | In a browser its `Notification`, as `BrowserNotifier` does; in an app nothing |
+| `notify.watch` | `{on, unread}` ("Notices", below) | none | Nothing: no notices while no window is open |
+| `notices.state` | none | `{state: 'on' \| 'off' \| 'unknown'}` ("Notices", below) | Nothing is said of the system's setting |
 | `badge.set` | `{count}` (0 clears) | none | Nothing |
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
 | `theme.colors` | `{light, dark}`, each `{ground, text, muted, accent, onAccent, bar, chosen, onChosen, danger, onDanger}`: `#rrggbb` (below) | none | Nothing: the shell draws in the default palette |
@@ -1230,23 +1289,26 @@ Calls (web to shell):
 | `downloads.show` | `{x, y, width, height}`: the icon's rectangle, CSS px of the page | none | No icon is shown (§7.7) |
 | `update.state`, `update.check`, `update.download` | none | The state of the app's updates (§7.9): `update.check` answers when the look is over, not the download; `update.download` at once | Nothing of updates is shown |
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
+| `update.store` | none | none, once the app's own page in its store is open; rejects when it could not be opened | No button (§10) |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name, used}]` ("Places", below) | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
-| `reminders.set` | `{items: [{id, at, title, body, path}], ask?: true}` ("Reminders", below) | `{notices: 'on' \| 'off' \| 'unasked', exact: bool}` | No reminders: in the local place to-dos have no times |
+| `reminders.set` | `{items: [{id, at, title, body, path}], ask?: true, asOf?}` ("Reminders", below) | `{notices: 'on' \| 'off' \| 'unasked', exact: bool}` | No reminders: in the local place to-dos have no times |
 | `reminders.settings` | `{of: 'notices' \| 'exact'}` | none: the system's page is opened | Nothing |
+| `push.state` | none | `{state: 'on' \| 'off' \| 'unasked' \| 'unavailable'}` ("Push", below) | Nothing is offered; notices come while the app runs |
+| `push.enable` | none | the same, after asking | Nothing |
+| `notices.keep` | `{unread: [id]}` ("Push", below) | none | Nothing |
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?, native?}`: slugs, and `native` as below | As `signin.external` | The page goes to the provider, as today |
 | `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the window's localStorage, which the page clears itself), without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
-| `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
 | `app.shown` | none, once: the page has something to show (§7.10) | none | Not needed |
 | `unsent.changed` | `{count}` (§6.8) | none | Nothing |
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
 | `signin.external` | `{provider, address?, invite?, link?, native?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
 | `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
-| `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
+| `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `account.signOut.everything`, `account.signOut.leave`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
 
@@ -1264,7 +1326,7 @@ it can do all that the other place needs: until then nothing of it is seen.
 - `places.open` shows that place, at `path` where it is given and else where it was last
   (`/` the first time). `path` is an address of the interface: it starts with `/` and not
   with `//`; anything else, and an `id` that is none, is `denied`. A place that cannot be
-  opened is `failed`, and the page stays. The page has saved what it holds before it
+  opened is `failed`, or `newer` when a newer version of the app made it, and the page stays. The page has saved what it holds before it
   calls, as before signing out. The answer may not arrive, as the page is closed. Opening
   the place that is shown does nothing. "Sign In" is
   `places.open {id: 'account', path: '/login'}`.
@@ -1285,11 +1347,53 @@ it can do all that the other place needs: until then nothing of it is seen.
   listed in both places and goes to the engine of the place; in the account place it also
   takes `PUT /device/local/api/handover/{account}`.
 
+**Notices.** A desktop shows new notifications and to-dos that are due while the app runs,
+also with its windows hidden. The page asks for the bell's count as before; when it has
+grown and nobody looks at the window, it reads what came and calls `notify.show`.
+
+- `id` 1 to 100 characters. The shell shows each `id` once while it runs, as every window
+  finds the same, and none while a window of that place is in front. `title` 1 to 200
+  characters, `body` at most 200, `path` an address as for `places.open`. A click brings a
+  window of the place forward and leads it to `path` by `nav.open`, which a shell with this
+  call lists; without a window it opens one there. What was shown goes at the sign-out.
+- **What it says.** A to-do its name and its space's, as a phone's reminder does. Of
+  everything else how many came, or, where the person wants details, what the only one is (the preference `pb.notify.details`, off at first;
+  for an account its `details`, on at first, once push is built).
+- **`notify.watch {on, unread}`** says whether the person wants notices, and what the bell
+  counts now. While the app runs with no window of the place (macOS keeps it in the Dock),
+  the shell asks for the count once a minute and shows what came: to-dos by name, of the
+  rest how many. It stops with `on: false`, a window and the sign-out.
+- **The setting** is the person's preference `pb.notify.app`, on unless it is `false`; the
+  system's own setting applies as well, and the shell asks for nothing.
+- **What the system does with them.** A shell may list `notices.state`, with the event
+  `notices.stateChanged`. One that can read the system's own setting answers by it: `on` or
+  `off`. One that cannot answers by the last notice it gave to the system: `on`, it was shown;
+  `off`, it was not; `unknown`, none was given yet. Its `off` holds until the app comes to the
+  front again, where the person may have changed the setting: from then on it answers
+  `unknown`, and sends the event, until the next notice has an outcome. Where the switch is,
+  the page asks as it appears and each time the app comes to the front, and on `off` says that
+  they are turned off in the system's settings; `unknown` looks as `on`. What was said last is
+  kept on the device (`pb.notify.system`, not a person's) for the first frame.
+- **No to-do comes twice.** A shell that lists `reminders.set` shows the to-dos from that
+  list, and the page leaves them out of its notices. A desktop lists no `reminders.set`:
+  there they come from the bell, up to a minute after their time.
+
 **Reminders** (§6.8). A phone shows the reminders that the page hands it; the engine fires
 nothing. A shell lists `reminders.set` and `reminders.settings` together, with the event
-`nav.open`, and in both places. In the first version only the local place's page calls
-them; the account place may use the same later.
+`nav.open`, and in both places, and the page of each calls them.
 
+- **Whose list.** The local place's is read from its engine. The account's is what the
+  window keeps of it ([api.md](../api.md), "To-dos", "In an app"): it needs no request, is
+  there without a connection, and has the to-dos of every space. The page sends it only
+  once it has read all of them, and `[]` when nobody is signed in.
+- **`asOf`**, in the account place: the server's time of that list, as the list's answer
+  gives it. The shell keeps it with the list, for the server's notices to a phone: what
+  changed at or after it the phone may not know. A shell that has no use for it ignores it.
+- **One that repeats** is as many items as there are times: the present one has the
+  to-do's id, a later one the id, `-` and its minute since 1970 in base 36. They go on
+  while it is overdue, as the server's reminders do. Of an account the list is the 100
+  soonest of all, so it is complete up to its last item; of the local place each
+  to-do has its first, and what is left of the 100 goes to the later ones.
 - **`items` is the whole list of the place** and replaces what the shell had of it; `[]`
   clears it. There is no call that adds or removes one, so the two sides cannot drift
   apart, and a call lost to an ended app is made good by the next. The page sends the open
@@ -1297,15 +1401,16 @@ them; the account place may use the same later.
   100: after every change, at each start, after a space was renamed or removed, after a page
   was deleted, restored or moved, once a stored draft or a saved page has another title (or
   first line, without one), and on `app.state` either way.
-- An item: `id` the to-do's (1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`, `-`, each once);
+- An item: `id` the to-do's, or that of one of its times (1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`, `-`, each once);
   `at` an instant, RFC 3339 with an offset, so another time zone does not move a reminder;
   `title` the to-do's name as the list shows it (1 to 200 characters); `body` the space's
   name or `""` (at most 200); `path` its page, or `/todos`, an address as for
   `places.open`, at most 500 characters. The page cuts longer names. A payload that is not
   so is `denied`, and the list stays as it was.
-- `ask: true` only right after the person set a time: where the system's question about
-  notices was never answered, the shell asks it and answers afterwards. It never asks
-  otherwise. `notices` says how it stands; `exact`, whether reminders come at the minute
+- `ask: true` only right after the person set a time. The app has one question about
+  notices, for these and for those the server sends to a phone, and asks it here or after the first sign-in
+  ("Push", below): where the system's question about notices was never answered, the shell asks it and answers
+  afterwards. `notices` says how it stands; `exact`, whether reminders come at the minute
   (always `true` on iOS, and on an Android that needs no permission for it). Calls are
   taken in the order they come.
 - `reminders.settings` opens the system's page: `notices`, the app's notifications;
@@ -1317,8 +1422,11 @@ them; the account place may use the same later.
   It remembers the `id` and `at` of what it posted and posts none twice. A notice whose
   to-do is no longer in the list is taken away. `account.signOut` clears the account's
   list; nothing of an account clears the local one.
-- A notice is shown with the app in front too. On a locked screen iOS follows the person's
-  setting for previews; Android marks it private.
+- A notice is shown with the app in front too. It says the to-do's name and its space's,
+  also on a locked screen, unless the person's phone hides details there: then it says only
+  "To-do reminder" (待办提醒). Android: private visibility, with a public version that says this;
+  iOS: a category whose placeholder for hidden previews is the same ("Push", below). An organization has no
+  setting for it, and the server's notices to a phone do the same.
 - **iOS** schedules the 60 soonest that are still to come, by the calendar in UTC.
 - **Android** sets one alarm, for the next due; what is due then is all posted and the next
   one set. Exact with the permission, else both a window of 10 minutes and an inexact
@@ -1330,11 +1438,53 @@ them; the account place may use the same later.
   start or from the other place, it loads the place at `path`. So a page listens to
   `nav.open` before it says `app.shown`.
 
+**Push** ([api.md](../api.md), "Push"). The server's notices to a phone whose app is closed. Planned: no
+shell lists these yet. A shell lists `push.state` and `push.enable` together, with `notices.keep`, `notices.changed` and
+`nav.open`, in the account place only. The page never sees an address or a key.
+
+- **On by default.** After the first sign-in on a device the app asks the system's question about notices once, by
+  itself, where it was never answered; the page asks for nothing then. Closed or refused, it is not asked again:
+  `push.enable` and the system's settings remain. What the page hands the shell is on unless the person switched it off
+  (`notify.watch {on}`, `reminders.set` with the list). A desktop asks nothing.
+- **The app registers itself** with `PUT /api/app/push`: after the sign-in when the system allows notices, at each start, and
+  when the address, its keys or what `reminders.set` handed it changed. It makes the keys at the sign-in and destroys them
+  at the sign-out, where it also gives up its address with the system, so that it is quiet at once without a connection too.
+- **`push.state`**: `on`, the system allows notices and the server has the address, or will at the next
+  connection; `off`, the person refused them or turned them off; `unasked`, the question was never answered; `unavailable`, the device has
+  no Google services, or the server no key for its service. With `unavailable` nothing is asked for push; reminders go on as they are.
+- **`push.enable`** only after the person pressed a button that says so. It asks the system's question where it was never
+  answered, and registers. It is the same question as that of `reminders.set {ask}`: a permission given there
+  registers for push too. The first question asks for everything the app will ever show (on iOS alerts, sounds and the badge), as a later one is not shown.
+- **`notices.keep {unread}`**: the ids of all that is unread, as `GET /api/notifications?unread=1&limit=100` lists them; the page asks for it when it
+  starts or comes back to the front, and after something was read. The app takes away each pushed notice that is not among them and was shown more than a minute ago
+  (one that came while the page was asking is not known to it yet); one without an id goes when the list is empty. Reminders of the phone itself are not touched.
+- **With the app in front** no notice is shown for a push; the page is told by `notices.changed`.
+- **A tap** leads to `/notifications/{n}`, as `nav.open` or the start, by the rules of a reminder's tap; without `n` to `/notifications`.
+- **No to-do comes twice.** The server pushes only what the phone cannot know of, by `asOf` and `until` ([api.md](../api.md), "Push"). `asOf` is handed on with
+  each `reminders.set`, and the app works out `until`. After a change of a to-do was answered the page reads the list again and hands it over anew.
+- **`reminders` turned off** by the person: the page sends `reminders.set` with `[]`.
+
+**What a locked screen shows.** The app gives the system both: who and what, and the sentence of the group for where contents are hidden. One rule for
+reminders and pushed notices; which one is shown is the system's to say.
+
+- **iPhone and iPad.** The setting is the person's: Settings, Notifications, Show Previews: Always, When
+  Unlocked or Never, for all apps or for this one. With When Unlocked the sentence stands there until the phone recognizes its owner, and
+  then the details. The app registers one category for each group (`shares`, `reminders`, `account`, `announcements`, `results`), with the
+  sentence as `hiddenPreviewsBodyPlaceholder`; a scheduled reminder has the category `reminders`. The details are put in by a notification service
+  extension, which reads the device's keys from a keychain group that the app shares with it alone. That group holds these keys only, never the credential.
+- **Android.** Every channel is made with `lockscreenVisibility = VISIBILITY_PRIVATE`, and every notice has
+  `VISIBILITY_PRIVATE` with a public version that says the sentence. The visibility of the notice alone is not enough: Android shows
+  contents on a locked screen unless the person or the channel says otherwise. A channel keeps what it was made with, so each has to be right
+  in the first release. The person can change it for a channel in the system's settings. The channels are the groups.
+- **Browsers** have no second text for a notice. The system decides, by its settings for the browser or the site.
+
 Events (shell to web):
 
 | Name | Payload | When |
 |---|---|---|
 | `nav.open` | `{path}` | A deep link, a notice clicked, a menu item that opens a page |
+| `notices.changed` | none | A pushed notice arrived while the page is up: the web reads the bell again |
+| `notices.stateChanged` | `{state}`, as `notices.state` answers | It changed |
 | `menu.command` | `{id}`: `preferences`; later `newPage`, `search`, `quickCapture` | A menu item or its shortcut. `preferences` opens the settings, as the item "Settings" ("Settings…" on a Mac) with Command or Ctrl and the comma; nothing happens while they are open. A page that can open them listens to this event, and one that cannot (the sign-in page) does not: the desktop's item is off while nobody listens |
 | `app.quitting` | none | Before quit or update; the web saves what is pending, then calls `app.readyToQuit` |
 | `downloads.changed` | `{state: 'none' \| 'idle' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
@@ -1402,7 +1552,8 @@ an app". A shell that lists `signin.finish` does all of this:
     Where no answer came to a sign-out, or a 502, 503 or 504, the page asks at once whether they are.
   - Which text the person deleted at a sign-out stays noted for 30 days (`pb.letgo.`: ids and digests, no text), or a
     window that still shows it would write it once more.
-  - A session that ended by itself clears nothing.
+  - A session that ended by itself clears nothing, until somebody else signs in (`pb.last-in` names who was in last;
+    a sign-out removes it).
 - A shell that empties localStorage itself keeps the text that no server has, see below.
   A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
   gets no payload and takes everything away; the page then does not offer to keep
@@ -1420,12 +1571,17 @@ an app". A shell that lists `signin.finish` does all of this:
 | `pb.note-sent.` | What a quick note went out with, when no answer came: without it the note can become two pages |
 | `pb.template-draft.` | A template that met a newer version |
 | `pb.todo-out.` | What was done to to-dos and not sent |
+| `pb.shared.` | Of what another app shared (§7.11): what was changed in an item, and how far its saving is |
 
 - **Answers that are asked once** stay as well, of everybody who signed in here (§6.8). They hold a
   person's id and a mark. A shell that takes the rest away itself keeps the keys that begin so:
 
   - `pb.keep-asked.`: whether they were asked to keep their personal space here
   - `pb.onboarding.`: whether they did or skipped the introduction
+  - `pb.push.off.`: that they turned notifications off for this browser; without it they are on wherever the browser
+    allows them
+  - `pb.push.asked.`: that the browser's question about notifications was put to them, at their first press on the
+    bell or in the settings
 
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing
@@ -1437,15 +1593,30 @@ an app". A shell that lists `signin.finish` does all of this:
   server, and sends `POST /api/logout` with the old session once there is a connection. The page does not send it.
   When the shell can neither note that session on the disk nor tell the server, it rejects, and the person stays signed in. The
   account's other windows see `pb.signedIn` emptied and go to the sign-in page, also when the session cannot be asked for.
-- A page that uses the engine adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
+- A page that uses the engine adds `changes: 'send' | 'export' | 'discard'` (and `'leave'`, below) to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
-- A rejection has a `code`. `unsent`: there is something that was not sent, and the page asks what becomes of it.
+- **`everything: true`** comes beside `changes: 'discard'`, to a shell that lists `account.signOut.everything`: the
+  person was told that nothing can be shown, and has all of it deleted. The shell gives it to its engine as
+  `how: "everything"` (docs/api.md, "The engine of an account"), which then deletes an account whose database is
+  damaged too. It is for this one call: the shell never notes it on the disk. A sign-out that goes on at the next
+  start, and every try the shell makes by itself, is `discard`, which has no exception.
+- A rejection has a `code`. `unsent`: there is something that was not sent, or that is not what the person was shown
+  before they had it deleted. Nothing was deleted, and the page asks what becomes of it, with the list of now, as often
+  as that is the answer. So the shell passes this word on also after `discard`, and leaves the person signed in.
   `canceled` (the person closed the window that saves the files) is a cancellation: the page says nothing, the person
   stays signed in, and the question is there again. `failed`, in an app that keeps spaces (its engine may be broken):
   the page asks whether to delete what is on this device and sign out all the same, or to stay signed in, and only that
-  answer calls again, with `changes: 'discard'`. Then every unsent text of this person is deleted, also one they had
+  answer calls again, with `changes: 'discard'` and `everything`. It asks the same after `unsent` when the person has
+  said "delete" and the engine answers nothing. Then every unsent text of this person is deleted, also one they had
   said is to stay, so `keep` is true only for the texts of somebody else. A first failure deletes nothing. When that call fails too, the page says
   that signing out failed.
+- `newer`: a newer version of the app made what is on this device (§6.8, "Files of another version of the app"). Nothing
+  was deleted. The page says to update the app, and never calls with `everything` after it. **`changes: 'leave'`** is for
+  a shell that lists `account.signOut.leave`: it ends the sign-in as always and leaves the engine's folder of the account
+  as it is, without asking the engine. Whoever signs in with that account after the update has it again. Until then
+  Settings, Storage lists it for others as "Content left by other accounts". To another shell the page offers only to stay
+  signed in. A sign-out that a shell noted and that gets `newer` at the next start is not tried again: the note goes, the
+  folder stays.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):
@@ -1454,7 +1625,8 @@ them on desktop):
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
 | `keyboard` | event | `{height, duration, curve, began?}` (§7.8), as the system announces that the keyboard comes, goes or changes its height, before it moves | The page moves with the keyboard, and is told before `visualViewport` says anything. A shell that lists it needs no `keyboard.frame` |
-| `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
+| `keyboard.hardware` | event | `{present}`: a boolean, once to a page that starts to listen and on every change (§7.8) | With a keyboard on the desk none comes on the screen, and nothing else says so: the bar with the tools of a page comes at once then, and not after 4 s |
+| `nav.bar` | call | `{active, visible, unread, canCreate, room?, updateReady?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `menu.choose` | call | `{entry, choices: [{id, label, detail, icon: {ios, android}, disabled}]}`; answers `{id}`, null when it was closed without a choice (§7.6) | The system's own menu at that entry of the shell's bar, in the order given; `icon` is an SF Symbol and a Material Symbol, and one the app does not have is left out. Asked again while it is open, the first is answered null. Not listed: the web draws the menu |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
@@ -1468,7 +1640,7 @@ them on desktop):
 | `nav.back.gone` | event | `{n}`: of the `nav.back` whose picture, or the plain ground in place of one, is off the page (§7.6) | The page scrolls and moves by itself again at once |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `page.print` | call | none | Prints the page shown, through the system's print dialog, where it can also be saved as a PDF; ends when the dialog is open. `window.print` does nothing in a phone app's web view, so the web offers printing in an app on iOS or Android only where this is listed. **To be made by the apps**: none lists it yet. A desktop's window prints with `window.print`, as a browser does |
-| `app.state` | event | `{active}` | Foreground and background; the web refetches when active. The call `app.state` above has the same name and another meaning; A1 renames one of them |
+| `app.state` | event | `{active}` | Foreground and background; the web refetches when active |
 
 App lock and biometrics have no call at all: the shell covers the window and
 unlocks it; the web neither knows nor can bypass it.
@@ -1541,20 +1713,21 @@ less motion. The web learns of it from the area alone, so the motion begins when
 the area changes.
 
 **The row.** The window's top 56 px belong to one row, and only these reach it:
-the docked sidebar's head, the top bar, a banner above the app, or, on a page
+the docked sidebar's head, the top bar, the notice at the top, or, on a page
 with none of them (sign-in, errors, loading), a bare strip
 in the page's own color, which what scrolls goes under. In the administration
 its own sidebar's head and the trail beside it are the row, on a narrow window
-its header, and in an organization's scope the bar that says so. Everything that floats (the phone's drawer, sheets,
+its header. Everything that floats (the phone's drawer, sheets,
 the peek over the page, settings on a narrow window) starts below it, and a
 centered dialog keeps clear of it, so no close button is under the controls.
 
 Each row clears only the controls over its own part. The sidebar's head clears
 the left while the sidebar is open beside the page; the top bar clears the right,
 and the left by what of the controls reaches past the sidebar. A side panel
-docked beside the page sits under the top bar and clears nothing. A banner is as
-tall as the row, clears both sides, and the rows under it clear nothing and do
-not drag. It counts while it is drawn, not while the session could have one.
+docked beside the page sits under the top bar and clears nothing. The notice at
+the top (motion.md) is that row while there is one: as tall, across the whole
+window, clear of the controls at both sides, and what drags the window; the rows
+under it clear nothing and do not drag. It counts while it is drawn.
 
 **The window's buttons.** The menu (where the shell has one), the sidebar's
 button, Back and Forward, in this order and of one size. A desktop window has no
@@ -1581,9 +1754,9 @@ under 768 px, where its sidebar's button stays on every page.
   sidebar folds from its foot. With controls at the left the buttons stay at
   their place while it folds, and the trail then starts at the window's edge,
   above the narrow sidebar. On a narrow window the button of its sections stands
-  where the sidebar's button does. Under a banner, or the bar of an organization's
-  scope, Back and Forward start the trail.
-- The sidebar's head is as tall as the top bar, under a banner and in a browser
+  where the sidebar's button does. Under the notice, Back and Forward start the
+  trail.
+- The sidebar's head is as tall as the top bar, under the notice and in a browser
   too, so that what is in both stands level.
 
 In the top bar the names of the trail give way last: a short one is shown whole
@@ -1612,8 +1785,8 @@ is zoomed, so the shell multiplies the height by the window's zoom factor, and
 the web calls again after a zoom. The call applies to the calling window.
 
 **Colors.** The web sends the color behind the controls (the page's ground, or a
-banner's) and the color of the controls' symbols, again when the theme, the
-palette or a banner changes. The symbols are muted while the window is not the
+colored row's) and the color of the controls' symbols, again when the theme, the
+palette or such a row changes. The symbols are muted while the window is not the
 one in use (`app.focus`, or the page's own focus where the shell does not send
 it). A shell that draws a ground behind the controls draws it transparent, so
 that the row shows through. `theme.set` tells the shell the chosen mode, for
@@ -1621,7 +1794,7 @@ what it draws itself.
 
 **The menu.** Where the system shows no menu bar (Windows, Linux) the shell lists
 `menu.popup` and the web puts one menu button at the start of the row (after the
-controls, where they are at the left), a banner's row included; a press of Alt alone opens it too. The shell owns the
+controls, where they are at the left), the notice's row included; a press of Alt alone opens it too. The shell owns the
 menu and opens it at the given point (times the zoom factor), and the call
 answers when it closes. The call is `denied` for a window that is not in front,
 and while the window's menu is open. macOS keeps its menu bar, and its shell does
@@ -1654,6 +1827,9 @@ In an app the shell draws it natively; in a browser the web draws it
   - `room` (optional): whether the page keeps the bar's height free. It is false
     on a document page, also with a dialog or the settings over it, and from
     768 px; it stays true on another page while a dialog only hides the bar.
+  - `updateReady` (optional): a new version of the app is ready and was not put
+    off (§7.9). The shell shows a small dot on "Me", as the web's own bar does;
+    one that does not know the field shows none.
 - **What the shell tells the web**: `nav.select` for every press, and `insets` with
   the height of its bar in `bottom`. Pages, notices and floating bars end above it.
   A bar that floats counts from the window's edge to 8 px above it. What scrolls
@@ -1688,7 +1864,7 @@ In an app the shell draws it natively; in a browser the web draws it
   has its big title over the page and its name in the capsule at the left once
   that has scrolled away. Nothing stands in the middle of the bar.
 - **A space's home**, on a window narrower than 768 px, has a capsule at the start
-  of its bar, there at any scroll: the space's own icon (the logo where it has none
+  of its bar, there at any scroll: the space's own icon (a plain book where it has none
   or the picture cannot be loaded), its name and, where there is something to switch
   to, a chevron; a tap opens the sidebar's space menu under it. It stands as far
   from the side as the buttons at the end of the bar, and takes the place of the
@@ -2006,8 +2182,8 @@ sidebar's first row and foot, and the panels. The sidebar's foot stands above
 
 **The row.** With `row`, the top bar and the head of the sidebar stand on the
 status's own line; the bar ends 12 px before the status and starts no nearer to the
-edge than `corner`; the page begins at `top`. Under a banner over the app (view as,
-an organization's scope) the banner is that row.
+edge than `corner`; the page begins at `top`. While there is a notice at the top
+(motion.md) it is that row.
 
 **The system's window buttons.** With `controls`, the page's first row is the row they
 stand in, as in a window without a title bar (§7.5): the same variables say what the
@@ -2019,7 +2195,7 @@ takes its controls from the free area alone, and `controls` is not used there.
 - The row is 56 px high about the middle of `top` and `height`, so a 44 px button
   stands on the line of the system's. It begins 8 px after `left` and ends 8 px before
   `right`.
-- That row is a banner or a row above the app where there is one, and what is below then
+- That row is the notice where there is one, and what is below then
   has the whole width; else the top bar, the head of the sidebar (its button follows the
   system's, and the space switcher is on the next line), or the head of the administration.
 - What lies over the page and reaches the window's top (the settings and the search in a
@@ -2106,7 +2282,8 @@ animation of the window's insets for the keyboard), before anything has moved:
 - `began`: when the system announced it, in milliseconds since 1970, by the clock the page
   has too (as in `nav.back`). It may be left out. The message takes some milliseconds to
   the page (3 to 38 on a simulator), and the keyboard does not wait: with `began` the web
-  begins a movement down that much earlier, so that the bar is where the keyboard is.
+  knows how far a movement down is. The bar does not leap to where the keyboard is by then:
+  between them is the text of the page.
   A time that lies ahead, or more than 300 ms back, is not used.
 
 The keyboard lies over the page, so what is behind its edge is not seen, and what is ahead
@@ -2123,10 +2300,23 @@ counts. While the movement lasts and 200 ms longer the web goes by the message; 
 by `visualViewport` again, and by the message where that has said nothing since. So
 the shell does not hold back what the web view says of itself. Where the focus goes from
 a field to nothing, or to what is not typed in (a button, the page itself), the web
-begins the way down before the message, as the keyboard moved last: the shell sends its message all the same, and the web follows it where it says
+begins the way down before the message, as the keyboard moved last (the bar above the keyboard
+waits up to 100 ms for the message, so as not to be behind the keyboard): the shell sends its message all the same, and the web follows it where it says
 something else. An event with a
 `height` that is no number of 0 or more is not used; without a `duration` or `curve`
 of this form 0 and `"system"` are taken.
+
+**A keyboard on the desk.** Where one is connected, the system shows none on the screen, and
+where it announces that at all the height did not change, so the shell has no `keyboard` to
+send. A shell that can tell lists the event `keyboard.hardware` and sends `{present: true}` or
+`{present: false}`: once to a page that starts to listen (the web listens once, and keeps the
+last word for as long as the page is there), and again each time one is connected or taken
+away. The web then shows the bar with the tools at the bottom as soon as the text has the focus.
+`present` says that such a keyboard is connected, not that something was typed. Where the
+system shows its own on the screen all the same, `keyboard` tells of that as ever, and the bar
+goes to it. A `present` that is no boolean is not used. A shell that does not list the event
+is waited for: the bar comes with the first key, 0.8 s after a `keyboard` with a height under 120,
+or after 4 s.
 
 **When the shell may hold its native scroll view at 0.** The system pans the page to
 show what is written in, and on some pages nothing else does. So the shell may keep the
@@ -2177,16 +2367,21 @@ devices:
 
 ### 7.9 The app's own updates
 
-A desktop app that updates itself (PetalBook-Desktop, `docs/updates.md`, which
-fixes the state and its fields) does the looking, the download and the
-installation. The web shows it only where the shell's `platform` is `desktop`
-and it lists `update.state`, `update.check`, `update.download`,
-`update.restart` and `update.changed`, and nothing at all while the state's `mode` is `off`
-(`lib/appUpdate`).
+An app that updates itself does the looking, the download and the
+installation: the desktop app (PetalBook-Desktop, `docs/updates.md`, which
+fixes the state and its fields), and the build of the Android app that comes
+from the website (PetalBook-Android, `docs/updates.md`). The build for Google
+Play and the app for iOS have none of it: their store updates them. The web
+shows it wherever the shell lists `update.state`, `update.check`,
+`update.download`, `update.restart` and `update.changed`, whatever the
+`platform`, and nothing at all while the state's `mode` is `off`
+(`lib/appUpdate`). A shell may list `update.store` too, as the website's build
+does for an app that is too old (§10); the page then offers its own updates.
+A version got by hand comes from <https://petalbook.app/download/>.
 
 - No card and no dot while it looks or downloads. At `ready`: a card at the foot of the
   sidebar (on a narrow window, on "Me"), and a dot on the button that leads to it
-  while it is out of sight. It can be put off until the next start.
+  while it is out of sight (a shell's own bar is told by `nav.bar`, §7.6). It can be put off until the next start.
 - A restart first sends the editor's unsent text, then waits for uploads,
   imports, exports and saves that are under way, repeats included, and names
   them. Text typed into another field that nothing keeps is asked about before
@@ -2274,9 +2469,22 @@ not shown.
 - The page never learns what was chosen, nor whether anything was.
 - Rejects with: `denied` (payload, or the window is not in front), `offline`, `gone` (404), `too_large`, `disk_full`,
   `failed`.
-- Without it: the browser's `navigator.share` for text and address, where it can; else no item is shown. In a shell the
-  web never uses `navigator.share`. Files and PDF are offered in a shell only: a browser has "Export…", with its print
-  view for a PDF.
+- Without it: the browser's `navigator.share` for text and address, where it can; else nothing is sent. In a shell the
+  web never uses `navigator.share`. Files and PDF go to a sheet in a shell only: a browser downloads the files and has
+  the print view for a PDF.
+
+**Where it is in the interface.** One entry, "Share…" in the page's menu (and the Share button), opens one dialog with
+two parts: **Share a link** (people, general access, the link; **Send link** takes the place of Done where there is a
+sheet) and **Send a copy**. A way is chosen among the rows and the foot acts on it: **Send** (the sheet), **Download**
+(a plain link, beside Send for Markdown and HTML in a shell), or **Open print view**. Attachments are a second step.
+A server without accounts has the page's own address in the link part; where there is no address for others, and in a
+view as another person, the dialog has the copy alone. A page in a peek has no PDF of the shell (`pdf` would print the
+page under it): the print view is its way.
+
+**Where nothing may leave as a copy** (`canExport` false, or a view as another person) the copy part says only why. No
+PDF, print view, download, text or attachments, and a print of the interface (`page.print`, a desktop's own print) gets
+only that sentence from any page of the space. A page opened by a link or shared by name does the same by the
+`canExport` of its own answer, and there an absent value allows nothing. A shell adds no way of its own around this.
 
 **Receiving.** A shell lists all of `share.list`, `share.done` and the event `share.waiting`, or none.
 
@@ -2337,6 +2545,24 @@ interface ShareTargets {
 - A file is at most 100 MiB in the outbox, an item 250 MiB, all that waits 500 MiB and 50 items.
 - `account.signOut` clears the targets of the account. Without `keep` it deletes the items of that person too.
 - Errors: `denied`, `failed`.
+
+**What the web does with an item.**
+
+- A checked item is saved by itself. Any other opens the box "Save shared content", once by itself, after whatever
+  dialog is open; from then on a row on Home leads to it. A change in the box holds the item until Save is pressed again.
+- "Save to" starts with the drop area for files and the person's own inbox for text, then with what was chosen last for
+  that kind. A part that does not fit its place is said at its row, with the other place where it fits there.
+- As a page: the page is made with the text, the files are attached and the lines for them saved; no folder is made for
+  it. In the drop area: each file and the text as they came, under the keys `<item>-<number>` and `<item>-t`.
+  A text that finds another one under its key (it was changed after it was sent without an answer) goes under
+  `<item>-t-2`, and so on.
+- Without an answer the part is looked up before anything else: by its key in the drop area; for a page by its write id,
+  later by its exact text in that folder, and else the person is asked. A page of files alone has no text to look for.
+  Where the looking up is refused for good (no drop area any more, no access to the space), another place can still be
+  chosen: the person is asked first where the old one may have it.
+- A refusal that waits (the network, `429`, `503`) is tried again, ever less often; any other opens the box.
+  Where the device has no room for the journal, nothing is tried again before Save is pressed or the app starts.
+- While somebody signs out nothing is saved, and waiting items are counted with the texts that were not sent.
 
 **Keys.** `pb.shared.` is text that no server has: what was changed in an item, and how far its saving is.
 `pb.share-to.<person>` is the last choice for each kind: a preference of the person, as `pb.move-to.` is, and it goes at a
@@ -2422,34 +2648,34 @@ See [native-sign-in.md §9](milestones/native-sign-in.md#9-endpoints).
 
 - **A local space in single-user mode works fully offline**: repository,
   index, drafts, history, all on the machine.
-- **Nothing syncs.** Single-user mode refuses a remote; accounts mode's remote
-  is "the truth" (§4), so offline a write is refused (`UnavailableError`,
-  state `offline`).
-- **Designed, not built**: two devices on one repository with fetch, merge,
-  push, a three-way merge per page by its ID, conflict copies, and "a change
+- **A local space syncs with a repository of the person's own** (E2, §9.2): fetch, merge
+  and push, with a three-way merge per page by its ID, conflict copies, and "a change
   beats a deletion"
-  ([storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23));
-  the same merge for drafts on the server (the 4.2 item of its §4.6 that was never
-  done).
+  ([storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23)).
+  In accounts mode the remote of a space is "the truth" (§4), so the server refuses a write
+  while it cannot be reached (`UnavailableError`, state `offline`).
+- **An app keeps spaces of the account** (§9.3, §9.4; `client/copies`), and shows what it
+  read before (§9.5).
 - **Partial clone** (`--filter=blob:none`) and the attachment repository with a
   bounded cache exist on the server (3.1). The clone is engine code; the cache is
   server code.
 
-Gaps for a desktop client:
+What a desktop client lacked at first:
 
-| Gap | Why it matters | Where it is closed |
+| Gap | Why it matters | Where it was closed |
 |---|---|---|
 | A client-only engine | The client may not ship server code | E1 |
 | Several spaces in one engine | One process per space is not a release shape | E2 |
 | Sync for a local space (the mode of storage-and-sync §4.7), with the per-page three-way merge and conflict copies | Own-repository sync, and the base for server spaces offline; without the merge any sync either refuses or loses one side | E2 |
 | Drafts | A draft in the app's engine is local; it becomes a commit locally and syncs as a commit. Server drafts of the same person are not seen offline (correct: they are the other device's typing) | E1 (the draft engine moves down) |
-| Attachments | Offline only what is cached; the server's bounded cache is server code, so the engine gets its own | With server spaces offline (§9.3) |
+| Attachments | Offline only what is cached; the server's bounded cache is server code, so the engine has its own (`client/copies/cache.go`) | With server spaces offline (§9.3) |
 | Notifications | Server-only (`/api/notifications`); a local place has none | Not needed |
 | Search index | Already local per space | Nothing to add |
 
 ### 9.2 First: local spaces and the person's own repository (E2)
 
-Build the storage-and-sync §4.7 mode in the engine: a space whose repository follows a remote
+Built: the storage-and-sync §4.7 mode in the engine ([api.md](../api.md), "Your own
+repository"): a space whose repository follows a remote
 **later**, not at once. Each change is a local commit; sync is fetch, merge per
 page, push, at open, on a timer, after an edit and by hand; a rejected push
 fetches and merges again; never a forced push. It needs no server change and no
@@ -2464,11 +2690,11 @@ The build design is
 [milestones/server-spaces-offline.md](milestones/server-spaces-offline.md). It
 keeps choice C and makes two changes, both included below: a write sends files
 instead of a Git bundle, and both sides merge, with the server's version keeping
-the page. The device side is built on personal tokens; its server part follows
-sign-in (§4), and the app's own sign-in is accepted from the start.
+the page. The device side is built, and most of the server's (§4). It takes personal
+tokens and the app's own sign-in.
 
-The app keeps the person's personal space, through a switch on the first view
-after sign-in that is on by default (§6.8), and the spaces they mark "Keep on this
+The app keeps the person's personal space, through a switch in the
+introduction that is on by default (§6.8), and the spaces they mark "Keep on this
 device", shown in the account's window, with a sync state per space. They are kept
 by the account's engine (§6.3), which is the phones' engine (§9.4): folders of
 files and no clones, so it reads with `changes` and not by Git, and an older
@@ -2549,8 +2775,8 @@ were to be native too).
   hold from the first submission. The native navigation, share sheet,
   notifications and quick capture are what guideline 4.2 (more than a
   repackaged website) is met with.
-- **Until phones have an engine**, pages opened before can be read and edited without a
-  connection (§9.5); nothing else can be done there.
+- **Without a connection** the spaces kept on the phone can be read and edited through its
+  engine, and so can pages that were opened before (§9.5).
 
 **Decided (owner, 2026-12-23): a phone holds the engine, without Git.** The engine
 is a library inside the app. A space on a phone is a folder of Markdown files and a
@@ -2578,7 +2804,7 @@ whatever the limits.
 
 - A page or list seen before **is shown at once** while the server is asked.
 - **Telling it apart.** For the first second there is no mark, to avoid flicker.
-  Then a page says in the row above it "This is the version from 14:20 on this
+  Then a page says in the notice at the top "This is the version from 14:20 on this
   device. Updating…". Lists have no mark: the row of §9.6 says when there is no
   connection.
 - **Nobody edits old text unknowingly.** The page can be read but not edited until
@@ -2606,6 +2832,9 @@ whatever the limits.
 - **It is cleared** on sign-out, when the server ends the sign-in, and on removal.
   A space's part goes when access is lost. Nothing is stored for organizations that
   forbid offline copies. Browsers keep nothing.
+- **What another account left** (what could not be sent when its sign-in ended) stays until
+  the person deletes it on the "Storage" page, after a question that says it is lost; the
+  page never says whose it is ([api.md](../api.md#the-room-a-device-gives-deviceapistorage)).
 
 **Built** (`web/src/lib/lastAnswers.ts`, `answerShelf.ts`). An app also starts from
 this store: the session, the settings, the list of spaces and the lists are read
@@ -2773,8 +3002,8 @@ app counts the answers and files of this section itself. No shell has anything t
 - The ring lies over what it says in a narrow column and at the left of it in a wide one, by
   the width of the column, so that the head fills it with one kind as with all of them.
 - What can be fetched again can be removed there: downloaded attachments, opened pages, a
-  kept space. **Nothing that is only on the device is removed from that page**; a space
-  with such changes shows them instead. Nor is one that the server does not give any more:
+  kept space. **Nothing of the person that is only on the device is removed from that page**; a
+  space with such changes shows them instead. Nor is one that the server does not give any more:
   the page says that it is no longer shared and until when it is kept.
 - **How many downloaded attachments are kept is chosen there**, for the account on this
   device: up to a size, or without a limit, and for how long after they were last opened.
@@ -2786,6 +3015,18 @@ app counts the answers and files of this section itself. No shell has anything t
   there is no limit. The engine is asked for both when a file is kept, at most every 10
   minutes, and when the limit is changed; until it answers, what it said last holds, and 200
   MB where it never did. Clearing removes both, whichever of them fails, and then says so.
+- **Content left by other accounts** is one row with one size, where the engine lists their
+  folders (`others`, [api.md](../api.md), "The room a device gives"): those folders, and the
+  texts those accounts typed on this device and did not send. It says neither whose nor what:
+  no name, address, id, count, title or date. It is not part of the cache. "Clear" asks first,
+  and says that changes those accounts have not sent are lost; nothing goes by itself, and
+  nothing of theirs can be viewed, saved or sent.
+  - Only what was there when the question was asked goes, and a text that changed since
+    stays. The folders go first; while one stays, the texts stay, and the row says that not
+    all could be cleared. Where an answer is lost, the engine's list says what is left.
+  - A text goes only where its key names another account: never one of the person signed
+    in, nor one that names nobody. What another app shared keeps its journal (`pb.shared.`)
+    while the item is there, or the item could be saved twice.
 - The sizes come with those of the device's disk, where the system says them.
 - The local place shows its sizes, and removes a space as its settings do. Its
   attachments are the only ones, so there is nothing to free.
@@ -2795,70 +3036,54 @@ app counts the answers and files of this section itself. No shell has anything t
 
 ### 9.6 Connected, but nothing loads
 
-**What counts as an answer.** Only one that is really ours. Every API answer
-carries the header `PetalBook-API: 1`. A new route, `GET /api/ping`, needs no
-session and no database and returns the random value it was sent, so a stored or
-replaced page cannot imitate it. The system's "online" is never proof; its
-"offline" only speeds up the decision. A certificate error is never passed over,
-and there is no "continue anyway".
+The rules are one module in Core (`lib/connection.ts`, `api/exchange.ts`), for the apps and
+for browsers, and [connection.md](connection.md) describes them in full: what counts as an
+answer, the pings, when the app counts as not connected and as connected again, what is
+asked again, and what is said. In short: only an answer with `PetalBook-API: 1` is ours; the
+system's "online" is never proof; two failed pings mean "not connected", and any answer of the
+server ends it. `401` and `403` are answers. A certificate error is never passed over, and
+there is no "continue anyway".
 
-The rules are one module in Core. Browsers use it too, without copies and with
-less detail about causes.
-
-**Time limits**, measured by a clock that ignores changes of the date:
+**Time limits** (`api/limits.ts`), measured by a clock that ignores changes of the date:
 
 | Request | Limit |
 |---|---|
-| Ping | 5 s |
-| Reading | 15 s to the first byte (the server itself may wait 10 s for a sleeping space), then 10 s without a byte |
-| Saving, sign-in steps | 15 s |
-| Other changes | 30 s |
-| Upload | 30 s without progress; 60 s for the answer after the last byte |
-| Download | 30 s without a byte |
-| Import, export | 120 s |
-| Event stream | 60 s of silence (the server writes every 25 s) |
+| Ping | 5 s, the second 8 s |
+| Reading | 15 s to the first byte, 60 s for its one repeat, 10 s while not connected |
+| The rest of an answer | A reserve of 10 s that runs down, and that each KB received fills by a second |
+| Text of a page | 15 s, and a second more for each 8 KB, 120 s at most |
+| Sign-in steps | 30 s |
+| Signing out | 15 s |
+| Other changes | 60 s |
+| Upload | 30 s without a byte on its way out; 60 s for the answer after the last byte |
+| Import, export and other long work | 5 min |
 
-**Leaving and coming back:**
+**An app starts with what the device has** (owner). It does not wait for the server, there is no
+page to try again on in between, and no button that chooses the device:
 
-- **Suspicion.** A request fails, or has no first byte after 5 s: one ping, shared
-  by all requests.
-- **The ping succeeds.** The app stays connected. That request is tried once more
-  if it only reads; then its own part of the page says so, with Try Again.
-- **Not connected** when two pings, 2 s apart, fail. It is also so when three
-  requests in a minute fail and none succeeds although pings do. This takes under
-  3 s in clear cases and 17 s at most; content seen before is on screen meanwhile.
-- **Trying again:** after 5, 10, 20, 40, then every 60 s (15 s at most while somebody
-  looks and the server has not said that it is down), and at once on a network
-  change, waking, returning to the window, or Try Again.
-- **Coming back** needs a ping *and* a real read, twice, 3 s apart.
-- **No flapping.** If the connection is lost within 2 minutes of coming back, the
-  next return needs 30 s of good answers, then 2 minutes. Try Again skips this
-  wait.
-- `401` and `403` are answers and never mean "not connected". `429` waits as long
-  as the server says.
-
-**Use Offline** (owner, 2026-12-21):
-
-- When loading takes about 3 s (the number is **to verify** by measurement on slow
-  networks) and the device holds the space, the button "Use Offline" appears. The
-  app keeps trying behind it.
-- After the press the window works on the copy at once and the top row says
-  "Offline". Pressing that reconnects.
-- Without a press, the change comes by itself by the rules above.
-- The window stays, and a page with a server draft never moves to the copy. That
-  rule, and how a space returns to the server, never while someone types, are in
-  server-spaces-offline.md §4.3.
-- Where the space is not kept there is no such button: the reason, Try Again, and
-  the other spaces kept here. A browser has no copies and never shows it.
+- The session, the settings, the lists and the pages that were opened before are read from
+  the device, for half a second at most, and drawn at once. The server is asked at the same
+  time, and its answer takes their place (§9.5).
+- Without a connection every kept space whose copy can be opened goes to the device by itself
+  (`lib/deviceCopies.ts`). The bar at the top says "Not connected", with Try again.
+- When the connection is back the space goes back to the server by itself, never while
+  someone types. That rule, and that a page with a server draft never moves to the copy, are
+  in server-spaces-offline.md §4.3.
+- A page that is not on the device says so in its place and opens by itself when the
+  connection returns.
+- Only where the device has no session to show is there a screen with the cause and Try again,
+  and "Open Pages on This Device" once those were used. With nobody signed in it is the
+  sign-in page, without its form (§6.8).
+- A browser has no copies and keeps no answers.
 
 **Saving:**
 
 - **Page text** is on the device before each request. After a request without an
   answer, the app asks the server what it holds before sending again. The draft's
-  version makes a second store of the same text impossible. This exists; only the
-  time limit is new.
-- **Other changes** (new page, upload) are never repeated by the app itself.
-  What was typed stays, the list is read again, and the person decides.
+  version makes a second store of the same text impossible.
+- **Other changes** (new page, upload) whose answer was lost are sent once more, with the
+  same `PetalBook-Request`, when the same server answers again: it makes them once.
+  Otherwise the person is told that the result is not known, and decides.
 - **To-dos** are written to the device first and sent from there, each once (docs/api.md,
   "To-dos", "In an app").
 
@@ -2868,21 +3093,21 @@ Core and used by all platforms.
 | Case | What happens |
 |---|---|
 | Sign-in page of a hotel or campus network; wrong certificate | "PetalBook cannot be reached through this network" |
-| Certificate date error | "The date or time on this device may be incorrect" |
 | Name not found, connection refused | Not connected within 3 s |
 | Proxy or VPN that swallows requests | Not connected at the limit |
 | Very slow or lossy | Stays connected; "Slow connection"; text waits on the device |
-| Hangs after the headers | Ended after 10 s without a byte |
+| Hangs after the headers | Ended once the reserve of 10 s has run down |
 | Some requests work | Only the failed part says so |
-| 5xx from us or a proxy | Reads are tried twice more; a failing ping leads to "temporarily unavailable" |
+| 5xx from us or a proxy | A read is asked for once more; a failing ping leads to "temporarily unavailable" |
 | 429 | Waits as told; nothing is lost |
 | Answer to a save lost | Stored once |
 | Waking from sleep | Old requests are dropped and a ping is sent; no message for the first 5 s |
 | Wi-Fi to mobile and back | Old connections are closed; no message if the ping succeeds |
-| On and off every 10 s | One change of state, not many |
+| On and off every 10 s | The label stays, and the bar does not come and go each time |
 
-**No spinner without an end:** after 10 s the page says it takes longer than usual;
-at the limit there is a result or a reason with Try Again.
+**No spinner without an end:** after 10 s the page says that loading takes longer than usual,
+after 5 s where nothing else is on the screen; at the limit there is a result or a reason
+with Try again.
 
 ## 10. Updates and compatibility
 
@@ -2897,7 +3122,7 @@ The parts and their update paths:
 
 | Part | Updated by | Must match |
 |---|---|---|
-| The shell, the engine and the interface in the package | An app release | Each other: one Core release |
+| The shell, the engine and the interface in the package | An app release: the desktop app and the Android app from the website fetch it themselves (§7.9), the others get it from their store | Each other: one Core release |
 | A newer interface | A signed update, used at the next start | The shell and engine versions it names |
 | The server | A deploy | From version 1 on, every interface at or above the minimum |
 
@@ -2913,7 +3138,7 @@ first version on every platform (owner, 2026-12-21).
    unpacks into a new folder. The private key never lies on the server, so a
    broken-into server cannot send code to apps.
 3. **It is used at the next start**, never under an open page. A desktop app left
-   running offers "Restart to Update".
+   running offers "Restart to update".
 4. If the new version does not report `app.ready` within 20 seconds, the app
    returns to the last good one and does not try that version again. The same holds
    after three starts that ended early, each in front long enough for a good interface
@@ -3023,20 +3248,36 @@ holds one interface for each line of app versions that is still supported:
   and the web interface sends the same header with `web <build>` (docs/api.md,
   "What a client says it is, and request numbers"). It says what to show and
   count, and is never used for a permission.
-- `GET /api/meta` gains `api` (an integer that rises when a route used by apps
-  changes incompatibly) and `clients`:
-  `{"desktop": {"min": "0.4.0", "latest": "0.5.2"}}`, read from the site's
-  settings, so raising the minimum needs no deploy. It also gains the lowest
-  interface version, which is not built yet.
+- `GET /api/meta` has `api` (an integer that rises when a route used by apps
+  changes incompatibly, now 1) and `clients`: `{"desktop": {"min": "0.4.0"}}`, read
+  from the site's settings (`apps.minVersion.*`), so raising the minimum needs no
+  deploy. The newest version is not in it: an app learns that from its own update
+  source, and a second place could only disagree. The lowest interface version is not
+  built yet; its answer is reserved: `426 interface_too_old`. The web keeps every text, does
+  not sign out, and says that the app has to be restarted to update.
 - **From version 1 on, the server only adds to its API** for apps at or above the
   minimum. Core's contract tests then run from the oldest supported version before a
   release; this is not a new CI job.
-- **An app below the minimum** gets `426 client_too_old` (and the download
-  address), when it asks for a session and when it syncs. The app shows "Update
-  PetalBook to continue", and only the way to the server is closed until
-  the update. Copies kept on the device and the local place stay readable and
-  writable, and unsynced changes are kept for after the update or can be exported
-  before it: an old app never loses data, it only stops writing to the server.
+- **An app below the minimum** gets `426 client_too_old` for whatever it asks of the
+  server, before anything is read or written; the exceptions are in
+  [api.md](../api.md), "An app that is too old". The app shows that it has to be
+  updated, and only the way to the server is closed until then. Copies kept on the
+  device and the local place stay readable and writable, and unsynced changes are kept
+  for after the update or can be exported before it: an old app never loses data, it
+  only stops writing to the server.
+  - The answer carries no download address. The app knows where its updates come from,
+    and an address from a server would be a way to hand somebody a false app.
+  - The bar that says it has a button where the app can help: "Check for updates" in an
+    app that updates itself (§7.9), else "Update" where the shell lists
+    `update.store`, as an app from a store does. Where both are listed there is only
+    the first. `update.store` has no payload: the shell opens its own page in the
+    store it came from, the page neither gives nor learns an address, and nothing of
+    an unsent text depends on it. An app that has neither shows no button.
+  - The session is still given. Without it an app that starts would not know whose
+    device it is and would show the sign-in page in front of what is kept there.
+  - What says that a copy has to be removed is still heard, so that an administrator's
+    removal does not wait for an update.
+  - A minimum is a site's setting, never an organization's: all of them share the server.
 - **An app newer than the server** reads `api` and hides what the server lacks
   (for example "Keep on this device" without §9.3). It never blocks.
 - **What an app sends has a number of its form** (`form` in `apply`), and the server
@@ -3046,6 +3287,28 @@ holds one interface for each line of app versions that is still supported:
   gets a test.
 - The minimum is raised only for a security or data reason. A Chromium
   security fix is a reason for an app release of its own.
+
+### Before the first answer
+
+What everybody may see before signing in (the site's links, the contact address,
+the ways to sign in) is drawn in the first frame, and the answer of `GET
+/api/auth/providers` then takes its place. From the first of these that there is:
+
+1. what the server wrote into the page (docs/api.md, "`GET
+   /api/auth/providers`"); a packaged interface has none;
+2. what the server said last, kept on the device;
+3. in an official app, the official server's defaults, so that also a first start
+   that never reached a server shows them.
+
+The defaults are in one file, `web/src/lib/officialDefaults.ts`, and are
+compiled in **only when the interface is built with
+`VITE_PETALBOOK_OFFICIAL=1`** (off otherwise: a build for another server has
+none). A Core release has such a build as a file of its own,
+`petalbook-web-official-<tag>.tar.gz` (§12); a shell that builds the interface itself
+sets it for `npm run build`, and whoever
+builds an interface update for the official apps sets it for
+`go run ./scripts/interface build`, which passes it on. A change of the file
+needs no release to reach people whose app has heard from the server.
 
 ## 11. Security review points
 
@@ -3116,30 +3379,42 @@ holds one interface for each line of app versions that is still supported:
 
 | Repository | Holds | Visibility |
 |---|---|---|
-| `PetalBook-Server` | The server-only code: accounts, organizations, the administration's server logic, providers, quotas, mail, the authorization server, the state database, `cmd/petalbook` | Separate repository, not public |
+| `PetalBook-Server` | The server-only code: accounts, organizations, the administration's server logic, providers, quotas, mail, the authorization server, the state database, `cmd/petalbook` | Public |
 | `PetalBook-Core` | The engine and client packages, `cmd/petalbook-engine`, the whole web app (the administration screens too, for now), the bridge contract (§7) | Public, AGPL-3.0, the CLA kept |
-| `PetalBook-Desktop` | The Electron shell only: main process, preload, packaging, build script | Open, like the rest of the client |
+| `PetalBook-Desktop` | The Electron shell only: main process, preload, packaging, build script | Public |
 | `PetalBook-iOS` | The native app for iPhone and iPad (§9.4) | Public |
-| `PetalBook-Android` | The native app for Android (§9.4) | Created when that work starts |
+| `PetalBook-Android` | The native app for Android (§9.4) | Public |
 
 **A Core release** is a tag `vX.Y.Z` with: the engine with the web embedded
 (`CGO_ENABLED=0`; Windows, macOS, Linux; amd64 and arm64); the web bundle on
-its own, for the server, the phone apps and the interface updates (§10); the
-bridge contract (its major version and the TypeScript declaration of calls and
-events); from V1 on, the words and the looks as files for the native parts
-(`app-strings.json`, `app-tokens.json`); later, once
-§9.4 is designed, the engine as a phone library; and a checksums file
-(SHA-256 of each artifact). The tag is also the Go module version.
+its own, twice: `petalbook-web-<tag>.tar.gz` for any server, which is also the one in the
+engine, and `petalbook-web-official-<tag>.tar.gz` with the official server's defaults
+(§10), which the official apps take for the pages of the account; and a checksums file (`SHA256SUMS`, the SHA-256 of each artifact). The tag
+is also the Go module version. Planned, each a file of the release once it exists:
 
-**A platform repository pins Core** in one file: the Core version and the
-SHA-256 of each artifact it takes. Its build downloads them, refuses a hash
-that differs and a bridge major the shell does not implement; raising the
-version is a pull request changing that file. No platform builds Core from
-source or reads its tree by path. PetalBook-Desktop's build fetches the engine
-for the target, places it and the git build outside the asar archive (an
-executable cannot run from inside it), and runs the packager. The shell
-depends on no Go package and no web source; the only links are the
-`--app-launch` protocol (§6.3) and the bridge (§7).
+- the bridge contract (its major version and the TypeScript declaration of calls and
+  events), against which a shell's build checks itself;
+- the engine as a phone library (§9.4). Until then the app that has it builds it
+  from Core.
+
+The words and the looks are not files of a release. The words of the interface are in
+`web/src/i18n`, those that a shell draws itself in each shell (§6.8), and the colors come
+over the bridge (`theme.colors`, §7.2).
+
+**A platform repository says which Core it takes**, the desktop and Android in one file, `core.json`:
+
+- **PetalBook-Desktop** names a Core release and the SHA-256 of each artifact it takes.
+  Its build downloads them and refuses a hash that differs; raising the version is a pull
+  request changing that file. It builds nothing of Core from source. It places the engine,
+  and on macOS and Windows the git build that `git.json` pins, outside the asar archive (an
+  executable cannot run from inside it), and runs the packager. The shell depends on no Go package and no web source; the only links are the
+  `--app-launch` protocol (§6.3) and the bridge (§7).
+- **PetalBook-Android** names a commit of Core and builds the interface and the engine from
+  it (`scripts/web.sh`, `scripts/engine.sh`).
+- **PetalBook-iOS** has no such file yet: its `scripts/web.sh` builds the interface from the
+  copy of Core it is given.
+- **Planned:** the phone apps take a Core release as the desktop does, and every build
+  refuses a bridge major that its shell does not implement.
 
 **The server depends on Core** as Go code and embeds its web app. Go refuses
 imports of another module's `internal/` packages, so what the server imports is
@@ -3164,11 +3439,11 @@ read-only, and the suite installs its packages beside itself); the web app is
 built from that copy and embedded in a small package of the server's own, and
 the server's contract run takes its suite from the same copy.
 
-**CI.** Jobs move rather than multiply: Core runs the Go and web jobs (engine,
-client layer, `--app-launch`, `--git`, `shell.ts`); the server its Go job and
-contract run against the pinned Core; PetalBook-Desktop the shell's tests, and
-its three-system builds on a tag and by manual dispatch. A per-pull-request
-desktop build is asked first. The engine's contract run is Core's `make contract`, in
+**CI.** Core runs the Go and web jobs (engine, client layer, `--app-launch`, `--git`,
+`shell.ts`), the Go tests on Windows too; the server its Go job and contract run against
+the pinned Core; PetalBook-Android its build and tests; PetalBook-Desktop its
+three-system builds on a tag and by manual dispatch, and nothing on a pull request.
+PetalBook-iOS has none yet. A per-pull-request desktop build is asked first. The engine's contract run is Core's `make contract`, in
 Core's CI; the server's postgres job runs Core's suite from the tree of the
 pinned version against the server (`make contract`).
 
@@ -3214,8 +3489,8 @@ The repositories, the early split and the phones are decided in §1.
 
 Facts this design relies on that could not be checked from documentation:
 
-- The engine on Windows and macOS: it cross-compiles, but CI tests only Linux
-  and it has not been run on either.
+- The engine on macOS, by hand: its tests run there with each release. On Windows they run
+  with each pull request that changes the code, and the desktop app has run on Windows 11 (a virtual machine).
 - Electron's custom scheme through `protocol.handle`: streaming of large
   request bodies and of downloads, cookies and `localStorage` under the
   privileged `standard` scheme, and the origin the engine sees.
@@ -3230,7 +3505,6 @@ Facts this design relies on that could not be checked from documentation:
   browser.
 - That every picture address follows the choice between `/api` and
   `/device/api`; the start time on a slow connection (F1).
-- After how many seconds "Use Offline" appears (§9.6), measured on slow networks.
 - iOS: storage under the custom scheme, downloads, password and code suggestions.
 - Before each store submission: Apple's and Google's texts on downloaded code
   (§10). Apple's developer agreement has not been read for it.

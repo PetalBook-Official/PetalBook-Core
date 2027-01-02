@@ -1,8 +1,10 @@
 // What a fixture server holds for the person's own account and what is around it: passkeys, linked sign-ins, addresses,
 // tokens and connected apps. Plain records; the routes (routes/account.ts) read and write them.
 
+import { createOwnStorage, type OwnStorageState } from './ownMoves.ts'
 import type { ConnectRun } from './connect.ts'
 import type {
+  AccessLevel,
   AccountEmail,
   ApiToken,
   DailyOptionChoice,
@@ -16,10 +18,12 @@ import type {
   NotificationItem,
   Passkey,
   Provider,
+  RemoteHost,
   RoleRef,
   SpaceRole,
   AdminForge,
   AssetsRemote,
+  MissingAttachment,
   Remote,
   AdminGitHub,
   GitHubInstallation,
@@ -63,6 +67,8 @@ export interface DailyData {
 // The platforms the server syncs spaces with (GitHub, GitLab, Gitea...), and what a person sees of them.
 export interface ConnectionsData {
   providers: Provider[]
+  // The hosts the site takes repositories on; absent: a server that does not say.
+  remoteHosts?: RemoteHost[]
   // The accounts a repository can be made under, by provider id.
   owners: Record<string, ConnectionOwner[]>
   // The repositories a connection can reach, by `<provider>:<installation id | mine>`.
@@ -89,11 +95,25 @@ export interface ConnectionsData {
 }
 
 export interface AreaData {
+  // A space's own level for third-party apps, by space id (docs/api.md, "The managers of a space").
+  spaceThirdParty: Record<string, AccessLevel>
   connections: ConnectionsData
   // The remote repository a space follows and its attachment repository, by space id.
-  remotes: Record<string, { remote: Remote | null; assets: AssetsRemote | null }>
+  // `missing`: the attachments the server has no copy of.
+  remotes: Record<
+    string,
+    {
+      remote: Remote | null
+      assets: AssetsRemote | null
+      missing?: MissingAttachment[]
+      // Of a move to another attachment repository: the one it goes to, and the files it goes without.
+      across?: { to: AssetsRemote; lost: MissingAttachment[]; since: number; fails: boolean }
+    }
+  >
   // The connections that run or failed, by space id (data/connect.ts).
   connects: Record<string, ConnectRun>
+  // The moves of several spaces to one's own repositories, and who is not done (data/ownMoves.ts).
+  own: OwnStorageState
   account: AccountData
   daily: DailyData
   // The notifications of the signed-in person, and the preferences they keep.
@@ -123,6 +143,7 @@ export interface AreaData {
 
 export function createArea(): AreaData {
   return {
+    spaceThirdParty: {},
     account: { passkeys: [], passkeyName: '', links: [], emails: [], tokens: [], grants: null },
     daily: {
       settings: {},
@@ -131,8 +152,11 @@ export function createArea(): AreaData {
     },
     remotes: {},
     connects: {},
+    own: createOwnStorage(),
     connections: {
       providers: [],
+      // Any server, so that a made-up address can be tried; a test names the hosts it is about.
+      remoteHosts: [{ host: '*' }],
       owners: {},
       repos: {},
       forges: [],
@@ -162,7 +186,7 @@ type Scene = { spaces: { info: { id: string; name: string } }[]; area: AreaData 
 // The server has an authorization server for MCP clients: connected apps are listed (none yet), and MCP is on.
 export function withAuthorizationServer(d: { features: Record<string, boolean>; area: AreaData }) {
   d.area.account.grants ??= []
-  d.features['features.mcp'] = true
+  d.features['thirdParty.access'] = true
 }
 
 // A connected app the person approved earlier, on the first space (the server then has an authorization server).
@@ -172,9 +196,14 @@ export function approveApp(d: Scene, name: string, access: 'read' | 'write' = 'w
   grants.push({
     id: `grant${grants.length + 1}`,
     needsRemake: false,
+    app: 'notes-helper.example',
     client: { name, id: `pbc_mock${grants.length + 1}` },
+    tenant: '0000000000',
     access,
-    spaces: [{ id: space.id, name: space.name }],
+    effective: access,
+    reason: null,
+    ends: null,
+    spaces: [{ id: space.id, name: space.name, effective: access }],
     created: SETTLED,
     lastUsed: SETTLED,
   })
@@ -218,10 +247,10 @@ export function addHitokoto(d: { area: AreaData }) {
         param: 'c',
         kind: 'multi',
         values: [
-          ['a', '动画', 'Anime'],
-          ['i', '诗词', 'Poetry'],
-          ['k', '哲学', 'Philosophy'],
-        ].map(([value, zh, en]) => ({ value, label: { 'zh-CN': zh, 'en-US': en } })),
+          ['a', '动画', '動畫', 'Anime'],
+          ['i', '诗词', '詩詞', 'Poetry'],
+          ['k', '哲学', '哲學', 'Philosophy'],
+        ].map(([value, zh, tw, en]) => ({ value, label: { 'zh-CN': zh, 'zh-TW': tw, 'en-US': en } })),
       },
     ],
   })
@@ -241,10 +270,10 @@ export function addJinrishici(d: { area: AreaData }) {
         kind: 'path',
         default: 'all',
         values: [
-          ['all', '全部', 'All'],
-          ['shuqing', '抒情', 'Lyrical'],
-          ['shuqing/libie', '抒情-离别', '抒情-离别'],
-        ].map(([value, zh, en]) => ({ value, label: { 'zh-CN': zh, 'en-US': en } })),
+          ['all', '全部', '全部', 'All'],
+          ['shuqing', '抒情', '抒情', 'Lyrical'],
+          ['shuqing/libie', '抒情-离别', '抒情-離別', '抒情-离别'],
+        ].map(([value, zh, tw, en]) => ({ value, label: { 'zh-CN': zh, 'zh-TW': tw, 'en-US': en } })),
       },
     ],
   })

@@ -13,15 +13,16 @@ export const pageSharingEn: PageSharingMessages = {
   about: {
     members: 'Only members of the space and people added here can open it.',
     organization: (org) => `Everyone in ${org} can open it by its address.`,
-    signedIn: (org) => `Accounts on this server that have the link, and everyone in ${org}.`,
-    signedInNoOrg: 'Accounts on this server that have the link.',
+    signedIn: (org) => `Any account on this server is enough. Everyone in ${org} can open it too.`,
+    signedInNoOrg: 'Any account on this server is enough.',
     anyone: 'No sign-in needed.',
   },
   // In the menu of who.
   aboutEdit: {
     organization: (org) => `Everyone in ${org} can open and edit it by its address.`,
-    signedIn: (org) => `Accounts on this server that have the link can edit, and so can everyone in ${org}.`,
-    signedInNoOrg: 'Accounts on this server that have the link can edit.',
+    signedIn: (org) => `They can edit with any account on this server. So can everyone in ${org}.`,
+    signedInNoOrg: 'They can edit with any account on this server.',
+    anyone: 'The text can be edited without signing in.',
   },
   signedInAbout: 'Needs an account on this server.',
   linkSteps: 'Only people who manage this space can choose this.',
@@ -150,13 +151,13 @@ export const pageSharingEn: PageSharingMessages = {
       confirm: 'Share',
     },
     signedIn: {
-      title: 'Share with anyone who has the link?',
-      text: 'Any account on this server that has the link can read this page and the files it uses. The link can be passed on.',
+      title: 'Share with anyone signed in with the link?',
+      text: 'Anyone signed in with the link can read this page and the files it uses. Any account on this server is enough. The link can be passed on.',
       confirm: 'Turn on link',
     },
     anyone: {
       title: 'Share without sign-in?',
-      text: 'Anyone who has the link can read this page and the files it uses, without signing in. The link can be passed on.',
+      text: 'Anyone with the link can read this page and the files it uses, without signing in. The link can be passed on.',
       confirm: 'Turn on link',
     },
     organizationEdit: {
@@ -164,8 +165,12 @@ export const pageSharingEn: PageSharingMessages = {
       text: (org) => `Everyone in ${org} can read and change this page, by its address.`,
     },
     signedInEdit: {
-      title: 'Let anyone who has the link edit?',
-      text: 'Any account on this server that has the link can read and change this page. The link can be passed on.',
+      title: 'Let anyone signed in with the link edit?',
+      text: 'Anyone signed in with the link can read and change this page. Any account on this server is enough. The link can be passed on.',
+    },
+    anyoneEdit: {
+      title: 'Let anyone edit without signing in?',
+      text: 'Anyone with the link can read this page and the files it uses, and change its text, without signing in. The link can be passed on.',
     },
     allow: 'Allow',
     everyoneEdit: (org) => `So can everyone in ${org}.`,
@@ -197,9 +202,9 @@ export const pageSharingEn: PageSharingMessages = {
     updated: (date) => `Updated ${date}`,
     noted: 'People who manage the sharing of this page can see that you opened it.',
     opening: 'Opening…',
-    signInTitle: 'Sign in to open this page',
-    signInText: 'This page is shared with people who are signed in.',
-    finishTitle: 'Finish signing in to open this page',
+    signInTitle: 'Sign in to open this link',
+    signInText: 'This link is for people who are signed in.',
+    finishTitle: 'Finish signing in to open this link',
     finishText: 'Your account has one more step to complete.',
     finish: 'Continue',
     againTitle: 'Open the link again',
@@ -211,14 +216,17 @@ export const pageSharingEn: PageSharingMessages = {
       seconds > 0 ? `Try again in ${seconds === 1 ? '1 second' : `${seconds} seconds`}.` : 'Try again.',
     retry: 'Try again',
     unreachable: 'The page could not be opened.',
+    saveToInbox: 'Save to my inbox',
+    lostPicture: (alt: string) => `(picture no longer available${alt ? `: ${alt}` : ''})`,
     goneTitle: 'This page can no longer be opened',
     goneText: 'It was deleted, its link was turned off, or its sharing was changed.',
     proofTitle: (org) => `${org} needs to verify you`,
     proofText: 'Complete the sign-in your organization asks for, then open the page again.',
     noTitle: 'Page not available',
+    noCopies: 'This page cannot be printed or exported.',
     content: 'Page text',
     home: 'Go to the start page',
-    invitedTitle: (by) => (by ? `${by} shared a page with you` : 'A page was shared with you'),
+    invitedTitle: (by) => (by ? `${by} shared a page with you` : 'New page shared with you'),
     invitedText: (email, edit) =>
       `The invitation was sent to ${email}. Once you accept, you can ${edit ? 'read and edit' : 'read'} the page, and the person who shared it sees your name and username.`,
     accept: 'Accept',
@@ -248,19 +256,21 @@ export const pageSharingEn: PageSharingMessages = {
   // "Shared with me".
   shared: {
     title: 'Shared with me',
-    about: 'Pages people shared with you, and pages you opened by a link.',
-    empty: 'Nothing is shared with you yet. Pages people share with you and pages you open by a link appear here.',
-    failed: 'The pages shared with you could not be loaded.',
-    moreFailed: 'More pages could not be loaded.',
+    about: 'Pages people shared with you, and pages and spaces you opened by a link.',
+    empty:
+      'Nothing is shared with you yet. Pages people share with you, and pages and spaces you open by a link, appear here.',
+    failed: 'What is shared with you could not be loaded.',
+    moreFailed: 'More could not be loaded.',
     search: 'Search by title',
-    noMatch: 'No pages match.',
+    noMatch: 'Nothing matches.',
+    space: 'Space',
     opened: (date) => `Opened ${date}`,
     canRead: 'Can read',
     canEdit: 'Can edit',
     by: (name, date) => `Shared by ${name} on ${date}`,
     invitations: 'Invitations',
-    pages: 'Pages',
-    invitedBy: (name) => (name ? `${name} shared a page with you` : 'A page was shared with you'),
+    pages: 'Pages and spaces',
+    invitedBy: (name) => (name ? `${name} shared a page with you` : 'New page shared with you'),
     sentTo: (email) => `Sent to ${email}`,
     accept: 'Accept',
     decline: 'Not wanted',
@@ -272,6 +282,8 @@ export const pageSharingEn: PageSharingMessages = {
     removeNamed: (title) => `Remove “${title}” from my list`,
     removeTitle: 'Remove from your list?',
     removeText: (title) => `“${title}” will be removed from your list. Opening its link again brings it back.`,
+    removeSpaceText: (title) =>
+      `The space “${title}” will be removed from your list, and you will no longer be able to open it. Opening its link again brings it back.`,
     removeConfirm: 'Remove',
     removed: (title) => `“${title}” removed`,
     removeFailed: 'The page could not be removed',
@@ -279,12 +291,13 @@ export const pageSharingEn: PageSharingMessages = {
 
   // The plan of taking a person out of an organization.
   openedByLink: {
-    title: (self, n) => `${self ? 'You' : 'They'} opened ${n === 1 ? '1 page' : `${n} pages`} through a link`,
+    title: (self, n) => `${self ? 'You' : 'They'} opened ${n === 1 ? '1 item' : `${n} items`} through a link`,
     text: (self) =>
       self
-        ? 'The page addresses stop working for you at once, but you may still have the links.'
-        : 'The page addresses stop working for them at once, but they may still have the links. Replace the links where that matters.',
+        ? 'These addresses stop working for you at once, but you may still have the links.'
+        : 'These addresses stop working for them at once, but they may still have the links. Replace the links where that matters.',
     hidden: 'A page you cannot read',
-    more: (n) => (n === 1 ? '1 more page' : `${n} more pages`),
+    space: 'The whole space',
+    more: (n) => (n === 1 ? '1 more' : `${n} more`),
   },
 }

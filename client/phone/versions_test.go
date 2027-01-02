@@ -403,11 +403,11 @@ func TestTheVersionsOfALaterApp(t *testing.T) {
 	o.start(t)
 	for range 2 {
 		var out localapi.ErrorBody
-		if code := o.do(t, "GET", at+"/pages", nil, &out); code != 503 || out.Error != "unavailable" || !strings.Contains(out.Message, "Update the app") {
+		if code := o.do(t, "GET", at+"/pages", nil, &out); code != 503 || out.Error != "newer" || !strings.Contains(out.Message, "Update the app") {
 			t.Errorf("%d %+v", code, out)
 		}
 	}
-	o.refused(t, "GET", at+"/pages/"+id, nil, 503, "unavailable")
+	o.refused(t, "GET", at+"/pages/"+id, nil, 503, "newer")
 	if got := o.texts(t, other); got["Else"] != "else\n" || len(o.list(t)) != 2 {
 		t.Errorf("the other space: %q", got)
 	}

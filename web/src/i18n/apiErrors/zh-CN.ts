@@ -45,6 +45,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
   online_only: '联网后可用。',
+  newer: '此设备上的内容由更新版本的应用保存。请更新应用后再打开。',
   device_files_full: '等待发送的文件已占满此设备上的附件空间。请联网发送这些文件后重试。',
   device_full: '此设备的存储空间已满。请腾出空间后重试。',
   no_move: '该空间尚未迁移过。',
@@ -127,11 +128,16 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   heir_required: '这个用户仍拥有空间，请先指定接手的用户。',
   range_not_satisfiable: '所请求的部分超出文件范围。',
   quota_exceeded: (p) =>
-    p.quota === 'spaces' && p.limit
-      ? `空间数量已达上限（最多 ${p.limit} 个${p.used ? `，已有 ${p.used} 个` : ''}）。`
-      : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? '组织' : '空间的所有者'}的${p.quota === 'bytes' ? '磁盘' : '页数'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，这个空间现在是只读的：可以阅读和删除，不能保存或添加。`
-        : '已达到上限，不能再创建了。',
+    p.quota === 'spaces' && String(p.limit) === '0'
+      ? '这个组织不能有空间：空间数上限为 0。'
+      : p.quota === 'spaces' && p.limit
+        ? `空间数量已达上限（最多 ${p.limit} 个${p.used ? `，已有 ${p.used} 个` : ''}）。`
+        : p.quota === 'bytes' || p.quota === 'pages'
+          ? `${p.scope === 'tenant' ? '组织' : '空间的所有者'}的${p.quota === 'bytes' ? '磁盘' : '页数'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，这个空间现在是只读的：可以阅读和删除，不能保存或添加。`
+          : p.quota
+            ? '已达到上限，不能再创建了。'
+            : // Who has only a link or one page is told neither which quota nor any number.
+              '此空间已满，暂时无法保存。',
   group_not_found: '没有这个组。',
   group_in_use: (p) => `这个组仍在使用中${p.spaces ? `（${p.spaces} 个空间）` : ''}，请先移除对它的引用。`,
   group_limit: '组的数量已达上限。',
@@ -155,7 +161,16 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   pin_limit: '一个文件夹最多置顶 20 个页面，请先取消一个置顶。',
   page_people_limit: '此页面分享的人数已达上限，请先移除部分用户。',
   share_reference: '文本引用了此页面以外的内容，无法保存。',
+  captcha_required: '请先完成验证。',
+  guest_content: '访客不能添加其他网站的图片，也不能添加或更改图表。',
+  guest_limit: '当前无法以访客身份编辑此页面，请稍后重试。',
+  public_guest_edit: '公开站点上的页面不能允许持有链接的任何人编辑。',
+  remote_guest_edit: '此空间连接了远程仓库，不能允许持有链接的任何人编辑。',
   link_limit: '短时间内更改过多。文本已保留，稍后将自动保存。',
+  link_pages_limit: (p) =>
+    p.max
+      ? `通过链接编辑时，一次最多处理 ${p.max} 个页面，请减少页面数量。`
+      : '通过链接编辑时，一次不能处理这么多页面，请减少页面数量。',
   tenant_limit: '组织数量已达上限。',
   feature_off: (p) => (p.feature ? `你的组织关闭了「${p.feature}」功能。` : '你的组织没有这项功能。'),
   takeover_required: '只有空间的成员才能修改它的所有者或远程仓库。管理员需要先接管这个空间。',
@@ -163,8 +178,18 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   plan_limit: '套餐数量已达上限。',
   tenant_not_empty: '这个组织中仍有用户、空间、组、邀请或回收站中的内容，不能直接移除。',
   not_fixable: '这类问题不能在此处修复。',
-  remote_required: '这个空间需要先连接远程仓库。',
-  partial_unsupported: (p) => `${p.host ?? '这个主机'}不支持仅同步仓库的一部分，管理员不允许空间存放在这样的主机上。`,
+  remote_required: (p) => {
+    if (p.about === 'assets') {
+      if (p.reason === 'one_way') return '附件已存放在自己的仓库中，不能改回统一存放。可以改为连接另一个仓库。'
+      if (p.reason === 'new_space') return '请先由空间的所有者连接附件仓库，再添加附件。'
+      if (p.reason !== 'not_accepted') return '请先连接附件仓库。'
+    }
+    if (p.reason === 'one_way') return '这个空间已存放在自己的仓库中，不能改回统一存放。可以改为连接另一个仓库。'
+    if (p.reason === 'new_space') return '新空间需要使用自己的仓库，请在创建时连接。'
+    if (p.reason === 'not_accepted') return '这里不接受这个仓库或连接方式。请使用管理员要求的平台上的仓库。'
+    return '这个空间需要先连接远程仓库。'
+  },
+  partial_unsupported: (p) => `${p.host ?? '这个主机'}不支持按需获取文件内容，不能用于存放空间。管理员可以允许。`,
   storage_target_error: '组织的存储位置无法创建仓库，未保留任何内容。请重试，或联系组织管理员。',
   move_cooldown: (p) =>
     p.when ? `该空间近期已迁移过，请在 ${p.when} 之后再行迁移。` : '该空间近期已迁移过。请在所示时间之后再行迁移。',
@@ -176,7 +201,24 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   connection_refused: '平台拒绝了此次连接。',
   connection_not_allowed: '本服务器的规则不允许此操作。',
   both_have_content: '空间与仓库各有内容。',
+  attachments_stay: '此空间的附件将继续保存在 PetalBook 服务器上，确认后方可继续。',
   attachments_differ: '空间与另一位置的部分附件不一致。',
+  attachments_not_allowed: '目标组织不允许附件保存在当前位置。请先迁移附件，或更改该组织的设置。',
+  // With `count`: the old repository is gone or cannot be read.
+  attachments_unreachable: (p) =>
+    p.replaced
+      ? '原地址上现在是另一个仓库。只有旧仓库才有的文件，要先把仓库名改回来才能取回（旧仓库还在时）。未做任何改动。'
+      : p.count
+        ? `原附件仓库无法读取，有 ${p.count} 个附件${p.size ? `（${p.size}）` : ''}在服务器上没有副本。未做任何改动。`
+        : '附件所在的仓库仅能在空间当前所属的组织中访问。请先将空间或其附件迁移至 PetalBook 服务器。',
+  attachments_too_large: (p) =>
+    p.inHistory
+      ? `历史版本中有文件超过平台单个文件${p.limit ? ` ${p.limit} ` : '大小'}的上限，移除当前附件无法解决。请联系管理员。`
+      : p.limit
+        ? `${p.count ? `有 ${p.count} 个附件` : '部分附件'}超过平台单个文件 ${p.limit} 的上限，未做任何改动。请移除或替换后重试。`
+        : '部分附件超过平台单个文件的大小上限，未做任何改动。请移除或替换后重试。',
+  attachment_too_large: '附件仓库因文件过大拒绝接收。附件仍保存在服务器上。',
+  attachment_missing: '服务器上有附件缺失或损坏。请以相同名称重新上传或将其移除，然后重新开始迁移。',
   may_follow_either: '在管理员重新启动服务器之前，空间可能跟随两个仓库中的任意一个。内容没有丢失。',
   saved_here_only: '在管理员重新启动服务器之前，空间仅保存在本服务器上。内容没有丢失。',
   remote_changed: '连接期间，仓库内容已被他人修改。对方的修改未受影响。',
@@ -206,7 +248,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   needs_mail: '尚未配置发信，因此现在不能开启。',
   welcome_space_unknown: '找不到这个可用作欢迎页面的空间。请选择本组织的一个共享空间。',
   welcome_too_large: '这个空间过大，不能用作欢迎页面：最多 200 页、50 MB 附件。',
-  needs_tenancy: '「多个组织」开关尚未开启，因此暂时无法开启此项。',
+  needs_tenancy: '「允许有多个组织」开关尚未开启，因此暂时无法开启此项。',
   slug_reserved: '这个名称为保留名称，请更换。',
   slug_taken: '这个地址已被占用，请更换。',
   publishing_off: '这个空间未开启公开页面，请先到它的公开设置中开启。',
@@ -352,9 +394,12 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   push_failed: '无法将内容推送到仓库，空间未创建。',
   repo_not_in_installation: '这个仓库不在已安装的应用范围内，请在平台上将它加入。',
   app_not_installed: '这个应用尚未安装到该账号上，请先安装。',
+  app_not_allowed: '不允许此应用连接。',
   app_missing_permission: (p) => `应用缺少权限${p.permission ? `「${p.permission}」` : ''}，请在平台上更新应用的权限。`,
   app_rejected: '平台不接受这个应用的信息，请检查后重试。',
   client_rejected: '平台拒绝了这次授权。',
+  client_too_old: '此版本的应用已不受支持。请更新应用。',
+  page_format_newer: '此页面由较新版本的 PetalBook 创建，当前版本不能修改。',
   key_invalid: '这不是有效的私钥。',
   connection_expired: '你与这个平台的连接已失效，请重新连接。',
   connection_missing: '这个连接已不存在。',

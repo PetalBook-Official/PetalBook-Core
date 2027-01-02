@@ -21,15 +21,31 @@ import (
 	_ "modernc.org/sqlite"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/sqlitefile"
 )
 
-// Version is the schema this build writes and reads (PRAGMA user_version).
-// A file with another version is refused, never changed: a newer one was made
-// by a newer engine.
-const Version = 7
+// steps are the versions of the file (PRAGMA user_version). Drafts that were not sent
+// are nowhere else, so a file of an earlier version is converted, and never made anew.
+// One of a later version is refused and left as it is. The first is the oldest that a
+// test build for phones had.
+//
+// Another version is another step at the end, with a sample of it (localstate_test.go):
+// what is here is never changed.
+var steps = convert.Steps{First: 6, SQL: []string{schema + copiesSchema, typesStep}}
 
-// schema makes the tables. Text compares as bytes (SQLite's own default), as
+// Version is the one this build writes and reads.
+var Version = steps.Version()
+
+// typesStep makes version 7. types is JSON, what may be attached, as the server said
+// (client/copies/types.go), and rules the word of heads for max_file and types.
+const typesStep = `
+ALTER TABLE copies ADD COLUMN types TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE copies ADD COLUMN rules TEXT NOT NULL DEFAULT '';
+`
+
+// schema makes the tables, as version 6 had them; the steps after it say what came
+// later. Text compares as bytes (SQLite's own default), as
 // the server's tables are made to.
 const schema = `
 -- meta holds single values: created (when the person came to be) and seeded
@@ -197,8 +213,6 @@ CREATE TABLE copies (
   gone_for   INTEGER NOT NULL DEFAULT 0,
   gone_lost  INTEGER NOT NULL DEFAULT 0,
   aside      TEXT NOT NULL DEFAULT '{}', -- JSON: what is kept beside it and was shown (client/copies/kept.go)
-  types      TEXT NOT NULL DEFAULT '[]', -- JSON: what may be attached, as the server said (client/copies/types.go)
-  rules      TEXT NOT NULL DEFAULT '',   -- the word of heads for max_file and types
   UNIQUE (account, space)
 );
 
@@ -242,9 +256,12 @@ type State struct {
 	db *sql.DB
 }
 
-// Open opens the file, making it when it is new. A file made by another
-// version of the schema is an error.
-func Open(ctx context.Context, path string) (*State, error) {
+// Open opens the file, making it when it is new, and converts one that an earlier
+// version of the app made. When that fails the file is as it was. One of a later
+// version is ErrVersion and convert.ErrNewer.
+func Open(ctx context.Context, path string) (*State, error) { return open(ctx, path, steps) }
+
+func open(ctx context.Context, path string, steps convert.Steps) (*State, error) {
 	if path == "" {
 		return nil, errors.New("localstate: no database path")
 	}
@@ -268,40 +285,38 @@ func Open(ctx context.Context, path string) (*State, error) {
 	}
 	db.SetMaxOpenConns(1)
 	s := &State{db: db}
-	if err := s.prepare(ctx); err != nil {
+	if err := s.prepare(ctx, steps); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("localstate: %s: %w", abs, err)
+		return nil, fmt.Errorf("localstate: %s: %w", abs, refused(steps.Refused(ctx, abs, err)))
 	}
 	return s, nil
 }
 
-// prepare makes the schema in a file that has none, and refuses one made by
-// another version.
-func (s *State) prepare(ctx context.Context) error {
-	return s.Tx(ctx, "", func(q userstate.Q) error {
-		var v int
-		if err := q.QueryRow(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
-			return err
-		}
-		switch {
-		case v == Version:
-			return nil
-		case v != 0:
-			return fmt.Errorf("the file is of schema version %d; this engine reads version %d", v, Version)
-		}
-		var tables int
-		if err := q.QueryRow(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
-			return err
-		}
-		if tables != 0 {
-			return errNotOurs
-		}
-		if _, err := q.Exec(ctx, schema+copiesSchema); err != nil {
-			return err
-		}
-		_, err := q.Exec(ctx, `PRAGMA user_version = `+strconv.Itoa(Version))
+// prepare makes the tables in a file that has none, and converts one of an earlier
+// version.
+func (s *State) prepare(ctx context.Context, steps convert.Steps) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
-	})
+	}
+	if _, err := steps.Do(ctx, tx); err != nil {
+		tx.Rollback()
+		return refused(err)
+	}
+	return tx.Commit()
+}
+
+// refused is an error of steps as this package says it.
+func refused(err error) error {
+	switch {
+	case errors.Is(err, ErrVersion):
+		return err
+	case errors.Is(err, convert.ErrNoVersion):
+		return errNotOurs
+	case errors.Is(err, convert.ErrNewer), errors.Is(err, convert.ErrOlder):
+		return fmt.Errorf("%w: %w", ErrVersion, err)
+	}
+	return err
 }
 
 // Close closes the file.

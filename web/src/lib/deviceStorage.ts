@@ -9,6 +9,7 @@ import type {
   DeviceStorage,
   DeviceStorageKeeping,
   DeviceStorageKept,
+  DeviceStorageOther,
   DeviceStorageSpace,
 } from '@/api/types'
 import { clearFiles, keepFilesBy, noteEngine } from './openedFiles'
@@ -103,6 +104,8 @@ export interface Kind extends Amount {
     | 'pages'
     | 'localAttachments'
     | 'versions'
+    // What other accounts left on this device (components/settings/storage/OthersRow).
+    | 'others'
     // The server's (`cloudKinds`).
     | 'content'
     | 'cloudAttachments'
@@ -126,11 +129,13 @@ export function accountKinds(
   opened: number,
   local: DeviceStorage | null | undefined | 'waiting',
   files = 0,
+  // What other accounts left: there is a row of it, however small.
+  others?: Amount,
 ): Kind[] {
   if (storage === 'waiting') return [{ id: 'spaces', ...WAITING }]
   const engine = (id: 'spaces' | 'onlyHere', of: (s: DeviceStorage) => Amount): Kind[] =>
     storage === null ? [] : [{ id, ...(storage ? of(storage) : UNAVAILABLE) }]
-  return shown([
+  const kinds = shown([
     ...engine('spaces', (s) => summed(s, 'bytes', s.base)),
     { id: 'attachments', ...attachments(storage, files) },
     { id: 'opened', ...known(opened) },
@@ -139,6 +144,18 @@ export function accountKinds(
       ? []
       : [{ id: 'local' as const, ...(local === 'waiting' ? WAITING : local ? localTotal(local) : UNAVAILABLE) }]),
   ])
+  return others ? [...kinds, { id: 'others', ...others }] : kinds
+}
+
+/**
+ * What other accounts left: their folders and, `texts` bytes, what they did not send. A folder whose size is not known
+ * yet is waited for while it is being measured.
+ */
+export function othersAmount(folders: DeviceStorageOther[], texts: number, storage: DeviceStorage): Amount {
+  const size = folders.reduce((n, x) => n + (x.bytes ?? 0), texts)
+  if (folders.every((x) => x.bytes !== undefined)) return known(size)
+  if (storage.measuring) return storage.measured === 0 || size === 0 ? WAITING : known(size)
+  return size === 0 ? UNAVAILABLE : { size, partial: true }
 }
 
 // Everything of a local place, as one amount.

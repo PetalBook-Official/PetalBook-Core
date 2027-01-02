@@ -60,12 +60,17 @@ func (e *Engine) routes() http.Handler {
 		localapi.WriteJSON(w, http.StatusOK, e.State().View())
 	})
 	mux.HandleFunc("GET /api/copies/{space}/unsent", e.unsent)
+	mux.HandleFunc("GET /api/copies/{space}/unsent/item", e.difference)
+	mux.HandleFunc("POST /api/copies/{space}/unsent/seen", e.seen)
+	mux.HandleFunc("GET /api/unsent", e.rest)
+	mux.HandleFunc("POST /api/unsent/seen", e.seen)
 	mux.HandleFunc("POST /api/copies/{space}/settle", e.settle)
 	mux.HandleFunc("POST /api/copies/{space}/aside", e.aside)
 	mux.HandleFunc("POST /api/copies/{space}/saved", e.saved)
 	mux.HandleFunc("GET /api/storage", e.storage)
 	mux.HandleFunc("DELETE /api/storage/attachments", e.clearAttachments)
 	mux.HandleFunc("PUT /api/storage/attachments", e.limitAttachments)
+	mux.HandleFunc("DELETE /api/storage/others/{id}", e.deleteOther)
 	for _, p := range []string{"/", "/api/spaces/{space}/{rest...}"} {
 		mux.HandleFunc(p, e.others)
 	}
@@ -108,6 +113,28 @@ func (e *Engine) onlineOnly(w http.ResponseWriter, r *http.Request) {
 func (e *Engine) unsent(w http.ResponseWriter, r *http.Request) {
 	if u, ok := e.left(w, r); ok {
 		localapi.WriteJSON(w, http.StatusOK, u)
+	}
+}
+
+// difference answers GET /api/copies/{space}/unsent/item. It only looks.
+func (e *Engine) difference(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, path := q.Get("page"), q.Get("path")
+	if len(q["page"])+len(q["path"]) != 1 || page+path == "" {
+		localapi.WriteError(w, http.StatusBadRequest, "invalid", "Name either a page or a path.")
+		return
+	}
+	d, err := e.copies.Difference(r.Context(), r.PathValue("space"), page, path)
+	switch {
+	case errors.Is(err, copies.ErrNoCopy):
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+	case errors.Is(err, copies.ErrNotUnsent):
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "Nothing of it is unsent.")
+	case err != nil:
+		e.opt.Logger.Error("a difference of what is not sent cannot be read", "space", r.PathValue("space"), "error", err)
+		localapi.WriteError(w, http.StatusInternalServerError, "internal", "What is not sent cannot be read.")
+	default:
+		localapi.WriteJSON(w, http.StatusOK, d)
 	}
 }
 
@@ -157,6 +184,42 @@ func (e *Engine) left(w http.ResponseWriter, r *http.Request) (copies.Unsent, bo
 		localapi.WriteError(w, http.StatusInternalServerError, "internal", "What is not sent cannot be read.")
 	}
 	return u, err == nil
+}
+
+// Remaining is the answer to GET /api/unsent.
+type Remaining struct {
+	Files int    `json:"files"`
+	Seen  string `json:"seen"`
+}
+
+// rest answers GET /api/unsent: what is unsent of spaces that are in no list.
+func (e *Engine) rest(w http.ResponseWriter, r *http.Request) {
+	n, seen, err := unlisted(e.root, e.copies)
+	if err != nil {
+		e.opt.Logger.Error("what is there of spaces that are not known cannot be read", "error", err)
+		localapi.WriteError(w, http.StatusInternalServerError, "internal", "What is not sent cannot be read.")
+		return
+	}
+	e.copies.Readable(r.Context(), copies.Rest)
+	localapi.WriteJSON(w, http.StatusOK, Remaining{n, seen})
+}
+
+// seen answers POST /api/copies/{space}/unsent/seen, and without a space that of
+// rest: the person was shown this, and wants it deleted.
+func (e *Engine) seen(w http.ResponseWriter, r *http.Request) {
+	var in copies.Seen
+	if !localapi.ReadJSON(w, r, &in, false, 1<<12) {
+		return
+	}
+	if in.Unknown == (in.Mark != "") {
+		localapi.WriteError(w, http.StatusBadRequest, "invalid", "Say either what was shown or that nothing is known.")
+		return
+	}
+	if err := e.copies.Agree(r.Context(), r.PathValue("space"), in); err != nil {
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+		return
+	}
+	localapi.WriteJSON(w, http.StatusOK, struct{}{})
 }
 
 // settle answers POST /api/copies/{space}/settle. What it says of the space is

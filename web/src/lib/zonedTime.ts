@@ -69,12 +69,12 @@ export function zonedInstant(
   zone: string = browserZone(),
 ): number {
   const naive = Date.UTC(y, m - 1, d, h, min)
-  let guess = naive - offsetMinutes(naive, zone) * 60_000
-  // The offset at the guess may differ from the one at the naive moment around a change of the clock: settle on it.
-  guess = naive - offsetMinutes(guess, zone) * 60_000
-  const p = partsOf(guess, zone)
-  if (p.h !== h || p.min !== min) guess = naive - offsetMinutes(guess - DAY, zone) * 60_000
-  return guess
+  // Of the offsets on either side of a change of the clock the earlier one comes first, as the server reads it.
+  const by = (offset: number) => ({ at: naive - offset * 60_000, offset })
+  const before = by(offsetMinutes(naive - DAY, zone))
+  if (offsetMinutes(before.at, zone) === before.offset) return before.at
+  const after = by(offsetMinutes(naive + DAY, zone))
+  return offsetMinutes(after.at, zone) === after.offset ? after.at : before.at
 }
 
 export const pad = (n: number) => String(n).padStart(2, '0')

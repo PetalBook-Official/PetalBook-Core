@@ -6,7 +6,8 @@ import { to } from '@/i18n/onboard'
 import { useRepoGuide, type RepoStepId } from './useRepoGuide'
 
 // The steps of connecting one's own repository, one after another: why, what to click, what to authorize, and where to
-// get help. The step to take now has its button; the ones before it are ticked, the ones after wait. Used by the
+// get help. The step to take now has its button; the ones before it are ticked, the ones after wait. The sync settings are
+// always to be opened from here: a repository by its address needs no connected account. Used by the
 // guide's dialog and by the tour's repository step.
 export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
   const g = useRepoGuide()
@@ -81,8 +82,13 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
                     </p>
                     <p className="text-muted-foreground">{t.what}</p>
                     {t.authorize && <p className="text-muted-foreground">{t.authorize}</p>}
-                    {now && t.action && t.section && (
-                      <Button size="sm" className="mt-1 pb-fade" onClick={() => go(t.section!)}>
+                    {(now || s.id === 'repo') && t.action && t.section && (
+                      <Button
+                        size="sm"
+                        variant={now ? 'default' : 'outline'}
+                        className="mt-1 pb-fade"
+                        onClick={() => go(t.section!)}
+                      >
                         {t.action}
                       </Button>
                     )}

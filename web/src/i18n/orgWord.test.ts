@@ -42,11 +42,6 @@ const allowed: { path: RegExp; text: RegExp; why: string }[] = [
     text: /Entra 租户|签发令牌的租户|Entra tenant|the tenant that issued it/g,
     why: 'a Microsoft Entra tenant (a Microsoft directory), not a PetalBook organization',
   },
-  {
-    path: /^tenants\.settings\.helps\.captcha\.contexts$/,
-    text: /\(\?tenant=\)/g,
-    why: 'the URL parameter a form is opened with, which the administrator may need to type',
-  },
 ]
 const used = new Set<number>()
 
@@ -197,12 +192,14 @@ describe('what the organization messages say', () => {
   })
 
   it('names the switch by its title', () => {
-    expect(zh.tenancy.title).toBe('多个组织')
-    expect(en.tenancy.title).toBe('Multiple organizations')
+    expect(zh.tenancy.title).toBe('允许有多个组织')
+    expect(en.tenancy.title).toBe('Allow multiple organizations')
+    expect(zh.settings.names['features.tenancy']).toBe(zh.tenancy.title)
+    expect(en.settings.names['features.tenancy']).toBe(en.tenancy.title)
     for (const s of [zh.settings.errors.needs_tenancy, zh.settings.helps['features.orgCreation'], apiZh.needs_tenancy])
-      expect(s).toContain('「多个组织」开关')
+      expect(s).toContain('「允许有多个组织」开关')
     for (const s of [en.settings.errors.needs_tenancy, en.settings.helps['features.orgCreation'], apiEn.needs_tenancy])
-      expect(s).toContain('the "Multiple organizations" switch')
+      expect(s).toContain('the "Allow multiple organizations" switch')
     for (const s of [JSON.stringify(zh), JSON.stringify(apiZh)]) expect(s).not.toContain('多组织')
     expect(JSON.stringify(en)).not.toMatch(/the organizations switch/)
   })
@@ -263,9 +260,19 @@ describe('the source of the web app has no British spelling', () => {
       why: "a job's and a join request's state is the server's value `cancelled` until the server piece renames it",
     },
     {
-      file: /^src\/(components\/admin\/JoinRequests\.tsx|i18n\/(domains|manage|siteStorage)\/(en-US|zh-CN)\.ts)$/,
+      file: /^src\/(components\/admin\/(JoinRequests|JobsPanel)\.tsx|i18n\/(domains|manage|siteStorage|systemStatus)\/(en-US|zh-CN|zh-TW)\.ts)$/,
       text: /\bcancelled(?=: )/g,
       why: "a table that is read by the state of a join request or a job (its tone, its label) has the server's `cancelled` as a key",
+    },
+    {
+      file: /^src\/api\/(types|ownMoves|ownMoves\.test|fixtures\/data\/ownMoves)\.tsx?$/,
+      text: /\bcancelled(?=:)|(?<=\bs\.)cancelled\b/g,
+      why: "the count of the canceled moves is the server's field `cancelled`",
+    },
+    {
+      file: /^src\/components\/ownmoves\//,
+      text: /(?<=\bsummary\.)cancelled\b|\bcancelled(?=: 0\b)/g,
+      why: "the count of the canceled moves is the server's field `cancelled`",
     },
     {
       file: /^src\/(api|components\/people|lib|components\/settings)\//,

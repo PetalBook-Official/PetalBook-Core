@@ -17,6 +17,10 @@ const BIG = new RegExp(BIG_PATTERN, 'g')
 const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/settings/storage/AutoSections.tsx': { max: 1, why: 'a row of a list: a kind and its time' },
   'components/settings/storage/KindRow.tsx': { max: 1, why: 'a row of a list, the label of its checkbox' },
+  'components/settings/SettingsParts.tsx': {
+    max: 2,
+    why: 'the row of one setting: rows that follow each other keep the tap areas of their switches apart, and the row that is pressed as a whole',
+  },
   'components/editor/BubbleToolbar.tsx': { max: 1, why: 'the address field of the link bubble' },
   'components/layout/SpaceMenu.tsx': {
     max: 5,
@@ -48,7 +52,6 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 3,
     why: 'the welcome on a phone fills the screen: its two large buttons at the bottom, as the owner asked, and the line at the top',
   },
-  'components/settings/LocalRemote.tsx': { max: 1, why: 'label rows of radios' },
   'components/admin/reports/CloseDialog.tsx': { max: 1, why: 'label rows of checkboxes' },
   'components/admin/ReportsPanel.tsx': { max: 1, why: 'the two lines of a table cell, which clips a larger tap area' },
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
@@ -75,10 +78,9 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 1,
     why: "the wide sign-in buttons: 44 px for a mouse too, as the brands' guidelines ask, and not less on a touch screen",
   },
-  'components/todos/ReminderPicker.tsx': {
-    max: 2,
-    why: 'the label row of the email checkbox, and the rows of the quick picks',
-  },
+  'components/todos/TodosPage.tsx': { max: 1, why: 'the line a to-do is added in, which holds its two buttons' },
+  'components/todos/ReminderFields.tsx': { max: 1, why: 'the label row of the email checkbox' },
+  'components/ui/date-grid.tsx': { max: 1, why: 'the days of a month, side by side with no room between them' },
   'pages/auth/LoginPage.tsx': {
     max: 1,
     why: 'the row that shows the address in place of its field: as tall as the fields of the same card',

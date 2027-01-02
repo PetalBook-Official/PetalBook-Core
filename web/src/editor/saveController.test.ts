@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
-import type { DraftInput, DraftReceipt, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
+import type { DraftInput, DraftReceipt, MergeAttribution, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
 import {
   applyFields,
   cleanFields,
@@ -16,8 +16,8 @@ import {
   waitForSaves,
   type ConflictInfo,
   type Draft,
-  type Merge,
 } from './saveController'
+import { toldByAll } from './saveController'
 import { saveHeaderKeys } from './headerSave'
 
 const ID = '01JD3K8Q7Z'
@@ -80,8 +80,7 @@ export function setup(
   const onCommitted = vi.fn<(p: Page) => void>()
   const onExternalChange = vi.fn<(p: Page) => void>()
   const onStored = vi.fn<(id: string, stored: { meta: PageMeta; body: string }) => void>()
-  const onMerge = vi.fn<(m: Merge) => void>()
-  const onSavedOn = vi.fn<(from: string, rev: string) => void>()
+  const onMerge = vi.fn<(by: MergeAttribution | undefined) => void>()
   const read = vi.fn(() => current)
   const c = new SaveController({
     page: start,
@@ -94,7 +93,6 @@ export function setup(
     onStored,
     onExternalChange,
     onMerge,
-    onSavedOn,
     normalizeBody: opts.normalizeBody,
     reachable: opts.reachable,
     random: opts.random ?? (() => 0),
@@ -137,7 +135,6 @@ export function setup(
     onStored,
     onExternalChange,
     onMerge,
-    onSavedOn,
     read,
     setContent: (d: Partial<Draft>) => (current = { ...current, ...d }),
   }
@@ -710,6 +707,18 @@ describe('after a failure that another try can change', () => {
     expect(t.api.commit).toHaveBeenCalledTimes(2)
   })
 
+  it('what only an update of the app opens is not tried again', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    void t.c.commit()
+    await t.settle()
+    const asked = t.calls.length
+    t.calls.at(-1)!.reject(new ApiError(503, 'newer', ''))
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(t.calls).toHaveLength(asked)
+    expect(t.c.hasUnsaved()).toBe(true)
+  })
+
   describe('a version that fails, while drafts work', () => {
     const versionFailing = async (t: T, times: number, e: () => unknown = fault) => {
       t.edit({ title: 'A' })
@@ -1062,6 +1071,21 @@ describe('after a failure that another try can change', () => {
   })
 })
 
+describe('whose changes several merges brought in', () => {
+  const who = (...names: string[]) => names.map((name, i) => ({ name, at: `2026-11-21T08:3${i}:00Z` }))
+
+  // One answer lists each person once: a name that stands twice in it is two people.
+  it('does not take two people of one name, told apart by one answer, as one', () => {
+    const all = toldByAll([{ mergedBy: who('周明', '周明') }, { mergedBy: who('周明') }])
+    expect(all!.mergedBy!.map((p) => p.name)).toEqual(['周明', '周明'])
+  })
+
+  it('names a person once who is in more than one answer', () => {
+    const all = toldByAll([{ mergedBy: who('周明') }, { mergedBy: who('暮雪', '周明') }])
+    expect(all!.mergedBy!.map((p) => p.name)).toEqual(['暮雪', '周明'])
+  })
+})
+
 describe('what is told of a merge', () => {
   it('is what the text was on, and what it became', async () => {
     const t = setup()
@@ -1071,7 +1095,7 @@ describe('what is told of a merge', () => {
     await t.answerPut()
     await t.answerCommit({ rev: 'rev3', textRev: 'mine', merged: true })
     expect(t.onExternalChange).toHaveBeenCalledTimes(1)
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev3', own: ['rev3'] })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith(undefined)
   })
 
   it('is told once it is shown, from where the text was before the first of several', async () => {
@@ -1087,7 +1111,7 @@ describe('what is told of a merge', () => {
     await t.settle()
     await t.answerPut()
     await t.answerCommit({ rev: 'rev4', textRev: 'mine2', merged: true })
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev4', own: ['rev3', 'rev4'] })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith(undefined)
   })
 
   it('is told also when the save after the typing was merged with nothing more', async () => {
@@ -1103,7 +1127,7 @@ describe('what is told of a merge', () => {
     await t.answerPut()
     await t.answerCommit({ rev: 'rev4', textRev: 'mine2' })
     expect(t.onExternalChange).toHaveBeenCalledTimes(1)
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev4', own: ['rev3', 'rev4'] })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith(undefined)
   })
 
   it('knows the person’s own save from the one somebody made on top of it', async () => {
@@ -1118,7 +1142,59 @@ describe('what is told of a merge', () => {
     }
     t.last('commit').reject(new ApiError(409, 'conflict', '', theirs, undefined, null))
     await t.settle()
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'zhou', own: ['m1'] })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it.each([
+    ['m1', { mergedBy: [{ name: '周明', at: '2026-11-21T08:30:00Z' }] }],
+    ['later', undefined],
+  ])('names whose changes a save by the server brought in only for the version it made (%s)', async (rev, by) => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ version: 'v1' })
+    t.c.noticeVisible()
+    const mergedBy = [{ name: '周明', at: '2026-11-21T08:30:00Z' }]
+    t.last('get').resolve({
+      ...page({ rev, body: '周\n' }),
+      committed: { version: 'v1', rev: 'm1', textRev: 'mine', merged: true as const, mergedBy },
+    })
+    await t.settle()
+    expect(t.onMerge).toHaveBeenCalledTimes(1)
+    expect(t.onMerge.mock.calls[0][0]).toEqual(by)
+  })
+
+  it('names nobody when the page moved on and no answer says of the draft that is gone', async () => {
+    const t = setup()
+    const mergedBy = [{ name: '周明', at: '2026-11-21T08:30:00Z' }]
+    t.edit({ title: 'A' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut({ version: 'v1' })
+    t.edit({ title: 'AB' })
+    await t.answerCommit({ rev: 'rev3', textRev: 'mine', merged: true, mergedBy })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ version: 'v2' })
+    t.c.noticeVisible()
+    t.last('get').resolve(page({ rev: 'rev4', body: '林\n' }))
+    await t.settle()
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it('names those of both saves, each once, when it is shown after the second', async () => {
+    const t = setup()
+    const who = (...names: string[]) => names.map((name) => ({ name, at: '2026-11-21T08:30:00Z' }))
+    t.edit({ title: 'A' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    t.edit({ title: 'AB' })
+    await t.answerCommit({ rev: 'rev3', textRev: 'mine', merged: true, mergedBy: who('周明') })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    await t.answerCommit({ rev: 'rev4', textRev: 'mine2', merged: true, mergedBy: who('暮雪', '周明') })
+    expect(t.onMerge.mock.calls).toEqual([[{ mergedBy: who('暮雪', '周明') }]])
   })
 
   it('is told also when the server saved the draft with nothing to merge, and somebody saved after it', async () => {
@@ -1134,7 +1210,7 @@ describe('what is told of a merge', () => {
     }
     t.last('commit').reject(new ApiError(409, 'conflict', '', theirs, undefined, null))
     await t.settle()
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'zhou', own: ['m1'] })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith(undefined)
   })
 
   it('is told once: a later change of somebody’s is no second merge', async () => {
@@ -1162,13 +1238,11 @@ describe('what is told of a merge', () => {
     await t.settle()
     await t.answerPut()
     await t.answerCommit({ rev: 'm1', textRev: 'mine', merged: true })
-    expect(t.onSavedOn).not.toHaveBeenCalled()
     t.edit({ title: 'AB' })
     void t.c.commit()
     await t.settle()
     await t.answerPut()
     await t.answerCommit({ rev: 'm2' })
-    expect(t.onSavedOn).toHaveBeenCalledExactlyOnceWith('m1', 'm2')
     expect(t.onMerge).toHaveBeenCalledTimes(1)
   })
 
@@ -1182,7 +1256,7 @@ describe('what is told of a merge', () => {
       page({ rev: 'rev2', draft: serverDraft({ version: 'v2', baseRev: 'rev2', merged: true, textRev: 'x' }) }),
     )
     await t.settle()
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev2', own: [] })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith(undefined)
   })
 })
 

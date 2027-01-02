@@ -1,0 +1,149 @@
+{
+  "groups": {
+    "shares": "New share or invitation",
+    "reminders": "To-do reminder",
+    "account": "Account and security notice",
+    "announcements": "Urgent announcement",
+    "results": "New notification"
+  },
+  "details": {
+    "invite": [
+      "{by} added you to “{space}”",
+      "Added to the space “{space}”"
+    ],
+    "invite:invited": [
+      "{by} invites you to the space “{space}”"
+    ],
+    "page_shared": [
+      "{by} shared “{title}” with you",
+      "{by} shared “Untitled page” with you",
+      "{byUsername} shared “{title}” with you",
+      "{byUsername} shared “Untitled page” with you"
+    ],
+    "page_shared:invited": [
+      "{by} shared a page with you",
+      "{byUsername} shared a page with you"
+    ],
+    "join_approved": [
+      "Joined the organization {tenant}"
+    ],
+    "mention": [
+      "You were mentioned in a page"
+    ],
+    "password_set": [
+      "{by} set a temporary password for you",
+      "Temporary password set"
+    ],
+    "account_changed": [
+      "{by} changed your account",
+      "Account details changed"
+    ],
+    "email_released": [
+      "Email address “{email}” moved to another account"
+    ],
+    "viewed_as": [
+      "{by} viewed the app as you",
+      "An administrator viewed the app as you"
+    ],
+    "viewed_as:pending": [
+      "{by} asked to view the app as you"
+    ],
+    "emergency_signin": [
+      "{name} entered with an emergency account",
+      "{username} entered with an emergency account"
+    ],
+    "emergency_unready": [
+      "{name} is no longer a usable emergency account",
+      "{username} is no longer a usable emergency account"
+    ],
+    "emergency_action": [
+      "{name} changed sign-in with emergency access",
+      "{username} changed sign-in with emergency access"
+    ],
+    "account_deletion_canceled": [
+      "Account deletion canceled"
+    ],
+    "app_disconnected": [
+      "Third-party apps can no longer use “{space}”",
+      "An administrator disconnected your apps or tokens"
+    ],
+    "offline_copy_removal": [
+      "The offline copy of “{name}” is to be removed",
+      "An offline copy is to be removed"
+    ],
+    "moderation_notice": [
+      "An administrator took action on “{title}”"
+    ],
+    "moderation_notice:overturned": [
+      "The decision on “{title}” was withdrawn"
+    ],
+    "announcement": [
+      "{title}"
+    ],
+    "sync:event=failed": [
+      "The sync of “{space}” has a problem"
+    ],
+    "sync:event=ok": [
+      "The sync of “{space}” works again"
+    ],
+    "space_taken_over": [
+      "{by} took over “{space}”"
+    ],
+    "space_transferred": [
+      "{by} transferred “{space}”"
+    ],
+    "space_refetched": [
+      "“{space}” was fetched again from its remote repository"
+    ],
+    "link_reauth": [
+      "The {name} account needs to be connected again",
+      "The {provider} account needs to be connected again"
+    ],
+    "domain_lapsed": [
+      "{domain} is no longer verified"
+    ],
+    "join_requested": [
+      "{name} asks to join",
+      "{username} asks to join"
+    ],
+    "publishing_taken_down": [
+      "The public pages of “{space}” were taken down"
+    ],
+    "publishing_failed": [
+      "“{space}” could not be published to GitHub Pages"
+    ],
+    "pages_left_on_github": [
+      "Pages are still on GitHub: {repository} ({branch})"
+    ],
+    "attachments_auto_removed": [
+      "Attachments cleaned up in {space}"
+    ],
+    "space_moved_tenant": [
+      "“{space}” was moved from {from} to {to}"
+    ],
+    "space_moved_tenant:removed": [
+      "“{space}” was moved from {from} to {to}; you no longer have access"
+    ],
+    "tenant_merged": [
+      "{from} was merged into {to}"
+    ],
+    "export_ready": [
+      "The export of “{name}” is ready"
+    ],
+    "export_ready:format=account": [
+      "Account data is ready"
+    ],
+    "export_failed": [
+      "The export of “{name}” could not be generated"
+    ],
+    "export_failed:format=account": [
+      "Account data could not be generated"
+    ],
+    "report_closed": [
+      "Your report of “{title}” was reviewed"
+    ],
+    "todo": [
+      "{title}"
+    ]
+  }
+}

@@ -67,7 +67,7 @@ const small = (d: FixtureData) => {
   )
 }
 
-async function open(scene: (d: FixtureData) => unknown = small, path = '/admin/users/usage') {
+async function open(scene: (d: FixtureData) => unknown = small, path = '/admin/statistics/usage') {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', empty: true, data: (d) => void scene(d) },
@@ -192,7 +192,7 @@ describe('the usage overview', () => {
     expect(drawer.textContent).toContain('1.0.0')
     await click($('[data-testid="back"]'))
     await settle(() => document.querySelector('[data-slot="usage-drawer"]') === null, 'closed')
-    expect(locationText()).toContain('/admin/users/usage')
+    expect(locationText()).toContain('/admin/statistics/usage')
   })
 
   it('says that nothing has been counted yet', async () => {
@@ -208,7 +208,7 @@ describe('the usage overview', () => {
     })
     await settle(() => document.body.textContent!.includes(tov.off.title), 'off')
     const link = byText('a', tov.off.link)!
-    expect(link.getAttribute('href')).toBe('/admin/settings/records?category=usage')
+    expect(link.getAttribute('href')).toBe('/admin/statistics/settings?setting=usage.overview')
   })
 
   it('has no tab for an organization’s console or its administrator', async () => {
@@ -217,7 +217,7 @@ describe('the usage overview', () => {
       asTenantAdmin(d)
     }, '/admin/users/all')
     await settle(() => document.body.textContent!.includes(tc.tabs.users.all), 'the users')
-    expect(document.body.textContent).not.toContain(tc.tabs.users.usage)
+    expect(document.body.textContent).not.toContain(tc.tabs.statistics.usage)
   })
 
   it('draws cards on a phone', async () => {

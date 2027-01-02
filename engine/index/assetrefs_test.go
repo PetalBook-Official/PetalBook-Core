@@ -3,6 +3,7 @@ package index
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -154,4 +155,16 @@ func dumpRefs(t *testing.T, x *Index) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func TestWrittenAssetRefsNamesFilesAsThePageWritesThem(t *testing.T) {
+	body := "![a](assets/p/One%20File.png) and <img src=\"assets/p/b c.gif\">\n" +
+		"See assets/p/Notes.txt for details, not https://host/assets/p/x.png or my-assets/p/y.png.\n" +
+		"Again: assets/p/notes.TXT and the folder assets/p/\n" +
+		"```\n![x](assets/p/code.png)\nassets/p/more.png\n```\n"
+	got := WrittenAssetRefs(body, "assets/p/cover.jpg", "")
+	want := []string{"assets/p/One File.png", "assets/p/cover.jpg", "assets/p/b c.gif", "assets/p/Notes.txt"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%q, want %q", got, want)
+	}
 }

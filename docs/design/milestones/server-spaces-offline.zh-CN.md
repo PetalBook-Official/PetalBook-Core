@@ -6,7 +6,7 @@
 [native-sign-in.zh-CN.md](native-sign-in.zh-CN.md) 核对后，按负责人的决定修订：App 的
 界面在设备上，窗口从不切换位置。引擎部分（切片 E1a 和 E1b）、设备部分（`client/copies`）
 和服务器的大部分已经实现。尚未实现：§1.2 的 Git 路由（带 Git 的设备要等它们）、令牌路由
-中的 `copies=remove` 和 `copies`（§5.2）、`426 client_too_old`、`device_wiped`、§5.6 的
+中的 `copies=remove` 和 `copies`（§5.2）、`device_wiped`、§5.6 的
 指标，以及供管理员使用 `/api/admin/offline-copies` 的页面。本文把
 [apps.md §9.3](../apps.md#93-then-server-spaces-offline-on-desktop)
 变成可以动手构建的计划。设备一侧现在就做；服务器一侧排在 App 登录之后（apps.md §4，
@@ -668,11 +668,10 @@ apply 同样拒绝这些路径（§1.3）。
 ### 4.3 窗口中的在线与离线
 
 窗口不切换位置。已连接时，页面向服务器请求；未连接时，页面向引擎在 `/device/api` 下的
-**账户视图**请求，它只为保留的空间回答，并使用服务器的空间 id。App 何时算作已连接，以及
-能立即把加载缓慢的空间切到副本的"离线使用"按钮，见 apps.md §9.6。
+**账户视图**请求，它只为保留的空间回答，并使用服务器的空间 id。App 何时算作已连接，见
+apps.md §9.6。
 
-- **有服务器草稿的页面，或自上一个文件版本之后又输入过文字的页面，绝不切到副本**，按下
-  "离线使用"之后也一样。它的文字留在窗口的存储中，通过草稿的途径发往服务器，离线时关闭
+- **有服务器草稿的页面，或自上一个文件版本之后又输入过文字的页面，绝不切到副本**。它的文字留在窗口的存储中，通过草稿的途径发往服务器，离线时关闭
   再打开也是如此。否则服务器会提交那份草稿，设备又会在同一基点上提交一份更长的，用户就会
   与自己的文字发生冲突。
 - **刚在此设备上写下的内容立即可见**（`web/src/lib/ownTexts.ts`），不必等设备抓取。有服务器
@@ -973,11 +972,13 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | 名称 | 类型 | 参数 | 结果 | 没有时 |
 |---|---|---|---|---|
 | `copies.list` | 调用 | 无 | `[{space, state, unsent}]` | 隐藏 |
-| `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户。引擎返回 `disk_full`（docs/api.md）时，以 `code: 'disk_full'` 拒绝，页面据此提示腾出空间。其他代码一律视为 `failed` | 隐藏 |
+| `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户；如果此时的内容与用户看到的不同，同样拒绝（docs/api.md，"What a person has deleted"）。引擎返回 `disk_full`（docs/api.md）时，以 `code: 'disk_full'` 拒绝，页面据此提示腾出空间。其他代码一律视为 `failed` | 隐藏 |
 | `copies.changed` | 事件 | `{space, state}`，发给该账户的每个窗口；不带成员时与引擎本身有关：引擎已恢复，或一直没有恢复 | | |
 | `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
 | `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |
 | `account.signOut.cancel` | 调用 | 无 | 无，立即返回。正在进行的 `account.signOut` 以 `code: 'canceled'` 结束，用户仍保持登录；如果已开始删除，则照常完成 | 外壳退出登录期间，“停止”不可用 |
+| `account.signOut.everything` | 仅列出 | | 外壳接受 `account.signOut` 的 `everything`（apps.md §7.2） | 数据库损坏的账户留在设备上 |
+| `account.signOut.leave` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'leave'`（apps.md §7.2） | 设备上有更新版本应用的内容时，更新应用之前不能退出登录 |
 | `engine.restart` | 调用 | 无 | 无；一直没有恢复的引擎重新可用后返回，未能恢复时拒绝 | 横条中没有“重新启动” |
 | `copies.export` | 调用 | `{space}` | 无；该空间未发送的更改和保留在空间之外的文字已保存为文件，位置由用户选择。用户没有选择时以 `code: 'canceled'` 拒绝，失败时以其他代码拒绝 | 页面不提示保留在空间之外的文字 |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |
@@ -989,7 +990,8 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
   `fetch`。
 - 使用引擎的页面在 `account.signOut` 中带 `changes`。`send`：没有剩余的更改，如果有，外壳
   以 `code: 'unsent'` 拒绝。`export`：外壳先把更改保存为文件，未完成时拒绝。`discard`：
-  用户选择删除它们。收到 `unsent` 后，页面会再次询问用户，即使它自己没有找到任何内容：App
+  用户选择删除它们；如果此时的内容与用户看到的不同，外壳以 `code: 'unsent'` 拒绝。每次收到
+  `unsent` 后，页面都会再次询问用户，即使它自己没有找到任何内容：App
   中可能有不在列表中的空间的文字。网络没有任何进展时，`send` 可能需要几分钟，因此用户可以
   结束它（`account.signOut.cancel`），与之前的发送一样。
 - 保留空间的更改无法在退出登录后留下，因为空间会随之移除。询问中会说明这一点，不再为它们显示
@@ -1093,7 +1095,7 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 
 - **设备一侧建立在个人令牌上，不等待登录。** 在服务器上，S1 和 S2 排在 A4 之后。那里的
   顺序是：A2、A3、B1、A4、S1、S2。
-- **App 自己对它的使用**随 DS4 到来：登录后第一个页面的开关、"离线使用"、`copies.*` 与
+- **App 自己对它的使用**随 DS4 到来：介绍中的开关、`copies.*` 与
   `net.changed`，以及在同一个窗口中使用服务器和副本（§4.3）。
 - **与 C1、W1、W2、S1、S2 共用文件的分支已经合并**：删除自己的账户和先填地址的登录
   （Core #206、Server #331），以及待办提醒（Core #207、Server #333）。

@@ -5,6 +5,7 @@ import { checksEn } from './checks/en-US.ts'
 import { checksZhCN } from './checks/zh-CN.ts'
 import type { ChecksMessages } from './checksTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { ChecksMessages }
-export const ct: ChecksMessages = pick({ 'en-US': checksEn, 'zh-CN': checksZhCN })
+export const ct: ChecksMessages = pick({ 'en-US': checksEn, 'zh-CN': checksZhCN, 'zh-TW': zhTW.checksZhTW })

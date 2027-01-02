@@ -25,6 +25,7 @@ import type { EditMode } from '@/source/editMode'
 export function PageActions({
   id,
   readOnly,
+  why,
   versions = true,
   over = false,
   bell,
@@ -44,6 +45,8 @@ export function PageActions({
   id: string
   // (undefined: not known yet. Nothing is said of it then.)
   readOnly: boolean | undefined
+  // Why it is read only, where that is not the space's doing.
+  why?: string
   // Saving a version is not refused.
   versions?: boolean
   // Something is open over the page (its history): the star alone stays.
@@ -58,7 +61,8 @@ export function PageActions({
   backlinksOpen?: boolean
   // Absent in a peek.
   onBacklinks?: () => void
-  onHistory: () => void
+  // Absent where the caller does not see the history.
+  onHistory?: () => void
   // A pointer or the focus reaches the button of the history.
   onNearHistory?: () => void
   canSave: boolean
@@ -80,7 +84,7 @@ export function PageActions({
           onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
           className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px]`}
         >
-          <span className="inline-flex items-center gap-1 text-xs" title={t.permissions.readOnlyNote}>
+          <span className="inline-flex items-center gap-1 text-xs" title={why ?? t.permissions.readOnlyNote}>
             <Lock className="size-3.5" />
             {t.permissions.readOnly}
           </span>
@@ -108,18 +112,20 @@ export function PageActions({
                 <Link2 />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              onClick={onHistory}
-              onPointerEnter={onNearHistory}
-              onFocus={onNearHistory}
-              title={t.history.openHint}
-              aria-label={t.history.open}
-              className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
-            >
-              <History />
-              <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
-            </Button>
+            {onHistory && (
+              <Button
+                variant="ghost"
+                onClick={onHistory}
+                onPointerEnter={onNearHistory}
+                onFocus={onNearHistory}
+                title={t.history.openHint}
+                aria-label={t.history.open}
+                className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
+              >
+                <History />
+                <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
+              </Button>
+            )}
             {readOnly === false && versions && (
               <Button
                 variant="ghost"

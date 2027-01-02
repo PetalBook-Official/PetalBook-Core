@@ -75,6 +75,15 @@ describe('the image popover fields', () => {
     await f.done()
   })
 
+  it('refuse an address with a scheme that no picture has, and keep the old one', async () => {
+    const f = await open()
+    await f.type(f.input('地址'), 'javascript:alert(1)')
+    await f.key(f.input('地址'), 'Enter')
+    expect(attrs(f.editor).src).toBe('/assets/01HX/x.png')
+    expect(f.host.textContent).toContain('无法使用此地址')
+    await f.done()
+  })
+
   it('apply the address on leaving the field', async () => {
     const f = await open()
     await f.type(f.input('地址'), '/assets/01HX/y.png')

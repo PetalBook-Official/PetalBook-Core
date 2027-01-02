@@ -4,12 +4,11 @@
 
 状态：构建设计，2026-12-22 对照代码和 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md) 核对后，按所有者“应用在自己的窗口内登录”的决定修订。服务器上用 Web 自身方式登录的部分已经实现：`signin` 与 `finish`（§4.2）、刷新与 `/oauth/revoke`、§7.1 的设置项，以及 §6.3 中不涉及删除数据的各种结束。还已实现：在手机端和桌面端的应用中通过提供方或单点登录来登录（§4.3），补充某组织的登录凭证与再次登录（§5.5），从应用中关联用于登录的提供方，`POST /api/app/session`（§9.5），§9.1 的文件，以及各调用在 Web 一侧的实现（apps.md §7.2）。A8 中的约定（api.md）、Web 一侧和 `/account/delete` 页面已经实现。尚未实现：
 
-- 从应用中连接仓库，以及 Apple 自己的登录面板、令牌与通知（A8：服务器和应用）；
+- 从应用中连接仓库，以及 iOS 应用中 Apple 自己的登录面板（A8；服务器部分已经实现，包括令牌与通知）；
 - 桌面外壳一侧的全部内容（§12）；
 - 本人的设备列表（§6.2、§9.7），包括达到 20 台上限时的列表；在此之前，用户在应用中退出登录，或在所有位置退出登录；
 - 删除设备上的数据及其回执（§6.4），以及 §9.6 的接口；
-- §6.5 的通知与邮件，以及其中的 `app_access_refused` 审计记录；
-- `426 client_too_old`。
+- §6.5 的通知与邮件，以及其中的 `app_access_refused` 审计记录。
 
 已实现的接口与响应见 docs/api.md 的 “The sign-in of an app, and the copies an organization sees”。本文把 [apps.md §8](../apps.md#8-sign-in-for-native-clients) 细化为可以直接构建的方案，本文更具体之处以本文为准。§6（桌面外壳）、§7（桥接）和 §11（安全要点）继续有效。先做桌面端；手机端使用同一个页面和同一套服务器约定，只是从浏览器返回的方式不同（§4.3）。工作顺序见 §15。
 
@@ -53,14 +52,14 @@
 
 此事已定（所有者 2026-11-23 决定，2026-12-21 重申）。
 
-- **官方构建连接什么。** 官方构建（应用商店、安装程序、更新源）只登录官方服务器并与之同步（计划为 `https://app.petalbook.app`）。它没有任何设置、输入框、环境变量、命令行参数、深层链接或隐藏开关可以指向别处。深层链接只能打开一个路径（apps.md §11）。
+- **官方构建连接什么。** 官方构建（应用商店、安装程序、更新源）只登录官方服务器并与之同步（计划为 `https://web.petalbook.app`）。它没有任何设置、输入框、环境变量、命令行参数、深层链接或隐藏开关可以指向别处。深层链接只能打开一个路径（apps.md §11）。
 - **如何使用其他服务器。** 想用自己服务器的人，需要克隆开源客户端、修改构建配置后自行编译。官方构建不为此提供帮助。这是所有者提到的 RustDesk 的模式。
 - **官方服务器上的登录方式。** 发送到邮箱的验证码、密码、通行密钥、Google、Apple 和 GitHub。组织还可以加上自己的单点登录。验证码、密码和通行密钥在应用中进行，其他方式在浏览器中进行（§4）。
 - **本地免登录模式在官方构建中保留。** 本地空间和个人自己的仓库不需要账户，也不需要服务器（apps.md §9.2）。首次启动时显示登录，并在旁边以较小的方式提供“不使用账号”（apps.md §6.8）。登录从不是使用应用的前提。
 
 ### 2.1 一个源，其余全部由它推导
 
-服务器源是每个外壳仓库中的一个构建时常量：`build/server.json`，内容为 `{"origin": "https://app.petalbook.app"}`。它在构建时读取并编译进主进程，运行时从不从磁盘读取，任何设置、参数或链接都不能改变它。其他所有值都由它推导，不单独配置：
+服务器源是每个外壳仓库中的一个构建时常量：`build/server.json`，内容为 `{"origin": "https://web.petalbook.app"}`。它在构建时读取并编译进主进程，运行时从不从磁盘读取，任何设置、参数或链接都不能改变它。其他所有值都由它推导，不单独配置：
 
 | 推导出的值 | 形式 |
 |---|---|
@@ -647,7 +646,7 @@
 - `GET /oauth/clients/{desktop|ios|android}`：第一方客户端的客户端元数据文档，由 `--public-url` 生成：
 
   ```json
-  {"client_id": "https://app.petalbook.app/oauth/clients/desktop",
+  {"client_id": "https://web.petalbook.app/oauth/clients/desktop",
    "client_name": "PetalBook for desktop",
    "redirect_uris": ["http://127.0.0.1/callback", "http://[::1]/callback"],
    "grant_types": ["authorization_code", "refresh_token"],
@@ -728,13 +727,13 @@
 - `POST /api/app/signin`：`{client, deviceName, os, device?}`；返回 `200 {secret, attempt, expires}`。`attempt` 是在浏览器中指明这次登录的 id（§4.3），不是机密。
   - `deviceName`：去除首尾空白后 1–80 个字符，删除控制字符。缺失时使用平台名（“Windows 计算机”）。`os` 必须是该客户端的系统之一。
   - 带应用访问令牌时，它改为发起对一个组织的验证（`tenant`）、一次关联（`link`），两者都没有时则是同一人在该设备上再次登录（§5.5）。
-  - 全站的 `apps.access` 或 `apps.platforms` 不允许时返回 `403 app_refused`，并写入审计记录 `app_access_refused`。`PetalBook-Client` 低于最低版本时返回 `426 client_too_old`（带 `download`，apps.md §10）。
+  - 全站的 `apps.access` 或 `apps.platforms` 不允许时返回 `403 app_refused`，并写入审计记录 `app_access_refused`。`PetalBook-Client` 低于最低版本时返回 `426 client_too_old`（apps.md §10）。
 - `POST /api/app/signin/code`：机密、授权码和 PKCE 校验值（verifier）；创建未完成的会话。`409 signin_failed` 在 `code` 中说明原因。
 - `POST /api/app/signin/finish`：机密和未完成的会话；返回 `200`，带设备和令牌。60 秒内重复调用得到相同的响应。`409 signin_unfinished` 指明还需要什么。
 - `POST /api/app/signin/apple`（A8）：见 §8.1.1 第 5 条。
-- `POST /api/app/session`（应用访问令牌）：返回 `204` 和会话 Cookie，`Max-Age` 为 24 小时。会话带 `client = 'app'`、`grant_id`、`device_id` 和授权的凭证。一份授权最多保留两个，创建第三个时结束最旧的。只有距凭证中的登录时间不超过 10 分钟，会话对二次验证才算新近验证的。`Origin` 或 `Sec-Fetch-Site` 表明来自其他网站的请求返回 `403`。令牌问题照常返回 `401 token_*`，`426 client_too_old` 同上。
+- `POST /api/app/session`（应用访问令牌）：返回 `204` 和会话 Cookie，`Max-Age` 为 24 小时。会话带 `client = 'app'`、`grant_id`、`device_id` 和授权的凭证。一份授权最多保留两个，创建第三个时结束最旧的。只有距凭证中的登录时间不超过 10 分钟，会话对二次验证才算新近验证的。`Origin` 或 `Sec-Fetch-Site` 表明来自其他网站的请求返回 `403`。令牌问题照常返回 `401 token_*`。低于最低版本的应用仍能得到会话，以便显示设备上已有的内容。
 - `GET /api/ping?n=…`：不需要会话；返回 `204`，带 `PetalBook-API: 1` 和 `PetalBook-Ping: n`。每个 `/api` 响应都带前一个响应头。
-- `GET /api/meta` 增加 `publicUrl`、`api`、`clients` 和最低界面版本。
+- `GET /api/meta` 有 `publicUrl`、`api` 和 `clients`；最低界面版本尚未实现。
 - `POST /api/auth/discover` 以及 `email/begin` 转到组织时的响应增加 `organization: {name}`（目前还不发送）。
 
 ### 9.6 从应用看设备
@@ -947,7 +946,13 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 ### 12.7 登录结束后的未发送内容
 
-登录从别处结束时，只存在于该账户存储中的文字仍留在那里，并且不会过期。“请重新登录”页面提供“查看未发送的内容”，它打开 `/app/unsent`：该页面在设备上，不需要会话，也不需要网络；“保存为文件…”生成 Markdown 的 zip 文件。重新登录之后，这些文字按平常的途径发送。只有删除数据（§6.4）才会删除它们。
+登录从别处结束时，只存在于该账户存储中的文字仍留在那里，并且不会过期。它们没有单独的页面（apps.md §6.8），登录页也不显示它们，只显示当时无法保存在任何地方的文字，直到有人复制并关闭它（`RescuedTexts.tsx`）。同一使用者重新登录之后：
+
+- 列表会标出这些页面，能发送的文字按平常的途径发送；
+- 页面已不存在，或本人已无权编辑时，文字会显示给本人，可以复制或放弃；
+- 其他文字留在输入它们的地方，例如快速记录或模板。
+
+其他人登录时，在设备上保存空间的应用把它们计入“设置”中“存储”的“其他账号留下的内容”（apps.md §9.5），不说明属于谁。只有本人选择放弃、那里的按钮、退出登录时的选择（§12.6）或删除数据（§6.4，尚未完成）才会删除它们。
 
 ## 13. 安全审查要点
 
@@ -1036,7 +1041,7 @@ Core（Web），使用模拟桥接：
 - 在外壳中隐藏管理功能，并显示“管理功能在网页上”页面；
 - “设备”一节（列表、当前设备、重命名、退出登录、删除对话框（未同步数量为未知、零、三，以及过时的数量）、再次验证；已被取代的行没有删除操作），在 375 px 和 768 px 下检查；
 - 应用中的登录页：每一步、单点登录步骤在可选和要求两种情况下的样子（§4.4）、过渡及其两个时间限制、减弱动态效果、取消、超时；每个启动提供方的地方都调用 `signin.external`；不加载其他公司的人机验证；
-- `firstView` 的表驱动测试（apps.md §6.8），以及没有会话时的 `/app/unsent`；
+- 应用打开时显示什么（apps.md §6.8），以及登录结束后使用者的文字还留下什么；
 - `app_refused`、`signin_unfinished` 和 `client_too_old` 的两种语言文案。
 
 PetalBook-Desktop（DS2、B1），TypeScript：
@@ -1060,8 +1065,8 @@ PetalBook-Desktop（DS2、B1），TypeScript：
 | **D1** | Core | 本设计、server-spaces-offline.zh-CN.md 和 apps.md，一起修订 | |
 | **F1** | Desktop | apps.md §6.7 | 标题栏的工作 |
 | **A1** | Core | 契约：api.md 中的 §9、类型和模拟；apps.md §7.2 的桥接调用；ping 及其响应头；应用对每种拒绝的处理 | D1、内容审核、丢失输入的修复 |
-| **V1** | Core（Web） | apps.md §6.8 的各页面（登录后第一个页面的开关只画出来）、`firstView`、作为文件的文案与外观、启动提供方的唯一函数、`/app/unsent`。浏览器同样适用：第一步没有单点登录按钮，`/login/sso` 转到 `/login`，§4.4 的单点登录步骤 | D1、内容审核、标题栏的工作；A1 之后做最终检查 |
-| **N1** | Core（Web） | apps.md §9.6 的连接规则（含“离线使用”）、时间限制、故意出错的服务器；浏览器也使用 | 丢失输入的修复；ping 等待 A1 |
+| **V1** | Core（Web） | apps.md §6.8 的各页面（登录后第一个页面的开关只画出来）、启动提供方的唯一函数。浏览器同样适用：第一步没有单点登录按钮，`/login/sso` 转到 `/login`，§4.4 的单点登录步骤 | D1、内容审核、标题栏的工作；A1 之后做最终检查 |
+| **N1** | Core（Web） | apps.md §9.6 的连接规则、时间限制、故意出错的服务器；浏览器也使用 | 丢失输入的修复；ping 等待 A1 |
 | | Core | **发布一个 Core 版本** | A1、V1、N1 |
 | **A2** | Server | 应用授权：三个客户端、关联参数和文件（§2.1）、发起登录、未完成的会话、`finish`、刷新、撤销、只限一个组织的授权、结束设备的共用函数，以及 §10 的全部内容（A8 所需的除外）。MCP 关闭时也能工作 | A1、服务器的内容审核 |
 | **DS2** | Desktop | §12，浏览器途径除外 | F1、上述 Core 版本；针对模拟服务器构建 |

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
-import { byText, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { openLines, byText, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // Settings, Security, "Signed-in devices" (docs/api.md, "Client information").
@@ -66,6 +66,7 @@ describe('the signed-in devices of one’s own account', () => {
     expect(row('s1').textContent).toContain('Firefox')
     expect(row('s1').textContent).toContain(words.current)
     expect(row('s2').textContent).toContain('PetalBook for Windows 1.2.0')
+    await openLines()
     for (const r of rows()) {
       expect(r.textContent).toContain(words.signedIn)
       expect(r.textContent).toContain(words.lastUsed)
@@ -76,8 +77,12 @@ describe('the signed-in devices of one’s own account', () => {
 
   it('says everything that is kept of a sign-in', async () => {
     await open()
-    const text = document.querySelector('[data-slot="devices"]')!.closest('section')!.textContent!
-    expect(text).toContain(words.help)
+    // In the "?" of the heading.
+    await click(
+      document.querySelector('[data-slot="devices"]')!.closest('section')!.querySelector('[data-slot="help-popover"]')!,
+    )
+    await settle(() => document.querySelector('[data-slot="popover-content"]') !== null, 'the help')
+    expect(document.querySelector('[data-slot="popover-content"]')!.textContent).toBe(words.help)
     expect(words.help).toContain('User-Agent')
     expect(words.help).toMatch(/interface build|界面版本/)
     expect(words.help).toMatch(/name of the web client|网页端名称/)
@@ -108,7 +113,8 @@ describe('the signed-in devices of one’s own account', () => {
 
   it('ends one device after asking', async () => {
     await open()
-    await click(row('s2').querySelector('button'))
+    await openLines(row('s2'))
+    await click(row('s2').querySelector('button[aria-label]'))
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     expect(deletes()).toEqual([])
     await confirm(words.end)
@@ -130,7 +136,8 @@ describe('the signed-in devices of one’s own account', () => {
 
   it('says that ending this device signs out here, and can be left', async () => {
     await open()
-    await click(row('s1').querySelector('button'))
+    await openLines(row('s1'))
+    await click(row('s1').querySelector('button[aria-label]'))
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(words.endThisHelp)
     await confirm(t.settings.cancel)

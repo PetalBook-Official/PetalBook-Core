@@ -1,5 +1,5 @@
 // The server's policy is the layered settings (GET /api/admin/settings, PUT /api/admin/settings/{key}); the pages that
-// were once made of their own endpoints (security, storage, the daily text, machine access, tenancy) read and write
+// were once made of their own endpoints (security, storage, the daily text, tenancy) read and write
 // those keys. This module is the one place that knows which key is which: it puts the settings and what is derived
 // into the shape a page shows, and turns what a page changes into the writes, one key each.
 
@@ -11,7 +11,9 @@ import type {
   CaptchaContext,
   CaptchaContextSettings,
   DailyDefault,
+  OwnLevel,
   PutAdminStorage,
+  PutStorageRules,
   Role,
   SecurityBody,
   SecuritySettings,
@@ -20,9 +22,7 @@ import type {
 } from './types'
 
 export const K = {
-  tokens: 'features.tokens',
   assetsOwnExempt: 'storage.assets.ownStorageExempt',
-  mcp: 'features.mcp',
   tenancy: 'features.tenancy',
   passkeys: 'features.passkeys',
   mode: 'signin.mode',
@@ -33,6 +33,7 @@ export const K = {
   lockoutScope: 'signin.lockout.scope',
   perMinute: 'signin.perMinute',
   maxFailures: 'signin.maxFailures',
+  maxAddressFailures: 'signin.maxAddressFailures',
   windowMinutes: 'signin.windowMinutes',
   idleDays: 'sessions.idleDays',
   maxDays: 'sessions.maxDays',
@@ -41,6 +42,9 @@ export const K = {
   remotesRequire: 'storage.remotes.require',
   remotesScope: 'storage.remotes.scope',
   remotesGraceDays: 'storage.remotes.graceDays',
+  assetsSeparate: 'storage.assets.separate',
+  assetsScope: 'storage.assets.scope',
+  assetsGraceDays: 'storage.assets.graceDays',
   localMaxBytes: 'storage.localSpaces.maxBytes',
   hosts: 'storage.hosts',
   siteBudget: 'storage.siteBudget',
@@ -68,13 +72,6 @@ type Lookup = ReturnType<typeof lookup>
 
 const asNumber = (v: unknown, or: number): number => (typeof v === 'number' ? v : or)
 const asNullable = (v: unknown): number | null => (typeof v === 'number' ? v : null)
-
-// --- machine access and tenancy ---
-
-export const machineOf = (list: readonly SiteSetting[]) => {
-  const l = lookup(list)
-  return { tokens: l.value(K.tokens) !== false, mcp: l.value(K.mcp) !== false }
-}
 
 // --- the security page ---
 
@@ -115,8 +112,9 @@ export function securityOf(list: readonly SiteSetting[], b: SecurityBody): Secur
       scope: l.value(K.lockoutScope) as SecuritySettings['lockout']['scope'],
     },
     limits: {
-      perMinute: asNumber(l.value(K.perMinute), 10),
+      perMinute: asNumber(l.value(K.perMinute), 60),
       maxFailures: asNumber(l.value(K.maxFailures), 10),
+      maxAddressFailures: asNumber(l.value(K.maxAddressFailures), 50),
       windowMinutes: asNumber(l.value(K.windowMinutes), 15),
       sessionIdleDays: asNumber(l.value(K.idleDays), 30),
       sessionMaxDays: asNumber(l.value(K.maxDays), 90),
@@ -133,10 +131,18 @@ export function storageOf(list: readonly SiteSetting[], b: AdminStorageBody): Ad
   const require = l.value(K.remotesRequire)
   return {
     remotes: {
-      require: typeof require === 'string' && require !== '' ? require : null,
-      scope: (l.value(K.remotesScope) as 'new' | 'all') ?? 'new',
+      require: typeof require === 'string' && require !== '' ? require : 'any',
+      scope: (l.value(K.remotesScope) as OwnLevel | undefined) ?? 'suggest',
       graceDays: asNumber(l.value(K.remotesGraceDays), 30),
+      from: b.remotes.from,
       since: b.remotes.since,
+    },
+    assets: {
+      separate: l.value(K.assetsSeparate) === true,
+      scope: (l.value(K.assetsScope) as OwnLevel | undefined) ?? 'suggest',
+      graceDays: asNumber(l.value(K.assetsGraceDays), 30),
+      from: b.remotes.assetsFrom,
+      since: b.remotes.assetsSince,
     },
     hosts: {
       allowed: Array.isArray(l.value(K.hosts)) ? (l.value(K.hosts) as string[]) : [],
@@ -148,18 +154,22 @@ export function storageOf(list: readonly SiteSetting[], b: AdminStorageBody): Ad
   }
 }
 
-// The writes a change of the storage policy makes, in the order the server should see them: the requirement before
-// its scope and grace period.
-export function storageWrites(p: PutAdminStorage): SettingStep[] {
-  const out: SettingStep[] = []
-  const put = (key: string, value: unknown) => out.push({ key, value })
-  if (p.remotes) {
-    if ('require' in p.remotes) put(K.remotesRequire, p.remotes.require ?? '')
-    if ('scope' in p.remotes) put(K.remotesScope, p.remotes.scope)
-    if ('graceDays' in p.remotes) put(K.remotesGraceDays, p.remotes.graceDays)
-  }
-  if (p.hosts && 'allowed' in p.hosts) put(K.hosts, p.hosts.allowed)
-  if (p.localSpaces && 'maxBytes' in p.localSpaces) put(K.localMaxBytes, p.localSpaces.maxBytes)
+// Whether this level asks spaces for repositories of their own.
+export const asksForRepositories = (level: OwnLevel | undefined) => level === 'new' || level === 'all'
+
+// One write of the storage rules, which the server takes whole.
+export type StorageStep = SettingStep | { rules: PutStorageRules }
+
+// The writes a change of the storage policy makes: the rules of both levels in one, so that no state on the way is
+// refused or gives anybody a last day; the other settings one each.
+export function storageWrites(p: PutAdminStorage): StorageStep[] {
+  const out: StorageStep[] = []
+  const rules: PutStorageRules = {}
+  if (p.remotes && Object.keys(p.remotes).length) rules.remotes = p.remotes
+  if (p.assets && Object.keys(p.assets).length) rules.assets = p.assets
+  if (rules.remotes || rules.assets) out.push({ rules })
+  if (p.hosts && 'allowed' in p.hosts) out.push({ key: K.hosts, value: p.hosts.allowed })
+  if (p.localSpaces && 'maxBytes' in p.localSpaces) out.push({ key: K.localMaxBytes, value: p.localSpaces.maxBytes })
   return out
 }
 

@@ -8,6 +8,7 @@ import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en-US'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { keepsHeight } from '@/testing/listShrinks'
 import { addPerson, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { UserMenu } from '@/components/layout/UserMenu'
@@ -215,6 +216,8 @@ describe("the console's scope selector", () => {
     await settle(() => items().length === 4, 'the places')
     expect(items().map(label)).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
     expect(document.querySelector('[data-slot="scope-panel"] [role="combobox"]')).not.toBeNull()
+    // In a low window the list gets shorter, and the field stays.
+    expect(keepsHeight(document.querySelector('[data-slot="scope-list"]')!)).toEqual([])
     expect(document.querySelector('[data-slot="scope-hint"]')?.textContent).toBe(tt.scope.selector.searchHint)
     await click(document.body)
     // Entered from a tenant's page: the way back is in the menu.
@@ -377,6 +380,20 @@ describe("the console's scope selector", () => {
       })
     }
     const userButton = () => document.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]')
+    // The menu has the answer, not only the cache: the page is told of it a moment later, and an open menu takes nothing
+    // in. What the menu was drawn with is what is remembered (lib/known).
+    const consoleTold = (offered: boolean) =>
+      settle(
+        () =>
+          Object.entries(localStorage).some(
+            ([key, said]) =>
+              key.startsWith('pb.known.') &&
+              Object.values(JSON.parse(said as string) as Record<string, Record<string, boolean>>).some(
+                (place) => place.console === offered,
+              ),
+          ),
+        'the menu knows of the console',
+      )
 
     it('opens the console in the first tenant they administer, and only that one', async () => {
       await open(
@@ -491,11 +508,12 @@ describe("the console's scope selector", () => {
         d.admin.scopeTenants.push(ids.acme)
       })
       await settle(() => userButton() !== null, 'the user menu')
+      await consoleTold(true)
       await click(userButton())
       await settle(() => adminItem() !== undefined, 'the console item')
 
       await openMenu('/admin', memberOf)
-      await settle(() => m!.requests.some((r) => r.url === '/api/admin/scopes'), 'the scope list asked')
+      await consoleTold(false)
       await settle(() => userButton() !== null, 'the user menu')
       await click(userButton())
       await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
@@ -640,7 +658,7 @@ describe("the console's scope selector", () => {
       await settle(() => document.querySelector('[data-slot="default-settings"]') !== null, 'the note')
       const link = document.querySelector<HTMLAnchorElement>('[data-slot="default-settings"] a')!
       expect(link.textContent).toBe(tt.scope.defaultSettings.link)
-      expect(link.getAttribute('href')!.startsWith('/admin/settings/')).toBe(true)
+      expect(link.getAttribute('href')).toBe('/admin/users/settings')
       // No layer of its own to edit.
       expect(document.getElementById('settings-tenant-heading')).toBeNull()
       expect(m!.requests.some((r) => r.method !== 'GET' && r.url.includes('/settings'))).toBe(false)

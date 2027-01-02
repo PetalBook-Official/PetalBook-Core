@@ -7,6 +7,7 @@ import { tt } from '@/i18n/tenants'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { addPerson, addPlan, addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, settle } from '@/testing/harness'
+import { openRows } from '@/testing/settingsPage'
 import { answer } from '@/testing/question'
 import { openApp, setWidth, where, type PhoneApp } from '@/testing/phoneApp'
 
@@ -246,9 +247,14 @@ describe('the way back to the list', () => {
   })
 
   it('asks first while the page has changes', async () => {
-    await open(() => `${ORG()}/settings`)
-    // The last of the choices of the first setting.
-    const choice = () => [...(document.querySelector('[data-setting-id]')?.querySelectorAll('button') ?? [])].at(-1)
+    await open(() => `${ORG()}/settings?group=users`)
+    await settle(() => document.querySelector('[data-setting-id]') !== null, 'the lines')
+    await openRows()
+    // Its own value in place of the site's, on the first setting that has one.
+    const choice = () =>
+      document.querySelector<HTMLElement>(
+        `[data-slot="setting-row"] [role="switch"][aria-label$="${tt.settings.follow}"]`,
+      )
     await there(choice, 'the settings')
     await click(choice())
     await click(back())

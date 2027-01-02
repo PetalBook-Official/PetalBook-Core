@@ -21,24 +21,30 @@ export interface AdminShape {
   scoped?: boolean
 }
 
+// The pages of the section of organizations; any other word after it is an organization's id.
+export const TENANTS_TABS: readonly string[] = ['tenants', 'plans', 'domains', 'settings']
+
 export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
   home: { tabs: false, content: 'cards', wide: true, actions: false, detail: false },
+  statistics: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
   users: { tabs: true, content: 'table', wide: true, actions: true, detail: false },
   groups: { tabs: false, content: 'table', wide: true, actions: true, detail: false },
   roles: { tabs: false, content: 'table', wide: false, actions: false, detail: false },
   spaces: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
   storage: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
-  exports: { tabs: false, content: 'table', wide: true, actions: false, detail: false },
+  exports: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
   security: { tabs: true, content: 'form', wide: false, actions: false, detail: false },
-  mail: { tabs: false, content: 'steps', wide: false, actions: false, detail: false },
+  mail: { tabs: true, content: 'steps', wide: false, actions: false, detail: false },
+  push: { tabs: false, content: 'form', wide: false, actions: false, detail: false },
   daily: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
+  links: { tabs: true, content: 'table', wide: true, actions: true, detail: false },
   settings: { tabs: true, content: 'settings', wide: true, actions: false, detail: false },
   tenants: { tabs: true, content: 'table', wide: true, actions: true, detail: false },
   audit: { tabs: true, content: 'table', wide: true, actions: true, detail: false },
   reports: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
   announcements: { tabs: false, content: 'table', wide: true, actions: true, detail: false },
-  feedback: { tabs: false, content: 'table', wide: true, actions: false, detail: false },
-  status: { tabs: false, content: 'form', wide: false, actions: false, detail: false },
+  feedback: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
+  status: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
 }
 
 // The page of one person or one tenant: its own header and tabs, then what it shows, in the readable width.
@@ -46,7 +52,23 @@ export const DETAIL_SHAPE: AdminShape = { tabs: true, content: 'cards', wide: fa
 
 // A page of a section that is not what its section's other pages are (the daily text's sources are a table, its settings
 // a form), by `section/page` in the address.
-const PAGE_CONTENT: Record<string, AdminShape['content']> = { 'daily/sources': 'table', 'audit/places': 'form' }
+const PAGE_CONTENT: Record<string, AdminShape['content']> = {
+  'users/settings': 'form',
+  'spaces/settings': 'form',
+  'storage/settings': 'form',
+  'exports/settings': 'form',
+  'statistics/settings': 'form',
+  'security/settings': 'form',
+  'mail/settings': 'form',
+  'links/settings': 'form',
+  'audit/settings': 'form',
+  'reports/settings': 'form',
+  'feedback/settings': 'form',
+  'tenants/settings': 'form',
+  'daily/sources': 'table',
+  'audit/places': 'form',
+  'status/jobs': 'table',
+}
 
 // A section as the console draws it: the strip shows when it has more than one page, and the frame is as wide as its
 // widest page needs.
@@ -65,7 +87,7 @@ export function shapeOfPath(pathname: string): AdminShape {
   const [first, second] = scoped ? parts.slice(2) : parts
   const shape =
     (first === 'user' && second !== undefined) ||
-    (first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second))
+    (first === 'tenants' && second !== undefined && !TENANTS_TABS.includes(second))
       ? DETAIL_SHAPE
       : SECTION_SHAPE[isAdminSection(first) ? first : 'home']
   const content = first !== undefined && second !== undefined ? PAGE_CONTENT[`${first}/${second}`] : undefined

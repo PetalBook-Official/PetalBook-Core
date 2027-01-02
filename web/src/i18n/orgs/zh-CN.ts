@@ -8,13 +8,11 @@ export const orgsZhCN = {
   },
   // The settings section: the organizations a person is in, may join and may make.
   title: '组织',
-  intro: '账号归你个人所有。加入或离开一个组织，只改变你在该组织中的成员关系，不改变你的账号。',
   mine: '我所在的组织',
   none: '你还没有加入任何组织。',
   suspended: '已暂停',
   leave: '离开',
   joinHeading: '可以加入的组织',
-  joinHelp: '这些组织接受你已验证的邮箱地址所在的域名。',
   joinNone: '没有可以加入的组织。',
   via: {
     auto: '使用该邮箱地址直接加入',

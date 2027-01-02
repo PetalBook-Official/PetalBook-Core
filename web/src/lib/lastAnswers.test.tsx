@@ -9,14 +9,18 @@ import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { onboardingKey } from '@/lib/onboarding'
 import { badWire } from '@/testing/badWire'
+import { endConnections, watchConnection } from '@/testing/endedConnection'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { memoryChanges } from '@/testing/memoryChanges'
 import { memoryShelf } from '@/testing/memoryShelf'
 import { ours } from '@/testing/ours'
+import { setWidth } from '@/testing/phoneApp'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
+import { tnav } from '@/i18n/nav'
+import { onButton } from '@/i18n/menuWords'
 
 // An app opens with what is on the device, and never waits for the server (docs/design/apps.md §9.5).
 
@@ -72,6 +76,7 @@ async function start(path = '/') {
   net.asked.length = 0
   const { pace } = await import('@/lib/connection')
   Object.assign(pace, { background: 0, between: 0 })
+  watchConnection((await import('@/api/exchange')).connection)
   const answers = await import('@/lib/lastAnswers')
   answers.useShelf(shelf)
   answers.pacing.settle = 20
@@ -90,8 +95,7 @@ async function stop() {
   ;(await import('@/lib/lastAnswers')).useShelf(null)
   // Nor does it find the server again: React Query is not loaded anew with the app, and its one focusManager would have
   // the next app read everything once more.
-  const { connection } = await import('@/api/exchange')
-  vi.spyOn(connection, 'heard').mockImplementation(() => undefined)
+  endConnections()
   host.remove()
   document.body.innerHTML = ''
   root = undefined
@@ -225,6 +229,67 @@ describe('a start with something on the device', () => {
   }, 40_000)
 })
 
+// "Me" on a phone, whose list of spaces is the one the capsule has.
+describe('the spaces on “Me” without a connection', () => {
+  let realMedia: typeof window.matchMedia
+  beforeEach(() => {
+    realMedia = window.matchMedia
+    setWidth(390, true)
+  })
+  afterEach(() => {
+    window.matchMedia = realMedia
+    vi.unstubAllGlobals()
+  })
+  const page = () => document.querySelector('[data-slot="me-page"]')
+  const section = () =>
+    [...(page()?.querySelectorAll('section') ?? [])].find(
+      (s) => s.querySelector('h2')?.textContent === t.spaces.section,
+    )
+  const names = () => fx.data.spaces.map((s) => s.info.name)
+  const shownThere = () => names().every((n) => section()?.textContent?.includes(n))
+  const enter = (id: string) => click(document.querySelector(`[data-nav="${id}"]`))
+  const LIST = /\/api\/spaces$/
+
+  it('are those of the last answer, after a start and when the connection goes while the app is open', async () => {
+    await visited()
+    net.fault(/./, { kind: 'reset' })
+    await start('/me')
+    await settle(shownThere, 'the spaces', 750)
+    await stop()
+    net.clear()
+    await start(`/s/${main()}`)
+    await home()
+    net.fault(/./, { kind: 'reset' })
+    await enter('me')
+    await settle(shownThere, 'the spaces', 750)
+  }, 60_000)
+
+  it('are waited for while the list is on its way', async () => {
+    await signIn()
+    net.fault(LIST, { kind: 'hang' })
+    await start('/me')
+    await settle(() => section() !== undefined, 'the section', 750)
+    expect(section()!.querySelector('[data-placeholder]')).not.toBeNull()
+    expect(section()!.textContent).not.toContain(onButton(t.spaces.new))
+  }, 40_000)
+
+  it('are not said to be none where no list ever came, and come with another try', async () => {
+    await signIn()
+    net.fault(LIST, { kind: 'reset' })
+    await start('/me')
+    await settle(() => !!section()?.querySelector('[data-slot="error-state"]'), 'why', 750)
+    expect(section()!.textContent).not.toContain(onButton(t.spaces.new))
+    // Nor does New, in the bar.
+    await enter('new')
+    await nap(100)
+    expect(text()).not.toContain(tnav.noSpace)
+    net.clear()
+    await click(section()!.querySelector('[data-slot="error-state"] button'))
+    await settle(shownThere, 'the spaces', 750)
+    expect(section()!.textContent).toContain(onButton(t.spaces.new))
+  }, 40_000)
+})
+
 describe('whose it is', () => {
   it('a session that is refused after such a start leads to the sign-in page, and takes everything away', async () => {
     await visited()
@@ -345,22 +410,20 @@ describe('a page opened before', () => {
     globalThis.fetch = wire
   }, 40_000)
 
-  it('its line stands under the bar of the page, and stays there with the editor', async () => {
+  it('its line is the notice at the top, and stays there with the editor', async () => {
     const id = await visited()
     net.fault(/./, { kind: 'reset' })
     await start(pageAt(id))
-    const line = () => document.querySelector('[data-slot="under-bar"]')
+    const line = () => document.querySelector('[data-top-row][data-slot="kept-bar"]')
     const plain = () => /这是此设备上 .+ 的版本。$/.test(line()?.textContent ?? '')
     await settle(plain, 'the line', 750)
     await settle(() => editor() !== null, 'the page to write on', 750)
-    const bar = () => document.querySelector('header')!
-    expect(bar().compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const before = line()
+    // Still there with the editor in place.
+    expect(plain()).toBe(true)
     net.clear()
     const { connection } = await import('@/api/exchange')
     await act(async () => connection.check(true))
-    expect(line()).toBe(before)
-    await settle(() => !line()?.textContent, 'the line gone', 200)
+    await settle(() => line() === null, 'the line gone', 200)
   }, 40_000)
 
   it('one never opened says that it is not on this device', async () => {

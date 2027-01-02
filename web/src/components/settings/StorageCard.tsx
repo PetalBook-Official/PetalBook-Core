@@ -25,6 +25,7 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
 import { can as may } from '@/lib/access'
+import { attachmentsStay, type StayingFiles } from '@/lib/attachmentPlace'
 import { dayText } from '@/lib/dayText'
 import { CARD_EDGE } from '@/lib/density'
 import { dropKept } from '@/lib/kept'
@@ -40,6 +41,7 @@ import { ManageRemote } from './ManageRemote'
 import { RemoteTrouble } from './RemoteTrouble'
 import { SettingsSection } from './SettingsParts'
 import { choicesFrom, destinationOf, modeOf, rememberMove, repositoryOf } from './storagePlaces'
+import { StartAgainDialog } from './StartAgainDialog'
 
 export function StorageCard({ current }: { current: SpaceInfo }) {
   const remote = useRemote(current.id)
@@ -121,6 +123,7 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
   const openDialog = (which: 'change' | 'manage', by: HTMLButtonElement) => {
     opener.current = by
     setError('')
+    setStay(null)
     if (which === 'change' && stage !== 'own') setStage('list')
     setDialog(which)
   }
@@ -161,14 +164,26 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
   const [error, setError] = useRefusal()
   // What was refused is told by what is under way, and is no longer true once that has ended.
   if (error && active) setError('')
+  // A move that waits for the person's word about the attachments that stay on the server.
+  const [stay, setStay] = useState<(StayingFiles & { to: StorageMode }) | null>(null)
   const go = (to: StorageMode) => {
     setError('')
-    start.mutate(to, {
-      onSuccess: (r) => {
-        if ('job' in r) rememberMove(space, r.job.id, to)
+    start.mutate(
+      { mode: to, ...(stay?.to === to ? { attachments: 'stay' as const } : {}) },
+      {
+        onSuccess: (r) => {
+          if ('job' in r) rememberMove(space, r.job.id, to)
+        },
+        onError: (e) => {
+          const asked = attachmentsStay(e)
+          if (!asked) return setError(moveError(e))
+          // Also one that was tried again from the card: the question is in the dialog.
+          setStay({ ...asked, to })
+          setStage(to)
+          setDialog('change')
+        },
       },
-      onError: (e) => setError(moveError(e)),
-    })
+    )
   }
 
   // What the card tells: the later one of the two, when both ended.
@@ -304,7 +319,15 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
                 job={failed}
                 busy={start.isPending}
                 error={error}
-                onRetry={moveStuck(failed) || !mayMove ? undefined : (by) => (to ? go(to) : openDialog('change', by))}
+                onRetry={
+                  moveStuck(failed) || !mayMove
+                    ? undefined
+                    : (by) => {
+                        if (!to) return openDialog('change', by)
+                        opener.current = by
+                        go(to)
+                      }
+                }
                 onClose={() => {
                   dismissMove(failed)
                   setError('')
@@ -346,11 +369,13 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
         stage={stage}
         setStage={(next) => {
           setError('')
+          setStay(null)
           setStage(next)
         }}
         cooldownHours={current.role === 'owner' ? (effective?.cooldownHours ?? 0) : 0}
         moving={start.isPending}
         error={error}
+        stay={stay && stay.to === stage ? stay : null}
         onMove={go}
         tokenFor={tokenFor}
         typed={typed}
@@ -464,13 +489,15 @@ function ConnectFailed({
   const me = useSession().data?.user?.id
   const retry = useRetryConnect(space)
   const mine = job.madeBy.id === me
-  const again = (by: HTMLButtonElement) =>
-    retry.mutate(undefined, {
+  const [asking, setAsking] = useState(false)
+  const startOver = useRef<HTMLButtonElement>(null)
+  const again = (by: HTMLButtonElement | null, startAgain?: boolean) =>
+    retry.mutate(startAgain, {
       onSuccess: (r) => {
         if (!('job' in r)) toast.success(t.remote.connected)
       },
       onError: (e) => {
-        if (e instanceof ApiError && e.code === 'credential_needed') onTokenNeeded(by)
+        if (e instanceof ApiError && e.code === 'credential_needed') onTokenNeeded(by ?? startOver.current!)
       },
     })
   // A retry that ran and failed has a job of its own, which says why. While the job is still this one, the retry did not
@@ -511,10 +538,22 @@ function ConnectFailed({
             </Button>
           )
         )}
+        {job.startAgain && mine && !tokenNeeded && (
+          <Button
+            ref={startOver}
+            type="button"
+            variant="outline"
+            disabled={retry.isPending}
+            onClick={() => setAsking(true)}
+          >
+            {t.remote.startAgain}
+          </Button>
+        )}
         <Button type="button" variant="outline" disabled={retry.isPending} onClick={onClose}>
           {tm.card.close}
         </Button>
       </div>
+      <StartAgainDialog open={asking} onOpenChange={setAsking} onConfirm={() => again(null, true)} />
     </div>
   )
 }

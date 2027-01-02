@@ -34,8 +34,10 @@ class Sizing {
     this.say = say
     Sizing.all.push(this)
   }
+  // (As a browser's: it says the sizes once, after what is running now.)
   observe(el: Element) {
     this.seen.push(el)
+    if (this.seen.length === 1) queueMicrotask(() => this.seen.length > 0 && this.say())
   }
   disconnect() {
     this.seen = []

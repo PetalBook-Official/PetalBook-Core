@@ -47,6 +47,7 @@ export const movesEn: MovesMessages = {
   moveFailed: 'Could not start the move',
   bulkLabel: 'Move',
   blockers: {
+    one_way: 'It is kept in a repository of its own and does not go back to shared storage.',
     busy: 'It is being moved, or another job is changing where it is kept.',
     conflict: 'It cannot be moved there now.',
     no_storage_target: 'The organization has no usable storage target.',
@@ -56,6 +57,7 @@ export const movesEn: MovesMessages = {
     quota_exceeded: 'Moving it would exceed a quota.',
     forbidden: 'You do not have permission to move it.',
     not_found: 'Space not found.',
+    attachments_stay: 'Its attachments stay on the PetalBook server, which has to be confirmed first.',
     move_cooldown: 'It was moved recently and cannot be moved again yet.',
   },
   cooldownUntil: (when: string) => `It was moved recently. It may be moved again after ${when}.`,
@@ -154,6 +156,13 @@ export const movesEn: MovesMessages = {
     connection_not_allowed: 'A rule of this server does not allow the move.',
     both_have_content: 'The space and the repository each have content of their own.',
     attachments_differ: 'Some attachments in the space and at the other location do not match.',
+    attachment_too_large:
+      'The attachment repository refused a file because of its size. The attachments are still on the server.',
+    attachment_missing:
+      'An attachment is missing or damaged on the server. Upload it again under the same name or remove it, then start the move again.',
+    insufficient_storage: 'The server does not have enough room for the attachments. They stay where they are.',
+    attachments_not_allowed: 'The organization does not allow the place where the attachments are kept.',
+    attachments_unreachable: 'The attachments are in a repository that the space cannot read there.',
     conflict: 'It cannot be moved there now.',
     quota_exceeded: 'Moving it would exceed a quota.',
     space_full: 'The server does not have enough room for it.',
@@ -164,6 +173,8 @@ export const movesEn: MovesMessages = {
     setting_restricted: 'The administrators no longer allow that place.',
     internal: 'The server could not complete the move.',
   },
+  // The attachment a move failed for, after the reason.
+  withFile: (reason: string, name: string, size: string) => `${reason} Attachment: ${name}${size ? ` (${size})` : ''}.`,
   ended: {
     interrupted: 'The server stopped during the move.',
     canceled: 'The move was canceled.',
@@ -222,6 +233,23 @@ export const movesEn: MovesMessages = {
     tokenTitle: 'The token is needed again',
     tokenBody:
       'The token of this connection is no longer kept. Enter it and connect again. Parts already uploaded are not uploaded again.',
+  },
+  // The attachments on the server stay there when a space goes to a repository and none is set up for them.
+  stay: {
+    connect: (files: number, size: string) =>
+      `Pages go to the repository you connect. This space's ${files === 1 ? 'attachment' : `${files} attachments`} (${size}) ${files === 1 ? 'stays' : 'stay'} on the PetalBook server, and will move automatically once an attachment repository is connected.`,
+    connectConfirm: 'Confirm and connect',
+    move: (to: string, files: number, size: string) =>
+      `Pages move to ${to}. This space's ${files === 1 ? 'attachment' : `${files} attachments`} (${size}) ${files === 1 ? 'stays' : 'stay'} on the PetalBook server, and will move automatically once an attachment repository is connected.`,
+    moveTitle: (name: string) => `Move “${name}”?`,
+    moveConfirm: 'Confirm and move',
+    cancel: 'Cancel',
+    planLine: (files: number, size: string) =>
+      `${files === 1 ? '1 attachment' : `${files} attachments`} (${size}) kept on the PetalBook server`,
+    planLineMove: (files: number, size: string) =>
+      `${files === 1 ? '1 attachment' : `${files} attachments`} (${size}) moved with the space`,
+    bulk: (spaces: number, files: number, size: string) =>
+      `Pages move. The attachments of ${spaces === 1 ? '1 space' : `${spaces} spaces`} (${files === 1 ? '1 file' : `${files} files`}, ${size}) stay on the PetalBook server.`,
   },
   errors: {
     no_storage_target: 'The organization has no usable storage target. Ask its administrators to set one up.',

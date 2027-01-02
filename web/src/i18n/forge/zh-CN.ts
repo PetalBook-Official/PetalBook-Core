@@ -22,7 +22,6 @@ export const forgeZhCN: ForgeMessages = {
         `你使用关联的 ${name} 账号登录，且它是你唯一的登录方式。请先设置密码或关联另一种登录方式，或使用同一个账号授权。`,
       unknown: () => '发生错误。',
     },
-    accountHelp: (name: string) => `连接到你名下的 ${name} 账号。`,
     usedByHelp: '通过你的这个连接同步的空间。',
     expiredBody: (name: string) =>
       `${name} 不再接受该连接（已过期或已被撤销）。通过它同步的空间仍可阅读；修改将暂时排队，草稿均保留，重新连接后继续同步。`,
@@ -36,12 +35,9 @@ export const forgeZhCN: ForgeMessages = {
       `这些空间的创建中途失败，但它们在 ${name} 上的位置已创建，目前为空，未删除任何内容。请将空间同步到其中一个位置并重试，或标记为你已将其删除。`,
   },
   admin: {
-    title: '主机',
     intro:
       '已配置 OAuth 应用的主机：每个用户连接一次自己的账号后，空间即以该用户的身份同步。每台主机对应一个应用，需先在主机上创建，再将它的信息填写在此处。',
     loadFailed: '无法读取主机列表',
-    none: '尚未设置主机。',
-    add: '添加主机',
     addTitle: '添加主机',
     addHelp:
       '先在主机上创建一个 OAuth 应用，回调地址使用下方显示的地址（填写 id 后出现），再将它的 client id 和 secret 填写在此处。保存之前，服务器会先检查这台主机。',
@@ -70,7 +66,7 @@ export const forgeZhCN: ForgeMessages = {
     versionUnknown: '主机在有用户登录之前不提供自己的版本。',
     partial: '部分同步',
     partialYes: '这台主机支持部分同步。',
-    partialNo: '这台主机不支持部分同步：它上面的空间在这台服务器上是完整保存的。',
+    partialNo: '这台主机不支持部分同步：默认不能连接其上的仓库；允许后，服务器保存完整副本。',
     partialUnknown: '尚未确定：首次有空间与它同步时会检查。',
     usage: (spaces: number, users: number) => `${spaces} 个空间通过它同步，${users} 个用户已连接`,
     notConfigured: '这台主机未通过上一次检查，因此暂时无人可用。请待它恢复后重新检查，或修改设置。',
@@ -82,7 +78,6 @@ export const forgeZhCN: ForgeMessages = {
     saving: '正在保存…',
     saved: '主机已保存',
     cancel: '取消',
-    edit: '编辑',
     remove: '移除',
     removeTitle: (name: string) => `移除 ${name}？`,
     removeDescription: '它的设置将从服务器上删除。主机上不会删除任何内容。',

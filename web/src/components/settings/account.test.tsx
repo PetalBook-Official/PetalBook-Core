@@ -20,14 +20,14 @@ import {
   installDomShims,
   locationText,
   mount,
-  pickFromMenu,
-  press,
+  openLines,
+  pickInLine,
   settle,
   type,
   type FxMounted,
 } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
-import { expectCompactHit } from '@/testing/touch'
+import { expectTapArea } from '@/testing/touch'
 
 // The account's security page: one list of sign-in methods (the password, the linked sign-ins, the passkeys).
 
@@ -124,6 +124,7 @@ describe('the passkeys of the account', () => {
     expect(rows()[0].textContent).toContain('MacBook')
     // Whether the authenticator says it is synced is shown.
     expect(rows()[0].textContent).toContain(ts.passkeys.synced)
+    await openLines(rows()[0])
     expect(rows()[0].textContent).toContain(ts.methods.neverUsed)
   })
 
@@ -145,14 +146,15 @@ describe('the passkeys of the account', () => {
     await settle(() => locationText() === '/settings/security', 'back on Security')
     await settle(() => document.activeElement === addButton(), 'focus on "add"')
     await settle(() => rows().length === 1, 'the passkey')
-    const row = document.querySelector('tbody [data-method^="passkey:"]')!
-    const more = row.querySelector<HTMLButtonElement>(`[aria-label="${ts.methods.actionsFor('MacBook')}"]`)!
-    await pickFromMenu(row, ts.passkeys.rename)
+    const row = document.querySelector('[data-method^="passkey:"]')!
+    await openLines(row)
+    const rename = row.querySelector<HTMLButtonElement>('[data-action="rename"]')!
+    await click(rename)
     const field = () => document.querySelector<HTMLInputElement>('#rename-passkey-form input')
     await settle(() => field() !== null && document.activeElement === field(), 'focus in the field')
     await click(buttonWith(ts.passkeys.cancel, field()!.closest('[role="dialog"]')!))
     await settle(() => field() === null, 'closed')
-    await settle(() => document.activeElement === more, 'focus back on the menu button')
+    await settle(() => document.activeElement === rename, 'focus back on the button')
   })
 
   it('renames one', async () => {
@@ -160,7 +162,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
-    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.rename)
+    await pickInLine(document.querySelector('[data-method^="passkey:"]'), ts.passkeys.rename)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('[data-slot="dialog-content"] input')!, 'Phone')
     await click(buttonWith(ts.passkeys.save, document.querySelector('[data-slot="dialog-content"]')!))
@@ -173,7 +175,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
-    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.rename)
+    await pickInLine(document.querySelector('[data-method^="passkey:"]'), ts.passkeys.rename)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input') !== null, 'the dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
     const foot = box.querySelector<HTMLElement>('[data-slot="dialog-footer"]')!
@@ -192,7 +194,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
-    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
+    await pickInLine(document.querySelector('[data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonWith(ts.passkeys.removeConfirm, document.querySelector('[role="alertdialog"]')!))
     await settle(() => rows().length === 0, 'deleted')
@@ -208,7 +210,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
-    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
+    await pickInLine(document.querySelector('[data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     const warning = document.querySelector('[role="alertdialog"] [data-slot="last-emergency"]')
     expect(warning?.textContent).toBe(ts.passkeys.lastEmergency('Acme'))
@@ -222,7 +224,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
-    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
+    await pickInLine(document.querySelector('[data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     expect(document.querySelector('[data-slot="last-emergency"]')).toBeNull()
   })
@@ -392,7 +394,7 @@ describe('the linked sign-ins', () => {
     expect(choice('Company SSO')).toBeUndefined()
     await click(buttonWith(t.settingsUi.back))
     await settle(() => choices().length === 0, 'back on Security')
-    await pickFromMenu(rowOf('identity:id1'), t.settings.remove)
+    await pickInLine(rowOf('identity:id1'), t.settings.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonWith(t.settings.removeConfirm, document.querySelector('[role="alertdialog"]')!))
     await settle(() => !panelText().includes('mock@example.com'), 'removed')
@@ -415,7 +417,7 @@ describe('the linked sign-ins', () => {
     await open('/settings/security', { providers: [company], data: (d) => d.area.account.links.push(linkOf()) })
     await settle(() => panelText().includes('mock@example.com'), 'the link')
     m!.fx.fail('DELETE', '/api/account/links/id1', 409, { code: 'last_method' })
-    await pickFromMenu(rowOf('identity:id1'), t.settings.remove)
+    await pickInLine(rowOf('identity:id1'), t.settings.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonWith(t.settings.removeConfirm, document.querySelector('[role="alertdialog"]')!))
     await settle(() => panelText().includes(t.settings.onlyWay), 'the refusal')
@@ -542,12 +544,14 @@ async function answer(methods: AccountMethod[], canUnlink: boolean) {
   await m!.qc.invalidateQueries({ queryKey: keys.account })
 }
 
-const rowOf = (key: string) => document.querySelector<HTMLElement>(`tbody [data-method="${key}"]`)
-const cardOf = (key: string) =>
-  document.querySelector<HTMLElement>(`[data-slot="methods-cards"] [data-method="${key}"]`)
+const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-slot="methods"] [data-method="${key}"]`)
+const rowText = async (key: string) => {
+  await openLines(rowOf(key)!)
+  return rowOf(key)!.textContent!
+}
 
 describe('the list of sign-in methods', () => {
-  it('is one table of the password, the linked sign-ins and the passkeys, each with when it was added and last used', async () => {
+  it('is one list of the password, the linked sign-ins and the passkeys, each row opening onto its times and actions', async () => {
     await open('/settings/security', {
       providers: [company],
       data: (d) => {
@@ -557,25 +561,22 @@ describe('the list of sign-in methods', () => {
     })
     await settle(() => rowOf('passkey:pk1') !== null, 'the list')
     // The order is the server's: password, identities, passkeys.
-    const order = [...document.querySelectorAll<HTMLElement>('tbody [data-method]')].map((r) => r.dataset.method)
+    const order = [...document.querySelectorAll<HTMLElement>('[data-method]')].map((r) => r.dataset.method)
     expect(order).toEqual(['password', 'identity:id1', 'passkey:pk1'])
-    const table = document.querySelector('table')!
-    expect([...table.querySelectorAll('thead th')].map((h) => h.textContent)).toEqual([
-      ts.methods.columns.method,
-      ts.methods.columns.added,
-      ts.methods.columns.lastUsed,
-      ts.methods.columns.actions,
-    ])
-    // A linked sign-in says its provider and identity, and when it was linked; it was never used.
+    // A linked sign-in says its provider and identity; when it was linked, and that it was never used, behind a press.
     const link = rowOf('identity:id1')!
     expect(link.textContent).toContain('Company SSO')
     expect(link.textContent).toContain('mock@example.com')
-    expect(link.textContent).toContain(absoluteTime('2026-11-01T00:00:00Z'))
-    expect(link.textContent).toContain(ts.methods.neverUsed)
+    expect(link.textContent).not.toContain(ts.methods.neverUsed)
+    const opened = await rowText('identity:id1')
+    expect(opened).toContain(ts.methods.added(absoluteTime('2026-11-01T00:00:00Z')))
+    expect(opened).toContain(ts.methods.neverUsed)
     expect(rowOf('passkey:pk1')!.textContent).toContain(ts.passkeys.synced)
-    // The password row has its time of use and a change action, but no remove.
-    expect(rowOf('password')!.textContent).not.toContain(ts.methods.neverUsed)
-    expect(rowOf('password')!.querySelector('button[aria-haspopup="menu"]')).not.toBeNull()
+    // The password has its time of use and a change action, but no remove.
+    expect(await rowText('password')).not.toContain(ts.methods.neverUsed)
+    expect([...rowOf('password')!.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'))).toEqual(
+      ['password'],
+    )
     // The old separate lists are gone.
     expect(document.querySelector('#passkeys-heading')).toBeNull()
   })
@@ -583,9 +584,8 @@ describe('the list of sign-in methods', () => {
   it('says that the time is that of a sign-in: a method that only verified the person did not sign them in', async () => {
     await open('/settings/security', { providers: [company], data: (d) => d.area.account.links.push(linkOf()) })
     await settle(() => rowOf('identity:id1') !== null, 'the list')
-    expect(document.querySelector('thead')!.textContent).toContain('上次登录')
-    expect(rowOf('identity:id1')!.textContent).toContain('还没有用它登录过')
-    expect(cardOf('password')!.textContent).toContain('上次登录')
+    expect(await rowText('identity:id1')).toContain('还没有用它登录过')
+    expect(await rowText('password')).toContain('上次登录')
   })
 
   it('shows when a method was last used, from the server', async () => {
@@ -608,8 +608,8 @@ describe('the list of sign-in methods', () => {
       true,
     )
     await settle(() => rowOf('identity:l1') !== null, 'the new list')
-    expect(rowOf('identity:l1')!.textContent).toContain(absoluteTime('2026-11-21T11:30:00Z'))
-    expect(rowOf('password')!.textContent).toContain(absoluteTime('2026-11-20T10:00:00Z'))
+    expect(await rowText('identity:l1')).toContain(absoluteTime('2026-11-21T11:30:00Z'))
+    expect(await rowText('password')).toContain(absoluteTime('2026-11-20T10:00:00Z'))
   })
 
   it('the only way to sign in cannot be removed, and the row says why', async () => {
@@ -631,63 +631,30 @@ describe('the list of sign-in methods', () => {
       false,
     )
     await settle(() => rowOf('identity:l1') !== null, 'the new list')
-    expect(rowOf('identity:l1')!.textContent).toContain(ts.methods.onlyWay)
-    await click(rowOf('identity:l1')!.querySelector('button[aria-haspopup="menu"]'))
-    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
-    expect(document.querySelector('[role="menuitem"]')!.hasAttribute('data-disabled')).toBe(true)
+    expect(await rowText('identity:l1')).toContain(ts.methods.onlyWay)
+    const remove = rowOf('identity:l1')!.querySelector<HTMLButtonElement>('[data-action]')!
+    expect(remove.disabled).toBe(true)
     // No password: one is offered to be set.
-    await press(document.activeElement!, 'Escape')
-    await settle(() => document.querySelector('[role="menuitem"]') === null, 'the menu closed')
     await choose(ts.methods.password)
     await settle(() => buttonWith(t.settings.setPassword) !== undefined, 'the form')
   })
 
-  it('each row of the table has one "…" menu and no lone icon button', async () => {
+  it('a row is closed until pressed, says so, and its buttons are a finger high', async () => {
     await open('/settings/security', {
-      providers: [company],
       data: (d) => {
-        d.area.account.links.push(linkOf())
         d.area.account.passkeys.push({ id: 'pk1', name: 'MacBook', created: '2026-11-02T00:00:00Z', synced: false })
       },
     })
-    await settle(() => rowOf('passkey:pk1') !== null, 'the table')
-    for (const key of ['password', 'identity:id1', 'passkey:pk1']) {
-      const buttons = rowOf(key)!.querySelectorAll('button')
-      expect(buttons, key).toHaveLength(1)
-      expect(buttons[0].getAttribute('aria-haspopup')).toBe('menu')
-      expect(buttons[0].getAttribute('aria-label')).toMatch(/\S/)
-      // A 44 px tap area on a touch screen.
-      expectCompactHit(buttons[0])
-    }
-    await click(rowOf('passkey:pk1')!.querySelector('button'))
-    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual([
-      ts.passkeys.rename,
-      ts.passkeys.remove,
-    ])
-  })
-
-  it('on a phone each method is a card with its actions in a menu; the table is for wider boxes', async () => {
-    await open('/settings/security', {
-      data: (d) => {
-        d.area.account.links.push(linkOf())
-        d.area.account.passkeys.push({ id: 'pk1', name: 'MacBook', created: '2026-11-02T00:00:00Z', synced: false })
-      },
-    })
-    await settle(() => cardOf('passkey:pk1') !== null, 'the cards')
-    const cards = document.querySelector('[data-slot="methods-cards"]')!
-    expect(cards.className).toContain('@min-[560px]/methods:hidden')
-    expect(document.querySelector('[data-slot="methods-table"]')!.className).toContain('@min-[560px]/methods:block')
-    expect(cards.querySelectorAll('[data-method]')).toHaveLength(3)
-    // Each card says when it was added and when it was last used.
-    expect(cardOf('identity:id1')!.textContent).toContain(ts.methods.added(absoluteTime('2026-11-01T00:00:00Z')))
-    expect(cardOf('identity:id1')!.textContent).toContain(ts.methods.neverUsed)
-    // The actions are in the menu of the card.
-    expect(cardOf('passkey:pk1')!.querySelectorAll('button')).toHaveLength(1)
-    await click(cardOf('passkey:pk1')!.querySelector('button'))
-    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
-    const items = [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)
-    expect(items).toEqual([ts.passkeys.rename, ts.passkeys.remove])
+    await settle(() => rowOf('passkey:pk1') !== null, 'the list')
+    const press = rowOf('passkey:pk1')!.querySelector<HTMLButtonElement>('[aria-expanded]')!
+    expect(press.getAttribute('aria-expanded')).toBe('false')
+    expectTapArea(press)
+    expect(rowOf('passkey:pk1')!.querySelector('[data-action]')).toBeNull()
+    await click(press)
+    expect(press.getAttribute('aria-expanded')).toBe('true')
+    const actions = [...rowOf('passkey:pk1')!.querySelectorAll<HTMLButtonElement>('[data-action]')]
+    expect(actions.map((b) => b.textContent?.trim())).toEqual([ts.passkeys.rename, ts.passkeys.remove])
+    for (const b of actions) expect(b.getAttribute('aria-label')).toMatch(/MacBook/)
   })
 })
 
@@ -697,7 +664,7 @@ describe('changing the password', () => {
   const bodies = (path: string) => calls('POST', path).map((r) => JSON.parse(r.body!))
 
   async function fill(password: string) {
-    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
+    await pickInLine(document.querySelector('[data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => form() !== null, 'the form')
     for (const f of form()!.querySelectorAll<HTMLInputElement>('input[type="password"]')) await type(f, password)
     await click(document.querySelector('button[form="password-form"]')!)

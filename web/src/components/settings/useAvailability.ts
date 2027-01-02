@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
-import { keys, useConnections, usePublishing } from '@/api/hooks'
+import { useSpaceGuests } from '@/api/guests'
+import { keys, useActiveSpace, useConnections, usePublishing } from '@/api/hooks'
 import { useFeatures } from '@/lib/features'
+import { can } from '@/lib/permissions'
 import { spacePlace, useOrgPlace, usePresence, type Known } from '@/lib/known'
 import type { Availability, SectionId } from './sections'
 import { unavailableSections } from './sections'
@@ -20,8 +22,8 @@ export function useOffered(listed: readonly SectionId[], space: string | null): 
   const tokensOff =
     has('tokens') &&
     features.data !== undefined &&
-    features.data['features.tokens'] === false &&
-    features.data['features.mcp'] === false
+    features.data['tokens.access'] === false &&
+    features.data['thirdParty.access'] === false
   const tokens = useQuery({
     queryKey: keys.tokens,
     queryFn: ({ signal }) => api.tokens(signal),
@@ -37,6 +39,12 @@ export function useOffered(listed: readonly SectionId[], space: string | null): 
     retry: false,
   })
   const publishing = usePublishing(has('publishing'))
+  // What guests typed is listed there too, whether or not anything is published.
+  const writes = can(
+    useActiveSpace(space).spaces.find((s) => s.id === space),
+    'write',
+  )
+  const guests = useSpaceGuests(space ?? '', has('publishing') && writes)
 
   const a: Availability = {}
   if (connections.data)
@@ -59,7 +67,8 @@ export function useOffered(listed: readonly SectionId[], space: string | null): 
       !v.publish.site &&
       v.publish.githubPages === null &&
       v.pages.length === 0 &&
-      v.takenDown === null
+      v.takenDown === null &&
+      !guests.data?.items.length
 
   const waiting = (q: { data: unknown; isError: boolean }) => q.data === undefined && !q.isError
   const none = unavailableSections(a)

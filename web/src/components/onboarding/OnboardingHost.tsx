@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ComponentProps } from 'react'
 import { useLocation } from 'react-router'
+import { useConsoleAccess } from '@/api/admin'
 import { useSession, useSpaces } from '@/api/hooks'
 import { administers } from '@/lib/access'
 import { chunk } from '@/lib/chunk'
@@ -27,7 +28,7 @@ const RepoGuideDialog = chunk<ComponentProps<typeof import('./RepoGuideDialog').
 )
 
 // Starts the tour on the first sign-in of a person who has not done or skipped it (once the spaces are known, so the
-// repository step is right), and shows it or the repository guide whenever the help menu or a notice asks.
+// repository step is right), and shows it or the repository guide whenever "Help" or a notice asks.
 export function OnboardingHost() {
   const user = useSession().data?.user
   const spaces = useSpaces()
@@ -37,7 +38,8 @@ export function OnboardingHost() {
   // The tour waits for the person's file (or for its read to have failed): this browser may not have their copy yet.
   const prefsKnown = usePrefsSettled()
   const started = useRef<string | null>(null)
-  const admin = administers(user)
+  const { open } = useConsoleAccess()
+  const admin = open && administers(user)
   // Not over the administration or the settings, which are where a person goes on purpose.
   const personal = useKeepOffer()
   const copy = useCopyAsk()

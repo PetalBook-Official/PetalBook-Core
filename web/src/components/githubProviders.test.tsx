@@ -10,6 +10,7 @@ import SettingsRoute from '@/components/settings/SettingsRoute'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import type { FixtureServer } from '@/api/fixtures/server'
+import { chooseFrom, openLine } from '@/testing/settingsPage'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
 // Several GitHub providers: the site's console lists them and adds one, the organization's console has its own beside the
@@ -33,6 +34,11 @@ const field = (label: string) =>
   document.querySelector<HTMLInputElement>(
     `#${[...document.querySelectorAll('label')].find((l) => l.textContent === label)!.getAttribute('for')}`,
   )!
+
+const line = (id: string) => document.querySelector<HTMLElement>(`[data-setting-id="github:${id}"]`)!
+const addGitHub = () => chooseFrom(tg.admin.add, tg.providers.addTitle)
+// The button that opens the field of a value that is not there yet.
+const enter = (label: string) => click(document.querySelector(`[aria-label="${tg.admin.setOf(label)}"]`))
 
 const adminRoutes = (
   <SidebarProvider>
@@ -61,16 +67,19 @@ describe('the GitHub providers of the site', () => {
     await open((d) => void githubProviderMore(d, 'corp'))
     await settle(() => text().includes('Corp GitHub'), 'the second card')
     expect(text()).toContain(tg.admin.title)
-    expect(text()).toContain(tg.providers.cardIntro('https://ghe.corp.example'))
+    await openLine('github:corp')
+    await click(line('corp').querySelector('[data-slot="help-popover"]'))
+    await settle(() => text().includes(tg.providers.cardIntro('https://ghe.corp.example')), 'what it is')
+    await openLine('github:corp')
     // Its own webhook address, as the server says it.
     expect(text()).toContain('https://notes.example.test/api/github/corp/webhook')
-    expect(button(tg.providers.remove)).toBeDefined()
+    await click(line('corp').querySelector(`[aria-label="${tg.admin.more}"]`))
+    await settle(() => text().includes(tg.providers.remove), 'the way to remove it')
   })
 
   it('adds a provider with its address and makes its card', async () => {
     await open()
-    await settle(() => button(tg.providers.add) !== undefined, 'the button')
-    await click(button(tg.providers.add))
+    await addGitHub()
     await type(field(tg.providers.id), 'corp')
     await type(field(tg.providers.name), 'Corp GitHub')
     const url = field(tg.providers.baseUrl)
@@ -84,13 +93,12 @@ describe('the GitHub providers of the site', () => {
       name: 'Corp GitHub',
       baseUrl: 'https://ghe.corp.example',
     })
-    await settle(() => text().includes(tg.providers.cardIntro('https://ghe.corp.example')), 'the card')
+    await settle(() => line('corp') !== null, 'its line')
   })
 
   it('says why an address was refused, in words', async () => {
     await open()
-    await settle(() => button(tg.providers.add) !== undefined, 'the button')
-    await click(button(tg.providers.add))
+    await addGitHub()
     await type(field(tg.providers.id), 'inner')
     await type(field(tg.providers.baseUrl), 'https://10.0.0.5')
     await click(button(tg.providers.create))
@@ -101,8 +109,9 @@ describe('the GitHub providers of the site', () => {
     await open((d) => {
       githubProviderMore(d, 'corp', { appId: '', clientId: '', privateKey: { set: false, fingerprint: '' } })
     })
-    await settle(() => text().includes('Corp GitHub'), 'the card')
-    const card = document.querySelector<HTMLElement>('[id^="github-app-title-corp"]')!.closest('section')!
+    await openLine('github:corp')
+    const card = line('corp')
+    await enter(tg.admin.appId)
     const input = [...card.querySelectorAll('label')].find((l) => l.textContent === tg.admin.appId)!
     await type(card.querySelector<HTMLInputElement>(`#${input.getAttribute('for')}`)!, '99')
     await click(button(tg.admin.save, card))
@@ -111,9 +120,10 @@ describe('the GitHub providers of the site', () => {
 
   it('makes the App of another provider from a manifest at its own address', async () => {
     await open((d) => void githubProviderMore(d, 'corp'))
-    await settle(() => text().includes('Corp GitHub'), 'the card')
-    const card = document.querySelector<HTMLElement>('[id^="github-app-title-corp"]')!.closest('section')!
-    await click(button(tg.admin.createButton, card))
+    await openLine('github:corp')
+    await chooseFrom(tg.admin.more, tg.admin.replaceApp)
+    await settle(() => button(tg.admin.createButton) !== undefined, 'the form')
+    await click(button(tg.admin.createButton))
     await settle(
       () => m!.requests.some((r) => r.method === 'POST' && r.url === '/api/admin/providers/corp/manifest'),
       'the manifest request',
@@ -148,7 +158,7 @@ describe("an organization's own GitHub providers", () => {
           scene(d)
         },
       },
-      entries: () => [`/admin/t/${tenant}/storage/github`],
+      entries: () => [`/admin/t/${tenant}/storage/connections`],
     })
   }
 
@@ -173,7 +183,7 @@ describe("an organization's own GitHub providers", () => {
     const req = m!.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/github/providers')!
     expect(JSON.parse(req.body!)).toEqual({ id: 'acme-ghes', baseUrl: 'https://ghe.acme.example' })
     expect(req.scope).toBe(`tenant:${tenant}`)
-    await settle(() => text().includes(tg.providers.cardIntro('https://ghe.acme.example')), 'its card')
+    await settle(() => line('acme-ghes') !== null, 'its line')
   })
 
   it('shows its own providers with their App, and tells that the site has the feature off', async () => {
@@ -252,7 +262,9 @@ describe('connecting GitHub with a code', () => {
         entries: ['/settings/connections'],
       },
     )
-    // A first connection starts with the guide; these tests use the plain buttons.
+    // Connecting is in the dialog that "Connect" opens, and starts with the guide; these tests use the plain buttons.
+    await settle(() => document.querySelector('[data-connect]') !== null, 'the row')
+    await click(document.querySelector<HTMLElement>('[data-connect]'))
     await settle(() => button(tgd.advanced) !== undefined, 'the guide')
     await click(button(tgd.advanced))
   }

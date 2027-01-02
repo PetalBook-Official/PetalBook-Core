@@ -11,6 +11,7 @@ import { t } from '@/i18n'
 import { click, installDomShims, press, settle, type } from '@/testing/harness'
 import { giveLogo } from '@/api/fixtures/data/avatars'
 import { addTenant, asTenantAdmin } from '@/testing/adminScene'
+import { onboardingKey } from '@/lib/onboarding'
 
 // The one switcher at the top of the sidebar: the space in use, with the organization above its name, and one menu with
 // the organizations and the spaces.
@@ -35,6 +36,9 @@ afterEach(async () => {
 async function boot(scene?: (d: FixtureData) => void, path = '/'): Promise<FixtureServer> {
   const fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts', data: (d) => void scene?.(d) })
   globalThis.fetch = fixtureFetch(fx)
+  // The tour of a first sign-in would open over the menu and take the focus.
+  for (const u of fx.data.auth.users)
+    localStorage.setItem(onboardingKey(u.id), JSON.stringify({ state: 'done', at: '2026-01-01T00:00:00Z' }))
   const login = await globalThis.fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -83,6 +87,8 @@ async function open() {
   await settle(() => trigger() !== null, 'the switcher')
   await click(trigger())
   await settle(() => entries().length > 0, 'the menu')
+  // It takes the focus a frame later. A step taken before that would lose its own to it.
+  await settle(() => document.activeElement?.closest('[data-menu="space"]') != null, 'the focus in the menu')
 }
 
 const places = () => [...document.querySelectorAll<HTMLElement>('[data-place]')]
@@ -126,8 +132,11 @@ describe('the one switcher', () => {
     // The step has the organizations alone, and the way back.
     expect(entry(t.spaces.new)).toBeUndefined()
     await click(document.querySelector('[data-slot="org-back"]'))
-    expect(places()).toHaveLength(0)
-    expect(document.activeElement).toBe(document.querySelector('[data-slot="space-org"]'))
+    await settle(() => places().length === 0, 'the first step')
+    await settle(
+      () => document.activeElement === document.querySelector('[data-slot="space-org"]'),
+      'the focus on its row',
+    )
   })
 
   it('goes back a step with Escape, and closes with the next', async () => {

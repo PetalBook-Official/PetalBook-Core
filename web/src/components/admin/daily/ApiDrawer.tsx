@@ -19,6 +19,7 @@ import { LanguagePicker } from './LanguagePicker'
 import { TryResult } from './TryResult'
 import { d, message } from './words'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 export type HeaderRow = { name: string; set: boolean; value: string; changing: boolean }
 export type MapRow = { tag: string; code: string }
@@ -110,7 +111,7 @@ export function ApiDrawer({
         data-slot="api-drawer"
         className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
-        <SheetHeader className="gap-1 border-b p-4 pr-14">
+        <SheetHeader className="gap-1 p-4 pr-14">
           <SheetTitle className="text-base leading-snug break-words">{api ? api.name : d.addApi}</SheetTitle>
           <SheetDescription>{api ? api.id : d.list.apiDrawerNew}</SheetDescription>
         </SheetHeader>
@@ -213,8 +214,8 @@ function ApiEditor({
         })
       }}
     >
-      <div
-        className="scroll-gutter grid min-w-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto overscroll-contain p-4"
+      <ScrollDown
+        className="scroll-gutter grid min-w-0 flex-1 grid-cols-1 content-start gap-4 overscroll-contain p-4"
         data-slot="api-form-body"
       >
         <div className="grid items-start grid-cols-1 gap-3 @xl:grid-cols-2">
@@ -453,7 +454,7 @@ function ApiEditor({
           </div>
           {result && <TryResult result={result} />}
         </div>
-      </div>
+      </ScrollDown>
       <div className="grid min-w-0 gap-2 border-t p-4" data-slot="api-form-footer">
         <FormNotice>{error}</FormNotice>
         <div className="flex flex-wrap items-center gap-2">

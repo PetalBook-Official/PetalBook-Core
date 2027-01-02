@@ -30,8 +30,9 @@
 | 空间 | space | 空间 |
 | 让其他人可以打开空间或页面 | share | 分享 |
 | 通过系统把页面、其文字或附件交给其他应用 | send | 发送 |
+| 页面的文件或文字形式，不包含之后的更改（与页面链接相对） | copy | 副本 |
 | 成员以外的人对空间或页面的权限 | general access | 常规访问权限 |
-| 后台生成的导出文件 | export | 导出 |
+| 文件夹或空间的文件与压缩包（含后台生成的），以及限制带走副本的策略 | export | 导出 |
 | 可添加到页面的文件类型（`attachments.types`） | allowed attachment types | 允许的附件类型 |
 | 页面自身能显示的内容：图片、音频、视频、PDF、纯文本 | what a page can show | 页面可显示的类型 |
 | 回收站 | recycle bin | 回收站 |
@@ -45,6 +46,8 @@
 | 待办到时间的通知 | reminder | 提醒 |
 | 向管理员反映内容或用户的问题 | report | 举报 |
 | 不得发布或共享的内容 | content rules | 内容规则 |
+| 站点管理员放在应用内菜单或页面底部的入口 | link | 链接 |
+| 侧边栏底部以用户姓名显示的菜单 | account menu | 账号菜单 |
 | 用户联系管理员的方式（`legal.contact`） | contact address | 联系方式 |
 | 管理员处理举报时采取的行动 | action（"take action"） | 措施（「采取措施」） |
 | 处理举报而未采取行动 | no action | 不采取措施 |
@@ -54,6 +57,7 @@
 | 使公开页面不可访问 | take down | 下线 |
 | 被举报内容的留存 | copy | 副本 |
 | 仅在此设备上、服务器没有的已输入文字 | not sent | 未发出 |
+| 在此设备上登录过的其他人，从不指名 | other accounts | 其他账号 |
 | 将整个空间存到此设备上，无连接时也可使用 | keep on this device | 保存在此设备上 |
 
 ## 格式

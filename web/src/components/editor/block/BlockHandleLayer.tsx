@@ -15,11 +15,13 @@ import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { t } from '@/i18n'
 import { useMouseOnTouch } from '@/lib/lastPointer'
+import { alertKind } from '@/markdown/alerts'
 import { COMMANDS, canTurnInto, isCurrent, labelOf, turnInto } from '../slash/commands'
 import { openSlashMenu, opensSlashMenu } from '../slash/slashTrigger'
 import { shortcutText } from '../shortcuts'
 import { toolbarOf } from '../toolbarOf'
 import { HandleLayer } from '../HandleLayer'
+import { handleOrigin, inThisFrame } from '../handleHost'
 import { blocksMoving } from './blockMotion'
 import { addBlockAfter, blockAt, blockAtPoint, canMove, selectedBlock, stillThere, type Block } from './blockOps'
 import { BLOCK_MIME, actOnBlock, blockHandleOf, endBlockDrag, outlineBlock, startBlockDrag } from './BlockHandle'
@@ -34,6 +36,7 @@ const WIDTH = 44
 const HEIGHT = 24
 const TEXT = 'p, h1, h2, h3, h4, h5, h6'
 
+// Counted from the box of the text (`handleOrigin`).
 interface Layout {
   top: number
   left: number
@@ -77,7 +80,8 @@ function place(editor: Editor, el: HTMLElement): Layout | null {
   const table = el.classList.contains('tableWrapper') || el instanceof HTMLTableElement
   const least = (clip?.left ?? 0) + 2
   const left = edge - WIDTH - 2 - (table ? 24 : 0)
-  return { top, left: Math.max(least, left), over: left < least }
+  const from = handleOrigin(editor)
+  return { top: top - from.top, left: Math.max(least, left) - from.left, over: left < least }
 }
 
 export const canTurn = (block: Block) =>
@@ -133,10 +137,12 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
       // With no margin beside the text the handle lies over the box of a to-do, which is to be ticked there.
       const covers = touch && !menuRef.current && layout?.over && el?.matches('li[data-checked]')
       const next = el && layout && !covers ? { el, layout } : null
-      setShown((prev) =>
-        prev?.el === next?.el && prev?.layout.top === next?.layout.top && prev?.layout.left === next?.layout.left
-          ? prev
-          : next,
+      inThisFrame(() =>
+        setShown((prev) =>
+          prev?.el === next?.el && prev?.layout.top === next?.layout.top && prev?.layout.left === next?.layout.left
+            ? prev
+            : next,
+        ),
       )
       // It goes along with its block.
       if (blocksMoving()) again.current()
@@ -265,7 +271,7 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
   }
 
   const block = current()
-  const turnable = block && canTurn(block) ? turnChoices(editor, block) : []
+  const turnable = !block ? [] : canTurn(block) ? turnChoices(editor, block) : quoteChoices(block)
 
   return (
     <HandleLayer editor={editor} onMouseEnter={() => clearTimeout(hideTimer.current)}>
@@ -395,6 +401,16 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
         </DropdownMenu>
       </div>
     </HandleLayer>
+  )
+}
+
+// A quote as a whole becomes a callout, a callout one of another kind or a quote. (One that begins with a quote is left
+// out: the cursor would be put into that.)
+function quoteChoices({ node }: Block) {
+  if (node.type.name !== 'blockquote' || node.firstChild?.type.name === 'blockquote') return []
+  const callout = !!alertKind(node.attrs.alert)
+  return COMMANDS.filter((c) => c.id === 'quote' || (callout ? c.group === 'kind' : c.id === 'alert')).filter(
+    (c) => !isCurrent(c, node, null),
   )
 }
 

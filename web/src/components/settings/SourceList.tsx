@@ -3,10 +3,12 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { th } from '@/i18n/home'
 import type { SpaceItem } from '@/lib/dailySettings'
 import { emptyDraft } from '@/lib/dailySettings'
-import { ListButtons, moved, OptionChoices } from './DailyChoices'
+import { OptionChoices, RemoveSource } from './DailyChoices'
 import { SourceFields, type SourceChoices } from './SourceFields'
 import { CARD_EDGE } from '@/lib/density'
 import { Rows } from '@/components/ui/motion'
+import { SortHandle, SortKeys, SortLive, useSortable } from '@/components/ui/sortable'
+import { keepKey, objectKey } from '@/lib/objectKeys'
 
 // The ordered list of sources of one language of a space: interfaces the administrators set up (with the options of a
 // built-in one), their lines, and pages of this space. With more than one they take turns by day; one that gives
@@ -44,26 +46,37 @@ export function SourceList({
     i.kind === 'api' ? nameOf(i.id) : i.kind === 'list' ? th.settings.srcLines : th.settings.srcOwn
   const optionsOf = (id: string): DailyOption[] => available.find((a) => a.id === id)?.options ?? []
   const setItem = (at: number, patch: Partial<SpaceItem>) =>
-    onItems(items.map((x, i) => (i === at ? ({ ...x, ...patch } as SpaceItem) : x)))
+    onItems(items.map((x, i) => (i === at ? keepKey(x, { ...x, ...patch } as SpaceItem) : x)))
+  const sorting = useSortable({
+    ids: items.map(objectKey),
+    enabled: !disabled && items.length > 1,
+    handle: true,
+    nameOf: (id) => {
+      const it = items.find((x) => objectKey(x) === id)
+      return it ? label(it) : ''
+    },
+    onChange: (seq) => onItems([...items].sort((a, b) => seq.indexOf(objectKey(a)) - seq.indexOf(objectKey(b)))),
+  })
   const free = available.filter((a) => !items.some((x) => x.kind === 'api' && x.id === a.id))
   return (
     <div className="grid gap-2" data-slot="daily-apis">
-      <p className="text-xs text-muted-foreground">{th.settings.apisHelp}</p>
-      {items.length > 1 && <p className="text-xs text-muted-foreground">{th.settings.apisOrderHelp}</p>}
       {items.length === 0 && available.length === 0 && (
         <p className="text-sm text-muted-foreground">{th.settings.noApis}</p>
       )}
-      <Rows as="ol" className="grid gap-2 empty:hidden" data-slot="source-list">
+      <Rows as="ol" className="grid gap-2 empty:hidden" data-slot="source-list" still={sorting.still}>
         {items.map((it, i) => (
           <li
-            key={it.kind === 'api' ? it.id : `${it.kind}-${i}`}
+            key={objectKey(it)}
+            {...sorting.itemProps(objectKey(it))}
             data-api-item={it.kind === 'api' ? it.id : undefined}
             data-source-kind={it.kind}
-            className={`grid min-w-0 gap-1.5 rounded-lg border p-2 ${it.kind === 'api' && unavailable?.[it.id] ? 'opacity-60' : ''} ${CARD_EDGE}`}
+            className={`relative grid min-w-0 gap-1.5 rounded-lg border p-2 ${it.kind === 'api' && unavailable?.[it.id] ? 'opacity-60' : ''} ${CARD_EDGE}`}
             data-unavailable={it.kind === 'api' ? (unavailable?.[it.id] ?? undefined) : undefined}
           >
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <span className="min-w-0 text-sm break-words">
+            <SortKeys sorting={sorting} id={objectKey(it)} />
+            <div className="flex min-w-0 items-center gap-1.5">
+              <SortHandle sorting={sorting} id={objectKey(it)} />
+              <span className="min-w-0 flex-1 text-sm break-words">
                 {i + 1}.{' '}
                 {it.kind === 'api'
                   ? th.settings.apiFor(nameOf(it.id), available.find((a) => a.id === it.id)?.lang ?? '')
@@ -78,12 +91,8 @@ export function SourceList({
                   <span className="text-xs text-muted-foreground"> {th.settings.lockedByAdmin}</span>
                 )}
               </span>
-              <ListButtons
+              <RemoveSource
                 name={label(it)}
-                first={i === 0}
-                last={i === items.length - 1}
-                onUp={() => onItems(moved(items, i, -1))}
-                onDown={() => onItems(moved(items, i, 1))}
                 onRemove={() => onItems(items.filter((_, at) => at !== i))}
                 words={th.settings.choice}
                 disabled={disabled}
@@ -115,6 +124,7 @@ export function SourceList({
           </li>
         ))}
       </Rows>
+      <SortLive sorting={sorting} />
       <NativeSelect
         aria-label={th.settings.addSource}
         value=""

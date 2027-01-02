@@ -12,8 +12,10 @@ import (
 	"testing"
 
 	"petalbook.app/core/client/copies"
+	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/phone"
 	"petalbook.app/core/client/phone/wire"
+	"petalbook.app/core/internal/convert"
 )
 
 // One table over all error words, which the shells of all systems go by.
@@ -37,6 +39,8 @@ func TestEveryErrorHasItsWord(t *testing.T) {
 		{err: fmt.Errorf("%w: %w", phone.ErrLeft, copies.ErrDiskFull), word: "left"},
 		{err: fmt.Errorf("x: %w", copies.ErrUnsent), word: "unsent"},
 		{err: copies.ErrNoCopy, word: "no_copy"},
+		{err: fmt.Errorf("%w: %w", localstate.ErrVersion, convert.ErrNewer), word: "newer"},
+		{err: fmt.Errorf("%w: %w", copies.ErrDiskFull, convert.ErrNewer), word: "newer"},
 		{err: copies.ErrDiskFull, word: "disk_full"},
 		{err: fmt.Errorf("x: %w", &fs.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}), word: "disk_full"},
 		{err: &copies.Ended{Code: "account_disabled"}, word: "ended", server: "account_disabled"},

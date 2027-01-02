@@ -3,6 +3,7 @@ import doc from '../../../docs/design/apps.md?raw'
 import { DRAFT_KEYS } from '@/editor/draftStore'
 import { OLD_PREFIX, RAW_PREFIX } from '@/source/rawSources'
 import { captureKey } from './capture'
+import { SHARED_KEY } from './sharedSaver'
 import { ASKED_ONCE_KEYS, DEVICE_KEYS, isText, LET_GO_KEYS, staysHere, TEXT_KEYS } from './leftBehind'
 import { TEMPLATE_KEYS } from './templateDrafts'
 import { TODO_KEYS } from './todoOutbox'
@@ -13,7 +14,15 @@ import { TODO_KEYS } from './todoOutbox'
 
 const PERSONS = [
   // Of the pages, windows and changes.
-  ...['pb.saved.', 'pb.lock.', 'pb.server-draft.', 'pb.device-side.', 'pb.since.', 'pb.device-conflicts.'],
+  ...[
+    'pb.saved.',
+    'pb.lock.',
+    'pb.server-draft.',
+    'pb.device-side.',
+    'pb.since.',
+    'pb.device-conflicts.',
+    'pb.guest-texts.',
+  ],
   // Preferences that are the person's, places, names and what was seen.
   ...[
     'pb.admin.recentScopes.',
@@ -23,8 +32,10 @@ const PERSONS = [
     'pb.home.wrote.',
     'pb.icons.recent',
     'pb.known.',
+    'pb.links',
   ],
-  ...['pb.move-to.', 'pb.notify.browser', 'pb.notify.details', 'pb.opened.rule'],
+  ...['pb.move-to.', 'pb.notify.app', 'pb.notify.browser', 'pb.notify.details', 'pb.opened.rule', 'pb.share-to.'],
+  ...['pb.ownMoves.', 'pb.spaceRows'],
   ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.space', 'pb.space.org', 'pb.storageNotice.'],
   ...['pb.table.', 'pb.todos.email', 'pb.view.', 'pb.viewid.', 'pb.${kind}-seen.', 'petalbook.lastAccount'],
 ]
@@ -32,6 +43,8 @@ const PERSONS = [
 const ELSEWHERE = [
   ...[
     'pb.answers',
+    // The note of the push subscription's owner for the service worker, and the lock of its tabs.
+    'pb.push',
     'pb.opened',
     'pb.copies',
     'pb.link',
@@ -44,8 +57,8 @@ const ELSEWHERE = [
   'petalbook.viewAs.back',
 ]
 
-// The theme has a name without a prefix, and the note of a sign-out is lib/leftBehind's own.
-const OWN = ['theme', 'pb.signing-out']
+// The theme has a name without a prefix, and the notes of a sign-out and of who was in last are lib/leftBehind's own.
+const OWN = ['theme', 'pb.signing-out', 'pb.last-in']
 
 const sources = import.meta.glob<string>(
   ['../**/*.{ts,tsx}', '!../**/*.test.*', '!../testing/**', '!./leftBehind.ts'],
@@ -68,7 +81,7 @@ const used = () =>
   )
 
 it('the list for the shells has every key that holds text no server has', () => {
-  const texts = [DRAFT_KEYS, RAW_PREFIX, OLD_PREFIX, captureKey('A', 'S'), TEMPLATE_KEYS, TODO_KEYS]
+  const texts = [DRAFT_KEYS, RAW_PREFIX, OLD_PREFIX, captureKey('A', 'S'), TEMPLATE_KEYS, TODO_KEYS, SHARED_KEY]
   expect(texts.filter((k) => !isText(k))).toEqual([])
   expect(listed()).toEqual([...TEXT_KEYS])
 })

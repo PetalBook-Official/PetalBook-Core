@@ -108,9 +108,9 @@ func (s *Space) putAssetLocked(tx *txn, id, name string, data []byte) (Asset, er
 	if !s.assetsDirIsOurs() {
 		return Asset{}, invalidf("A folder whose name differs from %q only in case is in the way; attachments cannot be stored.", AssetsDir)
 	}
-	if b := s.Assets(); b != nil && b.Direct() && tx.remote {
-		a, _, err := s.putAssetRepo(tx, b, id, name, data)
-		return a, err
+	if b := s.Assets(); b != nil && b.Direct() {
+		a, err := s.putAssetRepo(tx, b, id, name, data)
+		return s.storeNow(tx, a, err)
 	}
 	dirRel := path.Join(AssetsDir, id)
 	dir, err := s.assetDir(tx, dirRel)

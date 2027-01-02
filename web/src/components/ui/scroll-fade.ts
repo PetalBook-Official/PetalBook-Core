@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { motionOk } from '@/lib/motion'
+import { FADES_BOTH } from '@/lib/scrolledUnder'
 
 const FADE = 24
 const MASK =
@@ -29,10 +30,11 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>) {
       el.style.setProperty('--fade-left', `${rtl ? after : before}px`)
       el.style.setProperty('--fade-right', `${rtl ? before : after}px`)
     }
-    update()
     el.addEventListener('scroll', update, { passive: true })
-    // (Where there is no ResizeObserver, a test environment say, the fade follows the scroll only.)
+    // (The observer says it first in this frame, when the page is laid out anyway. Asked here, each time the strip is drawn,
+    // the whole page would be laid out for the answer. Without one the fade follows the scroll only.)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    if (!ro) update()
     ro?.observe(el)
     for (const c of Array.from(el.children)) ro?.observe(c)
     return () => {
@@ -57,7 +59,9 @@ function keepInView(strip: HTMLElement, cur: Element, glide: boolean) {
     const [at, box] = [cur.getBoundingClientRect(), strip.getBoundingClientRect()]
     const left = strip.scrollLeft + (at.left + at.width / 2) - (box.left + box.width / 2)
     // On a wide screen the strip of the settings is a list, which scrolls down.
-    const down = Math.min(0, at.top - box.top) || Math.max(0, at.bottom - box.bottom)
+    // (Its end fades where there is more below.)
+    const edge = parseFloat(getComputedStyle(strip).scrollPaddingBottom) || 0
+    const down = Math.min(0, at.top - box.top) || Math.max(0, at.bottom + edge - box.bottom)
     strip.scrollTo?.({ left, top: strip.scrollTop + down, behavior })
   }
   show()
@@ -117,26 +121,71 @@ export function useScrollCurrentIntoView(ref: RefObject<HTMLElement | null>) {
   })
 }
 
-// A list that scrolls down: where there is more below, its end fades out. The ref goes with the class.
-export const scrollFadeDownClass =
-  'overflow-y-auto [mask-image:linear-gradient(to_bottom,#000_calc(100%-var(--fade-bottom,0px)),transparent)]'
+// A list that scrolls down: where there is more below, its end fades out. The class goes with the hook, or with the
+// component that has both (`ScrollDown`, scroll-down.tsx). What is brought into view stops short of the faded edge.
+const DOWN = 'overflow-y-auto scroll-pb-6 forced-colors:[mask-image:none]'
+export const scrollFadeDownClass = `${DOWN} [mask-image:linear-gradient(to_bottom,#000_calc(100%-var(--fade-bottom,0px)),transparent)]`
 
-export function useScrollFadeDown(ref: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const update = () => {
-      const below = el.scrollHeight - el.clientHeight - el.scrollTop
-      el.style.setProperty('--fade-bottom', `${below > 1 ? FADE : 0}px`)
-    }
-    update()
-    el.addEventListener('scroll', update, { passive: true })
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+// The same where the start fades out as well once the list was scrolled.
+export const scrollFadeUpDownClass = `${FADES_BOTH} ${DOWN} scroll-pt-6 [mask-image:linear-gradient(to_bottom,transparent,#000_var(--fade-top,0px),#000_calc(100%-var(--fade-bottom,0px)),transparent)]`
+
+// Whether the pointer moved last, and no key was pressed since.
+let pointed = false
+if (typeof document !== 'undefined') {
+  document.addEventListener('mousemove', () => (pointed = true), { capture: true, passive: true })
+  document.addEventListener('keydown', () => (pointed = false), { capture: true, passive: true })
+}
+
+/**
+ * Brings the chosen row of a list into view, clear of the edges that fade. Not one that was chosen by moving the pointer
+ * to it, which is seen already: the list would move away under it, and what is pressed would be another row.
+ */
+export function bringRow(row: Element | null | undefined) {
+  if (row && !(pointed && row.matches(':hover'))) row.scrollIntoView?.({ block: 'nearest' })
+}
+
+// (It goes with the last of the way, so that nothing jumps at the end.)
+const fadeOf = (rest: number) => `${rest > 1 ? Math.min(FADE, Math.round(rest)) : 0}px`
+
+/** Says at a list how much of its ends fades, as it is scrolled, grows or gets other rows. Gives back what ends it. */
+export function fadesDown(el: HTMLElement): () => void {
+  const update = () => {
+    el.style.setProperty('--fade-top', fadeOf(el.scrollTop))
+    el.style.setProperty('--fade-bottom', fadeOf(el.scrollHeight - el.clientHeight - el.scrollTop))
+  }
+  el.addEventListener('scroll', update, { passive: true })
+  // (As in `useScrollFade`: the observer says it first.)
+  const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+  if (!ro) update()
+  const watch = () => {
+    ro?.disconnect()
     ro?.observe(el)
     for (const c of Array.from(el.children)) ro?.observe(c)
-    return () => {
-      el.removeEventListener('scroll', update)
-      ro?.disconnect()
-    }
+  }
+  watch()
+  const rows = typeof MutationObserver === 'undefined' ? null : new MutationObserver(watch)
+  rows?.observe(el, { childList: true })
+  return () => {
+    el.removeEventListener('scroll', update)
+    ro?.disconnect()
+    rows?.disconnect()
+  }
+}
+
+export function useScrollFadeDown(ref: RefObject<HTMLElement | null>) {
+  const on = useRef<{ el: HTMLElement; stop: () => void } | null>(null)
+  // The list may come later than what it is in.
+  useEffect(() => {
+    const el = ref.current
+    if (el === (on.current?.el ?? null)) return
+    on.current?.stop()
+    on.current = el && { el, stop: fadesDown(el) }
   })
+  useEffect(
+    () => () => {
+      on.current?.stop()
+      on.current = null
+    },
+    [],
+  )
 }

@@ -4,6 +4,7 @@
 
 import registries from '../../generated/registries.json' with { type: 'json' }
 import { newIpPlaces, type IpPlacesRec } from '../ipPlaces.ts'
+import { newSiteLinks } from '../siteLinks.ts'
 import type {
   Role,
   JoinRequest,
@@ -19,6 +20,7 @@ import type {
   SecurityNotice,
   ExportRec,
   Job,
+  ServerWork,
   Group,
   GroupSpaceRef,
   Invite,
@@ -37,6 +39,7 @@ import type {
   TenantDomain,
   TenantHost,
   ScimToken,
+  SiteLinksInput,
   SiteSetting,
   Tenant,
   TenantSetting,
@@ -186,9 +189,13 @@ export interface AdminData {
   // The database of places, and the addresses whose details were asked (an answer is kept).
   ipPlaces: IpPlacesRec
   ipAsked: string[]
+  // The links of the site, the built-in three among them, in their order.
+  links: SiteLinksInput
   recycle: RecycleItem[]
   exports: ExportRec[]
   jobs: Job[]
+  // What GET /api/admin/status/work says other than the quiet server the route makes up.
+  work: Partial<ServerWork>
   tokens: AdminToken[]
   grants: AdminGrant[]
   daily: AdminDailyBody
@@ -225,7 +232,10 @@ export interface AdminData {
   // The plan a confirmation was asked for, by token.
   // A test sign-in's result, kept until it is read once.
   providerTests: Record<string, ProviderTestResult>
-  confirms: Record<string, { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode }>
+  confirms: Record<
+    string,
+    { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode; attachments?: 'stay' }
+  >
 }
 
 const stamp = (now: number) => new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -361,9 +371,11 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     ],
     ipPlaces: newIpPlaces(),
     ipAsked: [],
+    links: newSiteLinks(),
     recycle: [],
     exports: [],
     jobs: [],
+    work: {},
     tokens: [],
     grants: [],
     daily: {

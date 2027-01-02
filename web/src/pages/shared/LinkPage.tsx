@@ -1,21 +1,25 @@
 // `/l/{link}#{key}`: a page opened by its link (docs/api.md, "Sharing one page, and links"). The key is taken from after
-// the `#` and sent once, in the body of the request that opens the link (lib/linkKey). The page then stands alone.
+// the `#` and sent once, in the body of the request that opens the link (lib/linkKey). The page then stands alone; a
+// link to a whole space leads to the space itself.
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Clock, FileX, KeyRound, Link2Off, LogIn } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
-import { useSession } from '@/api/hooks'
+import { keys, useSession } from '@/api/hooks'
+import { sharedListKey } from '@/api/pageSharing'
 import { ErrorState, Spinner } from '@/components/common'
 import { ShareNotice } from '@/components/shared/Notice'
 import { Proof } from '@/components/shared/Proof'
 import { ReaderFrame } from '@/components/shared/ReaderFrame'
-import { SharedView } from '@/components/shared/SharedView'
+import { guestUnsent } from '@/components/shared/guestPlace'
+import { GuestGone, SharedView } from '@/components/shared/SharedView'
 import { Button } from '@/components/ui/button'
 import { Arrive } from '@/components/ui/motion'
 import { loginUrl } from '@/lib/auth'
 import { dropLinkKey, keepLinkKey, keepLinkTarget, linkKey, linkTarget } from '@/lib/linkKey'
+import { spaceUrls } from '@/lib/urls'
 import { tps } from '@/i18n/pageSharing'
 
 const sharedHref = (space: string, page: string) => `/shared/${encodeURIComponent(space)}/${encodeURIComponent(page)}`
@@ -56,6 +60,19 @@ function Opening({ link }: { link: string }) {
   const [before] = useState(() => (key ? null : linkTarget(link)))
   const target = open.data ?? (key ? null : before)
 
+  // A link to a whole space leads into the app: its pages are read where a member reads them.
+  const wholeSpace = target && !target.page ? target.space : ''
+  const noted = !!open.data && !open.data.guest
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  useEffect(() => {
+    if (!wholeSpace) return
+    // What the lists said before it was opened does not count.
+    for (const queryKey of [keys.spaces, keys.openedSpace(wholeSpace), sharedListKey])
+      void qc.invalidateQueries({ queryKey })
+    void navigate(spaceUrls(wholeSpace).home(), { replace: true, state: { noted } })
+  }, [wholeSpace, noted, navigate, qc])
+
   const keep = useCallback(() => keepLinkKey(link, key), [link, key])
   const reopen = useCallback(async () => {
     if (!key) return false
@@ -92,7 +109,7 @@ function Opening({ link }: { link: string }) {
       <ErrorState error={session.error} message={tps.reader.unreachable} onRetry={() => void session.refetch()} />,
     )
   if (!session.data) return waiting
-  if (target)
+  if (target && !wholeSpace)
     return (
       <SharedView
         space={target.space}
@@ -109,7 +126,7 @@ function Opening({ link }: { link: string }) {
         }
       />
     )
-  if (!key) return frame(null, again)
+  if (!key && !wholeSpace) return frame(null, again)
   if (open.isError)
     return frame(null, <Refused link={link} error={open.error} keep={keep} retry={() => void open.refetch()} />)
   return waiting
@@ -123,6 +140,12 @@ function Refused({ link, error, keep, retry }: { link: string; error: Error; kee
   const signIn = code === 'sign_in_required' || status === 401
   const unfinished = UNFINISHED.includes(code)
   const dead = status === 404 || status === 400
+  // What was typed here without an account and never sent, on a page this link led to before.
+  const guest = !useSession().data?.user
+  const [kept] = useState(() => {
+    const at = guest ? linkTarget(link) : null
+    return at?.page ? guestUnsent(at.space, at.page) : null
+  })
   // Where the way on leads elsewhere and back, the key waits.
   useEffect(() => {
     if (signIn || unfinished || tenant) keep()
@@ -145,6 +168,7 @@ function Refused({ link, error, keep, retry }: { link: string; error: Error; kee
       </ShareNotice>
     )
   if (tenant) return <Proof tenant={tenant} onVerified={retry} />
+  if (dead && kept) return <GuestGone text={kept} />
   if (dead) return <ShareNotice icon={Link2Off} title={tps.reader.deadTitle} text={tps.reader.deadText} />
   if (status === 429) return <Busy error={error as ApiError} retry={retry} />
   if (code === 'view_as_read_only') return <ShareNotice icon={FileX} title={tps.reader.noTitle} text={error.message} />

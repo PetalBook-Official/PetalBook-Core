@@ -2,7 +2,8 @@
 //
 // It holds typed collections (data/) and a table of routes (routes/) that list, get, create, update and delete in
 // them. It has no rules: no permission check, no validation beyond reading JSON, no quota, rate limit, audit or
-// clock. The caller is the person the data says is signed in. What the real server refuses is the Go tests' to
+// clock, but for the sign-in of an app (routes/appSignIn.ts). The caller is the person the data says is signed in.
+// What the real server refuses is the Go tests' to
 // prove (and the contract suite's, which records the shapes in recorded/ that a test here checks the answers
 // against). A test that needs a refusal or an exact answer says so:
 //
@@ -18,21 +19,28 @@ import { createData, type FixtureData, type FixtureOptions } from './data/model.
 import { isReply, match, Refusal, type Route } from './kit.ts'
 import { gateOfRequest } from './places.ts'
 import { restoreGate } from './data/archive.ts'
+import { linkRefusal } from './data/sharing.ts'
 import type { Reply } from './kit.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { hostRoutes } from './routes/hosts.ts'
 import { scimRoutes } from './routes/scim.ts'
+import { thirdPartyRoutes } from './routes/thirdParty.ts'
 import { feedbackRoutes } from './routes/feedback.ts'
+import { afterSignIn, appSignInRoutes, signInRefusal } from './routes/appSignIn.ts'
 import { reportRoutes } from './routes/reports.ts'
 import { wordRoutes } from './routes/words.ts'
+import { siteLinkRoutes } from './siteLinks.ts'
 import { welcomeRoutes } from './routes/welcome.ts'
 import { dropRoutes } from './routes/drop.ts'
 import { todoRoutes } from './routes/todos.ts'
+import { pushRoutes } from './routes/push.ts'
 import { groupAdminRoutes } from './routes/groupAdmin.ts'
 import { avatarRoutes } from './routes/avatars.ts'
 import { blockRoutes } from './routes/blocks.ts'
 import { settleMoves } from './data/moves.ts'
 import { settleConnects } from './data/connect.ts'
+import { settleOwnMoves } from './data/ownMoves.ts'
+import { ownMoveRoutes } from './routes/ownMoves.ts'
 import { settleTenantRuns } from './data/tenantMoves.ts'
 import { settleAvatars } from './data/avatars.ts'
 import { settleRebuilds } from './data/siteStorage.ts'
@@ -110,6 +118,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   const overrides: Override[] = []
   const routes: Route[] = [
     ...authRoutes,
+    ...appSignInRoutes,
+    ...pushRoutes,
     ...avatarRoutes,
     ...blockRoutes,
     ...reverifyRoutes,
@@ -128,11 +138,14 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...homeRoutes,
     ...localSpaceRoutes,
     ...adminRoutes,
+    ...ownMoveRoutes,
     ...hostRoutes,
     ...scimRoutes,
+    ...thirdPartyRoutes,
     ...feedbackRoutes,
     ...reportRoutes,
     ...wordRoutes,
+    ...siteLinkRoutes,
     ...welcomeRoutes,
     ...dropRoutes,
     ...todoRoutes,
@@ -156,6 +169,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     method = method.toUpperCase()
     settleMoves(data, now())
     settleConnects(data, now())
+    settleOwnMoves(data, now())
     settleTenantRuns(data, now())
     settleSafeguards(data, now())
     settleAvatars(data)
@@ -177,12 +191,17 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
       return o.answer
     }
     if (method === 'GET' && path === '/api/ping') return answers.ping(search)
+    const over = signInRefusal(data, method, path, headers, now())
+    if (over) return fail(over.status, over.code, over.message, over.extra)
     // An organization the session has not proved itself to answers its own refusal, whatever the route.
     const gate = gateOfRequest(data, path, headers?.get('x-petalbook-tenant'))
     if (gate) return fail(gate.status, gate.code, gate.message, gate.extra)
     // Terms that changed since the person agreed (routes/terms.ts) are refused the same way.
     const terms = termsRefusal(data, method, path, headers?.get('x-petalbook-tenant'))
     if (terms) return fail(terms.status, terms.code, terms.message, terms.extra)
+    // A person who has a space by its link only reaches some of its routes (routes/sharing.ts).
+    const closed = linkRefusal(data, method, path, body)
+    if (closed) return fail(closed.status, closed.code, closed.message, 'extra' in closed ? closed.extra : undefined)
     // A space that is archived is restored when someone asks for it, and answers restoring until it is back.
     const away = restoreGate(data, path, now())
     if (away) return { status: away.status, body: away.body, headers: away.headers }
@@ -237,7 +256,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
           headers,
           now,
         })
-        const answer: Reply = isReply(out) ? out : out === undefined ? { status: 204 } : { status: 200, body: out }
+        const said: Reply = isReply(out) ? out : out === undefined ? { status: 204 } : { status: 200, body: out }
+        const answer = afterSignIn(data, method, path, headers, now(), said)
         afterHighRisk(data, method, path, json, answer.status)
         return answer
       } catch (e) {

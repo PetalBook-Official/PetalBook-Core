@@ -25,7 +25,7 @@ import { failureText } from '@/lib/failure'
 import { t } from '@/i18n'
 import { tfl } from '@/i18n/filter'
 import { useAcrossSite, useAdminPaths, useScope } from './TenantScope'
-import { groupOfKey } from './settings/categories'
+import { settingPath } from './settings/places'
 
 const words = tfl.words
 const KEY = 'moderation.filter'
@@ -143,10 +143,7 @@ function Now({ tenant, data }: { tenant: string | undefined; data: ModerationWor
         {mode && (
           <p data-slot="words-mode">
             {words.mode[mode]}{' '}
-            <Link
-              to={`${path('settings', groupOfKey(KEY))}?category=moderation`}
-              className="underline underline-offset-4 touch-hit"
-            >
+            <Link to={settingPath(KEY, path, { org: !!tenant })} className="underline underline-offset-4 touch-hit">
               {words.setting}
             </Link>
           </p>

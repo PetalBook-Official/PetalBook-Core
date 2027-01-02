@@ -210,10 +210,8 @@ export const groupsEn: GroupsMessages = {
   },
   mine: {
     title: 'Groups you administer',
-    help: "You add and remove the people of these groups and see the spaces they are in. Nothing else of the organization's administration is yours.",
     pick: 'Group',
-    none: 'You do not administer any group.',
-    appointOn: 'You may also make other people administrators of this group.',
+    readOnlySpaces: 'Read only: each space looks after its own members.',
     appointOff: "Only the organization's administrators make people administrators of a group.",
     syncedNote: "This group's people come from sign-in: you can see them, not change them.",
     loadFailed: 'Could not load the group',
@@ -222,15 +220,10 @@ export const groupsEn: GroupsMessages = {
     steppedDown: 'You no longer administer this group',
     removeSelf: 'Leave this group',
     left: 'You left the group',
-    readOnlySpaces:
-      'The spaces this group is in and its role in each. You see them; the spaces’ own members change them.',
   },
   account: {
     title: 'My groups',
-    adminOf: 'You administer this group',
-    help: "The groups you are in. When a group is a member of a space, you reach it with the group's role.",
     none: 'You are not in any group.',
-    all: (n: number) => `View all ${n} groups`,
     search: 'Search groups',
     noMatch: 'No group matches.',
     source: { local: 'local', synced: 'synced' },

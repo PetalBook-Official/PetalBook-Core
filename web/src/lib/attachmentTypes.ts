@@ -25,8 +25,8 @@ export const namedByContent = (file: Named): string =>
 export const heicIsConverted = (original: boolean, rule: Rule): boolean => !(original && allows(rule, 'heic'))
 
 /** The name a file is sent under, which is what its type is judged by. */
-export function sentName(file: Named, how: { asPicture: boolean; original: boolean; rule: Rule }): string {
-  if (how.asPicture && isHeic(file) && heicIsConverted(how.original, how.rule)) return renamed(file.name, 'jpg')
+export function sentName(file: Named, how: { original: boolean; rule: Rule }): string {
+  if (isHeic(file) && heicIsConverted(how.original, how.rule)) return renamed(file.name, 'jpg')
   return namedByContent(file)
 }
 

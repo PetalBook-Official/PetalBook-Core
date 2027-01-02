@@ -1,6 +1,7 @@
 // A page that is edited by somebody who has only that page (docs/api.md, "Editing a page that is shared"): its text,
 // and its title where that is given, saved as every page is. No folder, no properties and no links to other pages: the
-// person knows of none.
+// person knows of none. Somebody without an account (`guest`) changes the text and nothing else: no files, and the
+// server alone writes the page from what they typed.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
@@ -9,7 +10,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { toast } from 'sonner'
 import { api, ApiError, onSignedOut } from '@/api/client'
 import { connection } from '@/api/exchange'
-import type { SharedPage } from '@/api/types'
+import type { MergeAttribution, SharedPage } from '@/api/types'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
 import { useBarPlace } from '@/components/editor/barPlace'
 import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/BubbleToolbar'
@@ -24,13 +25,12 @@ import { useRestored, useSaveEvents, useSaveNotices } from '@/components/editor/
 import { SaveIndicator, SaveNews, useSaidAway } from '@/components/editor/SaveIndicator'
 import { TableControls } from '@/components/editor/table/TableControls'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
-import { useFilePickers } from '@/components/editor/useFilePickers'
+import { useFilePickers, type Pickers } from '@/components/editor/useFilePickers'
 import { BarStrip } from '@/components/layout/BarStrip'
 import { editorStrip, editorToolbarColumn } from '@/components/layout/frames'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { LostBar } from '@/components/sharing/LostBar'
-import { Reveal } from '@/components/ui/motion'
 import { planRestore, type Content } from '@/editor/draftRestore'
 import {
   draftRefFor,
@@ -44,7 +44,7 @@ import { offer, offerOthers } from '@/editor/keptDrafts'
 import { LateBound } from '@/editor/lateBound'
 import { keepHere, losesText } from '@/editor/leaveRule'
 import { LiveDraft } from '@/editor/liveDraft'
-import { fieldsOf, SaveController, type ConflictInfo, type Fields, type Merge } from '@/editor/saveController'
+import { fieldsOf, SaveController, storePace, type ConflictInfo, type Fields } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import { useTouchPhone } from '@/hooks/use-mobile'
 import { useLowView } from '@/hooks/use-visual-viewport'
@@ -54,7 +54,9 @@ import type { Under } from '@/lib/scrolledUnder'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { t } from '@/i18n'
+import { tgu } from '@/i18n/guests'
 import { tps } from '@/i18n/pageSharing'
+import { useGuestPlace } from './guestPlace'
 import { SharedCover } from './SharedCover'
 import { Updated } from './Updated'
 import { sharedHref, type SharedAt } from './sharedDoc'
@@ -86,18 +88,15 @@ class Now {
   readonly href = (address: string, title?: string | null) => sharedHref(this.at, address, title) ?? ''
 }
 
-// Who made the changes that came into the text is not told to somebody who has the page alone.
-const NO_NAMES = {
-  history: () => Promise.resolve({ items: [] }),
-  spaces: () => Promise.reject(new Error('the space is not known here')),
-  session: () => Promise.reject(new Error('the space is not known here')),
-}
+const NO_FILES: Pickers = {}
 
 const underPage: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: true })
 
 export default function SharedEditor({
   space,
   userId,
+  guest = false,
+  takesFocus = false,
   initial,
   data,
   rev,
@@ -110,6 +109,9 @@ export default function SharedEditor({
 }: {
   space: string
   userId: string
+  guest?: boolean
+  // They pressed a button to edit it: the keyboard goes into the text.
+  takesFocus?: boolean
   // The page as it was when the editing began, and as it was last read.
   initial: SharedPage
   data: SharedPage
@@ -156,8 +158,7 @@ export default function SharedEditor({
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [reload] = useState(() => new LateBound<[ReturnType<typeof asPage>]>())
-  const [mergeShown] = useState(() => new LateBound<[Merge]>())
-  const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
+  const [mergeShown] = useState(() => new LateBound<[MergeAttribution | undefined]>())
   const [controller] = useState(
     () =>
       new SaveController({
@@ -171,14 +172,13 @@ export default function SharedEditor({
             : undefined,
         onExternalChange: reload.call,
         onMerge: mergeShown.call,
-        onSavedOn: savedOnMerge.call,
         reachable: () => connection.state() !== 'away',
         read: live.read,
         api: sharedDrafts(space, now.mayTitle),
         normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
         // The server says how long to wait between two stores.
-        debounceMs: (initial.storeAfter ?? 2) * 1000,
-        maxWaitMs: Math.max(5, (initial.storeAfter ?? 2) * 2) * 1000,
+        ...storePace(initial.storeAfter ?? 2),
+        commits: !guest,
         drafts,
         readDraft: live.readStorable,
         onConflict: (info) => {
@@ -190,8 +190,18 @@ export default function SharedEditor({
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   useSaveNotices(controller, snapshot, id)
   const refused = snapshot.state === 'error' && snapshot.error instanceof ApiError ? snapshot.error : null
+  const place = useGuestPlace(space, id, () => controller.retry())
+  const unanswered = refused?.code === 'captcha_required' ? refused : null
+  const { askAgain } = place
+  useEffect(() => {
+    if (unanswered) askAgain(unanswered)
+    // Once for each refusal.
+  }, [unanswered]) // eslint-disable-line react-hooks/exhaustive-deps
   // Reading is left, or nothing.
-  const stopped = refused !== null && (refused.status === 403 || refused.status === 404)
+  const stopped =
+    refused !== null &&
+    !unanswered &&
+    (refused.status === 403 || refused.status === 404 || refused.code === 'page_format_newer')
   const readOnly = data.access !== 'edit' || stopped
   const readOnlyRef = useRef(readOnly)
   useEffect(() => {
@@ -253,6 +263,7 @@ export default function SharedEditor({
       getTypes: now.types,
       onTypesRefused: now.refuse,
       upload: (blob, name) => api.uploadSharedAsset(space, id, blob, name),
+      ...(guest ? { noFiles: tgu.page.noFiles } : {}),
       getOriginal: getUploadOriginal,
       notify: (message) => void toast.error(message),
     }),
@@ -276,12 +287,23 @@ export default function SharedEditor({
   useEffect(() => {
     if (editor) setEditableQuietly(editor, !readOnly)
   }, [editor, readOnly])
-  const pending = snapshot.state === 'error' || controller.hasUnsaved()
   useEffect(() => {
+    if (editor && takesFocus) editor.commands.focus('start', { scrollIntoView: false })
+  }, [editor, takesFocus])
+  const pending = snapshot.state === 'error' || controller.hasUnsaved()
+  // That a newer version made it is said at the top of the window (SharedView). With text to be copied it is said here,
+  // with why: this notice comes before that one, and one is shown at a time.
+  // Typed without an account, stored, and not written before they could only read.
+  const left = guest && !pending && data.access === 'read' && data.guestEdit !== 'full' ? data.draft?.body : undefined
+  const toldAbove = data.newerFormat && !pending
+  useEffect(() => {
+    // (Without an account nobody can ask the server for what it stored once the page is gone.)
     unsavedRef.current = () =>
-      controller.hasUnsaved() || controller.state === 'error' ? words.current().trim() || null : null
+      controller.hasUnsaved() || controller.state === 'error' || (guest && controller.hasDraft)
+        ? words.current().trim() || null
+        : null
     // It is read once more after this has gone: the page is taken off the screen by then.
-  }, [controller, unsavedRef])
+  }, [controller, unsavedRef, guest])
 
   // --- what others change ---
   const showContent = (f: Fields, markdown: string, chosen = false) => {
@@ -328,7 +350,8 @@ export default function SharedEditor({
   // --- the tools, as on a page of a space ---
   const touchPhone = useTouchPhone()
   const { place: barPlace, shell } = useBarPlace(editor, !readOnly)
-  const pickers = useFilePickers(editor, data.attachmentTypes)
+  const filePickers = useFilePickers(editor, data.attachmentTypes)
+  const pickers = guest ? NO_FILES : filePickers
   const keyboardBar = barPlace === 'keyboard'
   const low = useLowView() && shell
   const shellRef = useRef<HTMLDivElement>(null)
@@ -338,19 +361,13 @@ export default function SharedEditor({
   useKeyboardShell(shellRef, scroller, shell, low)
   const { shown, retrying, trying, ask } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
   const saidAway = useSaidAway()
-  const {
-    show: showMerge,
-    savedOn,
-    ...merged
-  } = useMergeNews(readOnly || saidAway || shown.state === 'error' || shown.state === 'conflict', space, NO_NAMES)
+  const { show: showMerge, ...merged } = useMergeNews(
+    readOnly || saidAway || shown.state === 'error' || shown.state === 'conflict',
+  )
   useEffect(() => {
     mergeShown.bind(showMerge)
-    savedOnMerge.bind(savedOn)
-    return () => {
-      mergeShown.bind(null)
-      savedOnMerge.bind(null)
-    }
-  }, [mergeShown, showMerge, savedOnMerge, savedOn])
+    return () => mergeShown.bind(null)
+  }, [mergeShown, showMerge])
   const saveState = {
     snapshot: shown,
     draftSafe: !controller.hasUnsaved(),
@@ -375,7 +392,8 @@ export default function SharedEditor({
 
   return (
     <StatusSlot value={setStatusSlot}>
-      {pickers.inputs}
+      {!guest && filePickers.inputs}
+      {place.dialog}
       {/* (What a refusal left stands over the page, to be copied: LostBar.) */}
       <LeaveQuestion
         asks={losesText(controller)}
@@ -400,6 +418,7 @@ export default function SharedEditor({
               {...saveState}
               onRetry={() => {
                 ask()
+                place.tryAgain()
                 void controller.retry()
               }}
               onOpenConflict={() => setConflictOpen(true)}
@@ -414,20 +433,25 @@ export default function SharedEditor({
             data-keyboard-scroller
             className="flex min-w-0 flex-1 flex-col group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain"
           >
-            <Reveal edge open={readOnly} className="shrink-0">
-              {readOnly && (
-                <LostBar
-                  says={
-                    data.readOnly === 'quota'
-                      ? tps.editing.quota
-                      : pending
-                        ? tps.editing.toReadText
-                        : tps.editing.toRead
-                  }
-                  text={pending ? () => words.current() : null}
-                />
-              )}
-            </Reveal>
+            <LostBar
+              open={readOnly && !toldAbove}
+              says={
+                data.newerFormat
+                  ? t.permissions.newerFormat
+                  : data.guestEdit === 'full'
+                    ? pending
+                      ? tgu.page.pausedText
+                      : tgu.page.paused
+                    : left
+                      ? tgu.page.held
+                      : data.readOnly === 'quota'
+                        ? tps.editing.quota
+                        : pending
+                          ? tps.editing.toReadText
+                          : tps.editing.toRead
+              }
+              text={pending ? () => words.current() : left ? () => left : null}
+            />
             {editor && !readOnly && !touchPhone && (
               <BarStrip
                 under={underPage}
@@ -458,7 +482,8 @@ export default function SharedEditor({
                     />
                   ) : (
                     <span
-                      className="pb-title block [overflow-wrap:anywhere]"
+                      // (What stands for a missing title is not printed.)
+                      className={`pb-title block [overflow-wrap:anywhere] ${fields.title.trim() ? '' : 'print:hidden'}`}
                       title={readOnly ? undefined : tps.editing.titleFixed}
                     >
                       {name}
@@ -487,7 +512,8 @@ export default function SharedEditor({
         )}
         <div ref={setBarSlot} className="shrink-0 empty:hidden" />
       </div>
-      {conflict && (
+      {/* (Without an account there is nothing to choose once they can only read: their text is offered to be copied.) */}
+      {conflict && (!guest || may) && (
         <ConflictDialog
           open={conflictOpen}
           onOpenChange={setConflictOpen}

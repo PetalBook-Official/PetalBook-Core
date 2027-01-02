@@ -96,9 +96,10 @@ jobs:
                 web/src/markdown/__fixtures__/links.json | web/src/i18n/notifyKinds.json | web/src/i18n/errorCodes.json | web/src/i18n/myExports/* | web/public/*) go=true ;;
               esac
               # And web tests read these Go-side files: the excerpt cases of
-              # engine/page and the icon names of internal/icons.
+              # engine/page, the icon names of internal/icons, and the texts and
+              # test vectors of client/push.
               case "$f" in
-                engine/page/testdata/excerpts.json | internal/icons/lucide.txt) web=true ;;
+                engine/page/testdata/excerpts.json | internal/icons/lucide.txt | client/push/texts/* | client/push/testdata/*) web=true ;;
               esac
             done < "$list"
             # When in doubt, run: an empty diff runs everything.

@@ -175,6 +175,17 @@ const (
 	// account that they had not asked for (payload {"cause": "apple": Apple had said
 	// that they ended Sign in with Apple, their only way in}).
 	NotifyDeletionCanceled = "account_deletion_canceled"
+	// NotifyAppDisconnected: an administrator ended connections of the person's third-party apps
+	// or their API tokens, or a manager took a space out of them (payload {"by": "admin"
+	// or "space", "apps": at most five, "tokens": how many, "blocked", "space", "tenant"};
+	// ref is the organization, or the space).
+	NotifyAppDisconnected = "app_disconnected"
+	// NotifyStorageDue: spaces have to be moved to a repository of one's own by
+	// a day (payload {"stage", "spaces", "about", "until"?, "assetsUntil"?, "tenant"?}).
+	NotifyStorageDue = "storage_due"
+	// NotifyStorageMoved: the moves of several spaces to the person's own
+	// repositories have ended (payload {"done", "failed"}).
+	NotifyStorageMoved = "storage_moved"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -186,7 +197,7 @@ var NotifyKindNames = []string{
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPublishingWithheld, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
 	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement, NotifyPageShared, NotifyOfflineCopyRemoval,
-	NotifyDeletionCanceled,
+	NotifyDeletionCanceled, NotifyAppDisconnected, NotifyStorageDue, NotifyStorageMoved,
 }
 
 // KnownNotifyKind says whether the registry has the kind.
@@ -223,13 +234,32 @@ type NotifyFilter struct {
 	Limit      int
 }
 
+// NotifyRows is which rows beside the tenant's own a caller has.
+type NotifyRows int
+
+const (
+	// WithAccount: those of the person's account (the personal home's) too. It is what holds
+	// when nothing is said.
+	WithAccount NotifyRows = iota
+	// TenantOnly: none, for a session that is for that tenant only.
+	TenantOnly
+)
+
+// notifyTenant is the condition on the tenant, with one argument: the tenant's id.
+func notifyTenant(rows []NotifyRows) string {
+	if slices.Contains(rows, TenantOnly) {
+		return `tenant_id = ?`
+	}
+	return `(tenant_id = ? OR tenant_id = '` + DefaultTenantID + `')`
+}
+
 // ListNotifications returns a person's rows, newest first, one more than Limit
 // at most (the caller cuts it and reads the cursor off the last row it keeps).
 // It is one range scan of notifications_user. tenantID is the caller's: a row
 // of another tenant is never in the answer, whatever the user id; the rows of
-// the person's account (the personal home's) are always theirs to read.
-func ListNotifications(ctx context.Context, q Q, userID, tenantID string, f NotifyFilter) ([]Notification, error) {
-	conds := []string{`user_id = ?`, `(tenant_id = ? OR tenant_id = '` + DefaultTenantID + `')`}
+// the person's account (the personal home's) are in it unless rows says TenantOnly.
+func ListNotifications(ctx context.Context, q Q, userID, tenantID string, f NotifyFilter, rows ...NotifyRows) ([]Notification, error) {
+	conds := []string{`user_id = ?`, notifyTenant(rows)}
 	args := []any{userID, tenantID}
 	if f.Kind != "" {
 		conds = append(conds, `kind = ?`)
@@ -246,32 +276,32 @@ func ListNotifications(ctx context.Context, q Q, userID, tenantID string, f Noti
 		f.Limit = 30
 	}
 	args = append(args, f.Limit+1)
-	rows, err := q.Query(ctx, `SELECT id, user_id, tenant_id, kind, ref, payload, created, read_at FROM notifications WHERE `+
+	found, err := q.Query(ctx, `SELECT id, user_id, tenant_id, kind, ref, payload, created, read_at FROM notifications WHERE `+
 		strings.Join(conds, ` AND `)+` ORDER BY id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer found.Close()
 	var out []Notification
-	for rows.Next() {
+	for found.Next() {
 		var n Notification
 		var created int64
 		var read sql.NullInt64
-		if err := rows.Scan(&n.ID, &n.UserID, &n.Tenant, &n.Kind, &n.Ref, &n.Payload, &created, &read); err != nil {
+		if err := found.Scan(&n.ID, &n.UserID, &n.Tenant, &n.Kind, &n.Ref, &n.Payload, &created, &read); err != nil {
 			return nil, err
 		}
 		n.Created, n.Read = fromMS(created), read.Valid
 		out = append(out, n)
 	}
-	return out, rows.Err()
+	return out, found.Err()
 }
 
 // UnreadCapped counts a person's unread rows, up to limit (the badge says
 // "99+", so counting further is wasted work). It reads the partial index
 // notifications_unread.
-func UnreadCapped(ctx context.Context, q Q, userID, tenantID string, limit int) (int, error) {
+func UnreadCapped(ctx context.Context, q Q, userID, tenantID string, limit int, rows ...NotifyRows) (int, error) {
 	var n int
-	err := q.QueryRow(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM notifications WHERE user_id = ? AND (tenant_id = ? OR tenant_id = '`+DefaultTenantID+`') AND read_at IS NULL LIMIT ?) AS u`,
+	err := q.QueryRow(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM notifications WHERE user_id = ? AND `+notifyTenant(rows)+` AND read_at IS NULL LIMIT ?) AS u`,
 		userID, tenantID, limit).Scan(&n)
 	return n, err
 }
@@ -280,7 +310,7 @@ func UnreadCapped(ctx context.Context, q Q, userID, tenantID string, limit int) 
 // returns how many were unread before. Ids that are not theirs, or are read
 // already, change nothing; nor does one with a NUL in it, which is no row's and
 // which PostgreSQL refuses to be asked about.
-func MarkNotificationsRead(ctx context.Context, q Q, userID, tenantID string, ids []string, now time.Time) (int64, error) {
+func MarkNotificationsRead(ctx context.Context, q Q, userID, tenantID string, ids []string, now time.Time, rows ...NotifyRows) (int64, error) {
 	ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return strings.ContainsRune(id, 0) })
 	var total int64
 	for len(ids) > 0 {
@@ -292,7 +322,7 @@ func MarkNotificationsRead(ctx context.Context, q Q, userID, tenantID string, id
 		for _, id := range batch {
 			args = append(args, id)
 		}
-		res, err := q.Exec(ctx, `UPDATE notifications SET read_at = ? WHERE user_id = ? AND (tenant_id = ? OR tenant_id = '`+DefaultTenantID+`') AND read_at IS NULL AND id IN (`+marks+`)`, args...)
+		res, err := q.Exec(ctx, `UPDATE notifications SET read_at = ? WHERE user_id = ? AND `+notifyTenant(rows)+` AND read_at IS NULL AND id IN (`+marks+`)`, args...)
 		if err != nil {
 			return total, err
 		}
@@ -304,8 +334,8 @@ func MarkNotificationsRead(ctx context.Context, q Q, userID, tenantID string, id
 
 // MarkAllNotificationsRead marks every unread row of the person (of one kind
 // when kind is not "") as read.
-func MarkAllNotificationsRead(ctx context.Context, q Q, userID, tenantID, kind string, now time.Time) (int64, error) {
-	stmt := `UPDATE notifications SET read_at = ? WHERE user_id = ? AND (tenant_id = ? OR tenant_id = '` + DefaultTenantID + `') AND read_at IS NULL`
+func MarkAllNotificationsRead(ctx context.Context, q Q, userID, tenantID, kind string, now time.Time, rows ...NotifyRows) (int64, error) {
+	stmt := `UPDATE notifications SET read_at = ? WHERE user_id = ? AND ` + notifyTenant(rows) + ` AND read_at IS NULL`
 	args := []any{ms(now), userID, tenantID}
 	if kind != "" {
 		stmt += ` AND kind = ?`

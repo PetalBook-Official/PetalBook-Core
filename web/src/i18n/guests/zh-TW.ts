@@ -1,0 +1,85 @@
+// Written from zh-CN.ts by web/dev/zhTw of PetalBook Core: change that file or words.txt there, and run it again.
+
+export const guestsZhTW = {
+  // Who made a version, in the history.
+  author: '訪客',
+  // Somebody without an account, on the page a link opens.
+  page: {
+    edit: '編輯',
+    failed: '無法開始編輯',
+    limit: {
+      place: '目前編輯人數已達上限，請稍後重試。',
+      full: '此頁面暫時不接受訪客編輯。',
+    },
+    question: {
+      title: '驗證後即可編輯',
+      confirm: '繼續',
+      wrong: '答案不正確，請重試。',
+    },
+    paused: '此頁面暫時不接受訪客編輯。',
+    pausedText: '此頁面暫時不接受訪客編輯，未儲存的文字可以複製。',
+    held: '你的文字未能寫入此頁面，可以複製。',
+    content: '訪客不能新增其他網站的圖片，也不能新增或變更圖表。請移除後重試。',
+    noFiles: '訪客不能新增檔案。',
+    resume: '需要重新驗證才能繼續儲存。',
+  },
+  // For those who can edit the page.
+  texts: {
+    notice: (n: number) => `${n} 份訪客文字未能寫入此頁面`,
+    noticePaused: '此頁面的訪客編輯已暫停',
+    view: '檢視',
+    dismiss: '關閉提示',
+    title: '訪客文字',
+    about: '訪客輸入但未能寫入頁面的文字。到期後自動刪除。',
+    loadFailed: '無法載入訪客文字。',
+    none: '沒有未寫入的文字。',
+    at: (date: string) => `${date} 的文字`,
+    why: {
+      conflict: '與他人的變更衝突',
+      access: '訪客編輯已結束',
+      content: '內容無法儲存',
+    },
+    until: (date: string) => `${date} 刪除`,
+    lookAt: (date: string) => `檢視 ${date} 的文字`,
+    back: '返回訪客文字',
+    copy: '複製文字',
+    copied: '文字已複製',
+    remove: '刪除',
+    removeAt: (date: string) => `刪除 ${date} 的文字`,
+    removeTitle: '刪除此文字？',
+    removeText: '刪除後無法復原。',
+    removed: '文字已刪除',
+    removeFailed: '刪除失敗',
+    changed: '訪客已更新或取回此文字，清單已重新整理。',
+    paused: {
+      held: '未寫入的文字已達上限，訪客編輯已暫停。刪除部分文字後恢復。',
+      size: '訪客寫入此頁面的內容已達上限，訪客編輯已暫停。',
+      space: '此空間的訪客文字已達上限，訪客編輯已暫停。刪除部分文字後恢復。',
+      site: '本站的訪客文字已達上限，訪客編輯已暫停。請聯絡網站管理員。',
+      quota: '儲存空間已接近上限，訪客編輯已暫停。',
+    },
+    more: '恢復訪客編輯',
+    moreDone: '訪客編輯已恢復',
+    moreFailed: '無法恢復訪客編輯',
+    // In the settings of the space.
+    listAbout: '訪客輸入但未能寫入頁面的文字，按頁面列出。',
+    deletedPage: '已刪除的頁面',
+    count: (n: number) => `${n} 份`,
+    oldest: (date: string) => `最早 ${date}`,
+    pausedShort: '已暫停',
+  },
+  // For the site's administrators: how much there is, never what it says.
+  admin: {
+    tab: '訪客文字',
+    loadFailed: '無法載入訪客文字。',
+    none: '沒有訪客文字。',
+    full: '本站的訪客文字已達上限，所有頁面的訪客編輯已暫停。',
+    spaceFull: '空間已滿',
+    pageFull: '有頁面已滿',
+    clear: '清除',
+    clearNamed: (space: string) => `清除「${space}」的訪客文字`,
+    clearTitle: (space: string) => `清除「${space}」的訪客文字？`,
+    clearText: (n: number) => `${n} 份文字將被永久刪除，空間成員將無法再檢視。`,
+    cleared: (n: number) => `已清除 ${n} 份文字`,
+  },
+}

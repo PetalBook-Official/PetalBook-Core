@@ -1,17 +1,17 @@
 // Connecting a space to a repository of the person's own: a guide of a few steps, or the plain form for who has the values.
 // It lives in a dialog (ChangePlace, ManageRemote), and what was typed is there again when that is opened again.
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { KeyRound, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
-import { useConnecting, useConnectionOwners, useConnectionRepos, useConnectRemote, useProvider } from '@/api/hooks'
+import { useConnecting, useConnectRemote, useConnections, useProvider } from '@/api/hooks'
 import { jobActive, useKnownConnect } from '@/api/manage'
 import type { ConnectionVia, ConnectRemoteInput, Job, Remote, RemoteKey } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { useRefusal } from '@/components/layout/useSpaceState'
-import { PanelSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,17 +23,24 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Reveal, Rows, Swap } from '@/components/ui/motion'
-import { NativeSelect } from '@/components/ui/native-select'
+import { Reveal, Swap } from '@/components/ui/motion'
 import { Radio } from '@/components/ui/radio'
+import { Segmented } from '@/components/ui/segmented'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
+import { tgs } from '@/i18n/gitServices'
+import { tm } from '@/i18n/moves'
 import { tsg } from '@/i18n/setup'
+import { attachmentsStay, type StayingFiles } from '@/lib/attachmentPlace'
+import { formatBytes } from '@/lib/bytes'
 import { CARD_EDGE } from '@/lib/density'
+import { allowsHost, hostOfAddress, keptInFull } from '@/lib/gitHosts'
 import { dropKept, keep, useKept } from '@/lib/kept'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { AcceptedServices, WayServices } from './GitServices'
 import { PublicKey } from './RemoteParts'
+import { RepoPicker } from './RepoPicker'
+import { StartAgainDialog } from './StartAgainDialog'
 
 // The step of the guide that asks for the key, the token or the account.
 const CREDENTIAL_STEP = 2
@@ -126,6 +133,9 @@ export function ConnectForm({
   onTyped,
   onRefused,
   onDone,
+  foot,
+  onPlain,
+  lead,
 }: {
   space: string
   existing: Remote | null
@@ -136,6 +146,12 @@ export function ConnectForm({
   // The server refused what was sent, and the form says why.
   onRefused: () => void
   onDone: () => void
+  // The foot of the dialog around it, where the button of the plain form stays in view; null until that is there.
+  foot?: HTMLElement | null
+  // Whether the plain form is what shows, so the dialog has a foot for it.
+  onPlain?: (plain: boolean) => void
+  // The way back out of a new connection: it shares the row that leads between the guide and the plain form.
+  lead?: ReactNode
 }) {
   const known = useKnownConnect(space)
   const connect = useConnectRemote(space)
@@ -154,7 +170,17 @@ export function ConnectForm({
         : (existing?.credential.type ?? 'ssh'),
   )
   const github = useProvider('github')
-  const githubOffered = !!github.data?.app || existing?.credential.type === 'connection'
+  // What the site accepts and what the server remembers of the hosts: the answer the providers come in.
+  const connections = useConnections().data
+  const hosts = connections?.remoteHosts
+  const providers = connections?.providers ?? []
+  const githubOffered =
+    (!!github.data?.app && allowsHost(hosts, 'github.com')) || existing?.credential.type === 'connection'
+  // A host the site does not take is said at the field while it is typed.
+  const refusal = (address: string) => {
+    const at = hostOfAddress(address)
+    return at && !allowsHost(hosts, at) ? tgs.refused(at) : undefined
+  }
   const [via, setVia] = useKept<ConnectionVia>(
     `${form0}via`,
     existing?.credential.type === 'connection' &&
@@ -185,7 +211,32 @@ export function ConnectForm({
   const [keyError, setKeyError, told] = useRefusal()
   const [rotateOpen, setRotateOpen] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // The server said the old repository is gone: what was sent then, and what was in the form. It is offered only while
+  // the form still holds the same.
+  const [again, setAgain] = useState<{ input: ConnectRemoteInput; typed: string } | null>(null)
+  const [asking, setAsking] = useState(false)
+  // The server has asked for the person's word: what they send from now on has it.
+  const [stay, setStay] = useState<StayingFiles | null>(null)
   const [fieldError, setFieldError] = useState<{ url?: string; token?: string; key?: string }>({})
+
+  const plain = existing !== null || way[0] === 'form'
+  useEffect(() => {
+    onPlain?.(plain)
+    return () => onPlain?.(false)
+  }, [plain, onPlain])
+  const formId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  // The button stays in view and what went wrong may not: it is brought there, once it has opened.
+  useEffect(() => {
+    if (!error && !stay && !Object.values(fieldError).some(Boolean)) return
+    const at = window.setTimeout(() => {
+      const said = formRef.current?.querySelector(
+        '[aria-invalid="true"], [role="alert"], [data-slot="attachments-stay"]',
+      )
+      said?.scrollIntoView?.({ block: 'nearest' })
+    }, 250)
+    return () => window.clearTimeout(at)
+  }, [error, stay, fieldError])
 
   const hadToken = existing?.credential.type === 'token' && !tokenNeeded
   const pickByAddress = (next: string) => {
@@ -223,12 +274,14 @@ export function ConnectForm({
     else if (kind === 'ssh' && !looksSsh(address)) errs.url = t.remote.mismatchSsh
     else if (kind === 'token' && !looksHttps(address)) errs.url = t.remote.mismatchToken
     else if (kind === 'github' && !looksGitHub(address)) errs.url = tg.sync.mismatchGitHub
+    else if (refusal(address)) errs.url = refusal(address)
     if (kind === 'ssh' && !key) errs.key = t.remote.keyNeeded
     if (kind === 'token' && token === '' && !hadToken) errs.token = t.remote.tokenRequired
     setFieldError(errs)
     if (Object.keys(errs).length > 0) return
     const input: ConnectRemoteInput = {
       url: address,
+      ...(stay ? { attachments: 'stay' as const } : {}),
       ...(branch.trim() ? { branch: branch.trim() } : {}),
       credential:
         kind === 'ssh'
@@ -237,6 +290,14 @@ export function ConnectForm({
             ? { type: 'connection', provider: 'github', via }
             : { type: 'token', ...(username.trim() ? { username: username.trim() } : {}), ...(token ? { token } : {}) },
     }
+    await run(input)
+  }
+
+  const typedNow = JSON.stringify([url, branch, kind, via, username, token])
+
+  const run = async (input: ConnectRemoteInput) => {
+    setError(null)
+    setAgain(null)
     const made = () => {
       dropKept(connectForm(space))
       toast.success(existing ? t.remote.updated : t.remote.connected)
@@ -268,26 +329,78 @@ export function ConnectForm({
         if (!jobActive(now)) return onDone()
       }
       if (told(err)) return
+      // Nothing was made: it is a question, not a failure.
+      const asked = attachmentsStay(err)
+      if (asked) return setStay(asked)
       onRefused()
       setError(err)
+      if (
+        err instanceof ApiError &&
+        err.code === 'history_incomplete' &&
+        (err.body as { startAgain?: unknown } | undefined)?.startAgain === true
+      )
+        setAgain({ input, typed: typedNow })
     } finally {
       // The mutation holds the request, token included: let go of it at once.
       connect.reset()
     }
   }
 
+  const staying = (
+    <Reveal open={!!stay}>
+      {stay && (
+        <div data-slot="attachments-stay">
+          <FormMessage tone="info">{tm.stay.connect(stay.files, formatBytes(stay.bytes))}</FormMessage>
+        </div>
+      )}
+    </Reveal>
+  )
+  const startOver = (
+    <>
+      <Reveal open={again?.typed === typedNow}>
+        {again?.typed === typedNow && (
+          <div>
+            <Button type="button" variant="outline" disabled={connecting} onClick={() => setAsking(true)}>
+              {t.remote.startAgain}
+            </Button>
+          </div>
+        )}
+      </Reveal>
+      <StartAgainDialog
+        open={asking}
+        onOpenChange={setAsking}
+        onConfirm={() => {
+          if (again) void run({ ...again.input, startAgain: true })
+        }}
+      />
+    </>
+  )
+  const refused = refusal(url)
+  const typedHost = hostOfAddress(url)
+  // What the space is connected to already may be changed on its host; only a new connection is refused.
+  const connectedThere = existing !== null && typedHost === hostOfAddress(existing.url)
+  const inFull = !refused && !connectedThere && keptInFull(typedHost, hosts, providers)
+  const accepted = <AcceptedServices hosts={hosts} providers={providers} />
   const urlField = (
-    <Field
-      label={t.remote.url}
-      help={t.remote.urlHelp}
-      value={url}
-      onChange={(e) => pickByAddress(e.target.value)}
-      placeholder={t.remote.urlPlaceholder}
-      error={fieldError.url}
-      autoComplete="off"
-      spellCheck={false}
-      inputMode="url"
-    />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Field
+        label={t.remote.url}
+        help={t.remote.urlHelp}
+        value={url}
+        onChange={(e) => pickByAddress(e.target.value)}
+        placeholder={t.remote.urlPlaceholder}
+        error={refused ?? fieldError.url}
+        autoComplete="off"
+        spellCheck={false}
+        inputMode="url"
+      />
+      {accepted}
+      <Reveal open={inFull}>
+        <p role="status" className="text-xs text-warning">
+          {tgs.full(typedHost)}
+        </p>
+      </Reveal>
+    </div>
   )
   const branchField = (
     <Field
@@ -303,24 +416,20 @@ export function ConnectForm({
   const credentialPicker = (
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-sm font-medium">{t.remote.credential}</legend>
-      <div role="radiogroup" aria-label={t.remote.credential} className="flex flex-wrap gap-2">
-        {(githubOffered ? (['ssh', 'token', 'github'] as const) : (['ssh', 'token'] as const)).map((k) => (
-          <label
-            key={k}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm keys:has-[:focus-visible]:ring-3 keys:has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
-          >
-            <Radio
-              name={`credential-${space}`}
-              checked={kind === k}
-              onChange={() => {
-                setKind(k)
-                setChose(true)
-              }}
-            />
-            {k === 'ssh' ? t.remote.ssh : k === 'token' ? t.remote.token : tg.sync.github}
-          </label>
-        ))}
-      </div>
+      <Segmented
+        label={t.remote.credential}
+        value={kind}
+        options={[
+          { value: 'ssh', label: t.remote.ssh },
+          { value: 'token', label: t.remote.token },
+          ...(githubOffered ? [{ value: 'github', label: tgs.github }] : []),
+        ]}
+        onChange={(k) => {
+          setKind(k as typeof kind)
+          setChose(true)
+        }}
+      />
+      <WayServices way={kind} hosts={hosts} />
     </fieldset>
   )
   const rotateDialog = (
@@ -413,7 +522,7 @@ export function ConnectForm({
             <Reveal open={via === 'user' && github.data?.connection?.state !== 'ok'}>
               <p className="text-xs text-warning">{tg.sync.needConnection}</p>
             </Reveal>
-            <RepoPicker onPick={(fullName) => setUrl(fullName)} />
+            <RepoPicker provider="github" onPick={(fullName) => setUrl(fullName)} />
           </div>
         ) : (
           <div className="grid gap-4">
@@ -442,35 +551,40 @@ export function ConnectForm({
       </Swap>
     </>
   )
+  // Words only in a foot, as everywhere.
+  const send = (
+    <Button type="submit" form={formId} busy={connecting && t.remote.connecting}>
+      {foot === undefined && <Save aria-hidden="true" />}
+      {stay ? tm.stay.connectConfirm : existing ? t.remote.saveChanges : t.remote.connect}
+    </Button>
+  )
   const form = (
-    <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
+    <form ref={formRef} id={formId} className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
       {urlField}
       {branchField}
       {credentialPicker}
       {credentialBody}
+      {staying}
       <Reveal open={!!error}>
         <Problem error={error} />
       </Reveal>
-      <div className="flex items-center gap-3">
-        <Button type="submit" busy={connecting && t.remote.connecting}>
-          <Save aria-hidden="true" />
-          {existing ? t.remote.saveChanges : t.remote.connect}
-        </Button>
-      </div>
+      {startOver}
+      {foot === undefined ? <div className="flex items-center gap-3">{send}</div> : foot && createPortal(send, foot)}
     </form>
   )
   // An existing connection is edited in the plain form; a new one starts with the guide.
   if (existing) return form
   const g = tsg.remote
   const addressOk =
-    kind === 'github' ? url.trim() !== '' : url.trim() !== '' && (kind === 'ssh' ? looksSsh(url) : looksHttps(url))
+    !refused && url.trim() !== '' && (kind === 'github' || (kind === 'ssh' ? looksSsh(url) : looksHttps(url)))
   const steps: GuideStepDef[] = [
     {
       id: 'repo',
       title: g.repo.title,
       outside: true,
       body: <p>{g.repo.body}</p>,
-      links: [{ label: g.repo.github, href: 'https://github.com/new' }],
+      children: accepted,
+      links: allowsHost(hosts, 'github.com') ? [{ label: g.repo.github, href: 'https://github.com/new' }] : [],
     },
     {
       id: 'way',
@@ -513,8 +627,8 @@ export function ConnectForm({
                 {urlField}
               </>
             ),
-            ready: url.trim() !== '',
-            hint: g.github.needed,
+            ready: !refused && url.trim() !== '',
+            hint: refused ?? g.github.needed,
           },
     ...(kind === 'github'
       ? []
@@ -531,7 +645,7 @@ export function ConnectForm({
               </>
             ),
             ready: addressOk,
-            hint: g.address.needed,
+            hint: refused ?? g.address.needed,
           },
         ]),
     {
@@ -550,9 +664,11 @@ export function ConnectForm({
                 ))}
             </div>
           </Reveal>
+          {staying}
           <Reveal open={!!error}>
             <Problem error={error} />
           </Reveal>
+          {startOver}
         </>
       ),
     },
@@ -561,134 +677,21 @@ export function ConnectForm({
     <GuideSwitch
       initial={way[0]}
       way={way}
+      lead={lead}
       guide={
         <Guide
           bare
           title={g.title}
           place={place}
           steps={steps}
-          finish={{ label: g.connect.action, onClick: () => void submit(), pending: connecting }}
+          finish={{
+            label: stay ? tm.stay.connectConfirm : g.connect.action,
+            onClick: () => void submit(),
+            pending: connecting,
+          }}
         />
       }
       form={form}
     />
-  )
-}
-
-// --- choosing a repository from what GitHub lists -----------------------------------------
-
-// An account to look in, then its repositories a page (one call to GitHub) at a
-// time, filtered by what has been loaded: GitHub cannot filter by name. Choosing
-// one fills in the address; typing owner/name there works as well.
-function RepoPicker({ onPick }: { onPick: (fullName: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const owners = useConnectionOwners('github', open)
-  const list = owners.data?.pages.flatMap((p) => p.items) ?? []
-  const [login, setLogin] = useState('')
-  const chosen = list.find((o) => o.login === login) ?? list[0]
-  const which = chosen
-    ? chosen.installationId !== null
-      ? { installation: chosen.installationId }
-      : { mine: true as const }
-    : null
-  const repos = useConnectionRepos('github', open ? which : null)
-  const [filter, setFilter] = useState('')
-  const items = (repos.data?.pages.flatMap((p) => p.items) ?? []).filter((r) =>
-    r.fullName.toLowerCase().includes(filter.trim().toLowerCase()),
-  )
-  return (
-    <div className="flex flex-col gap-2">
-      <div>
-        <Button type="button" variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          {open ? tg.sync.hidePicker : tg.sync.showPicker}
-        </Button>
-      </div>
-      <Reveal open={open}>
-        {open && (
-          <div className={`grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
-            {owners.isPending ? (
-              <PanelSkeleton />
-            ) : list.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{tg.sync.noOwners}</p>
-            ) : (
-              <>
-                <NativeSelect
-                  aria-label={tg.sync.pickOwner}
-                  value={chosen?.login ?? ''}
-                  onChange={(e) => setLogin(e.target.value)}
-                >
-                  {list.map((o) => (
-                    <option key={o.login} value={o.login}>
-                      {o.login}
-                    </option>
-                  ))}
-                </NativeSelect>
-                {owners.hasNextPage && (
-                  <div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={owners.isFetchingNextPage}
-                      onClick={() => void owners.fetchNextPage()}
-                    >
-                      {tg.newSpace.moreOwners}
-                    </Button>
-                  </div>
-                )}
-                <Input
-                  aria-label={tg.sync.filter}
-                  placeholder={tg.sync.filter}
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  className="w-full min-w-0"
-                  autoComplete="off"
-                />
-                {repos.isPending ? (
-                  <PanelSkeleton />
-                ) : repos.isError ? (
-                  <p role="alert" className="text-sm text-destructive break-words">
-                    {t.fmt.labeled(tg.sync.reposFailed, repos.error.message)}
-                  </p>
-                ) : items.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{tg.sync.noRepos}</p>
-                ) : (
-                  <Rows className="max-h-56 overflow-y-auto rounded-md border">
-                    {items.map((r) => (
-                      <li key={r.id}>
-                        <button
-                          type="button"
-                          className="flex w-full min-w-0 flex-wrap items-center gap-x-2 px-3 py-1.5 text-left text-sm break-all hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
-                          onClick={() => onPick(r.fullName)}
-                        >
-                          {r.fullName}
-                          <span className="text-xs text-muted-foreground">
-                            {r.private ? tg.sync.private : tg.sync.public}
-                          </span>
-                          {!r.canPush && <span className="text-xs text-warning">{tg.sync.readOnly}</span>}
-                        </button>
-                      </li>
-                    ))}
-                  </Rows>
-                )}
-                {repos.hasNextPage && (
-                  <div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      busy={repos.isFetchingNextPage && tg.sync.moreRepos}
-                      onClick={() => void repos.fetchNextPage()}
-                    >
-                      {tg.sync.moreRepos}
-                    </Button>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-      </Reveal>
-    </div>
   )
 }

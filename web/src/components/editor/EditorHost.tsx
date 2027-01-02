@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { usePlaceGone } from '@/lib/navPlaces'
-import type { Page } from '@/api/types'
+import type { Page, PageDraft } from '@/api/types'
 import {
   invalidateListings,
   pageReadAfter,
@@ -20,20 +19,19 @@ import {
   useUrls,
 } from '@/api/hooks'
 import { docToMarkdown } from '@/markdown'
-import { draftRef, draftRefFor, draftsToOpen, loadDraft } from '@/editor/draftStore'
+import { clearHeld, draftRef, draftRefFor, draftsToOpen, loadDraft } from '@/editor/draftStore'
 import { hold, pageOf, settled } from '@/editor/pageLock'
 import { waitForSaves } from '@/editor/saveController'
-import { recoverDraft } from '@/editor/recoverDraft'
+import { recoverDraft, serverDraftToCreateInput } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/common'
 import { EditorSkeleton } from '@/components/skeletons'
-import { Reveal } from '@/components/ui/motion'
 import { useSliding } from '@/components/ui/slide'
 import { EditorSession } from '@/components/editor/EditorSession'
 import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@/components/editor/PageHead'
 import { KeptBar, KeptPage, putBack, useLate, type KeptNote } from '@/components/editor/KeptPage'
+import { KeptText } from '@/components/editor/KeptText'
 import { StillBar } from '@/components/editor/StillBar'
-import { makeUnderBar, UnderBar, UnderBarContext } from '@/components/editor/UnderBar'
 import { useStillPage } from '@/components/editor/stillPage'
 import { StillTap } from '@/components/editor/stillTap'
 import { openedPage, unreadPage, type UnreadPage } from '@/components/editor/unreadPage'
@@ -52,6 +50,8 @@ import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
 import { inPlace } from '@/lib/place'
+import { useNewerPage } from '@/lib/newerPage'
+import { isNewerFormat } from '@/lib/pageFormat'
 
 const isAway = () => connection.state() === 'away'
 const inDoubt = () => connection.state() === 'doubt'
@@ -61,22 +61,17 @@ const onReach = (fn: () => void) => {
 }
 
 // What says nothing of the page itself: no answer, or a fault of the server's.
-const isPassing = (e: Error) => isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429))
+const isPassing = (e: Error) =>
+  isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429 || e.status === 426))
 
 export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
-  // The line of a page that is shown as it was kept comes and goes under whichever bar the page has by then.
+  // (Said from here: the loader gives way to the editor, and the notice stays.)
   const [note, setNote] = useState<KeptNote | null>(null)
-  const [under] = useState(makeUnderBar)
   return (
-    <UnderBarContext value={under}>
-      {createPortal(
-        <Reveal edge open={!!note}>
-          {note && <KeptBar note={note} />}
-        </Reveal>,
-        under,
-      )}
+    <>
+      <KeptBar note={note} />
       <PageLoader space={space} id={id} frame={frame} onKept={setNote} />
-    </UnderBarContext>
+    </>
   )
 }
 
@@ -143,6 +138,13 @@ function PageLoader({
   const { page: seen, at, looking } = useSeenPage(space, id, !page)
   // In an app it stands there whole, to read, when the answer is late or does not come. (Not where this device has text
   // that the page would not show, unless it cannot be opened either.)
+  const newer = isNewerFormat(seen)
+  const shown = page ?? seen
+  // (The page can become one while it is open: its session says so.)
+  const [told, setTold] = useState<{ key: string; newer: boolean } | null>(null)
+  const onNewer = useCallback((now: boolean) => setTold({ key: sessionKey, newer: now }), [sessionKey])
+  const asRead = shown ? isNewerFormat(shown) : error ? false : undefined
+  useNewerPage(sessionKey, told?.key === sessionKey ? told.newer : asRead)
   const late = useLate(inShell() && !!seen, sessionKey)
   const kept =
     inShell() &&
@@ -157,8 +159,8 @@ function PageLoader({
     // (Whether it opens to be written on is about to be known.)
     if (opened !== undefined) onKept({ at: opened, asking: false, write: true, open: true })
     else if (!kept) onKept(null)
-    else if (!looksHere) onKept({ at, asking, write })
-  }, [onKept, opened, kept, looksHere, at, asking, write])
+    else if (!looksHere) onKept({ at, asking, write: write && !newer })
+  }, [onKept, opened, kept, looksHere, at, asking, write, newer])
   // The editor takes its place where it was read.
   const scrolled = useRef(0)
   const leaves = useCallback((y: number) => void (scrolled.current = y), [])
@@ -186,7 +188,7 @@ function PageLoader({
     head,
     space,
     userId,
-    write,
+    write: write && !isNewerFormat(page ?? seen),
     onPress: (text, at) => tap.press(text, at),
   })
 
@@ -205,6 +207,7 @@ function PageLoader({
         unread={unread}
         onRead={noteRead}
         onRefused={giveUp}
+        onNewer={onNewer}
         frame={frame}
         tap={tap}
       />
@@ -214,13 +217,20 @@ function PageLoader({
     return (
       <>
         <FrameBar frame={frame} space={space} id={id} known={known} fixed />
-        <KeptPage page={seen} space={space} head={head} width={width} write={write} onLeave={leaves} />
+        <KeptPage
+          page={seen}
+          space={space}
+          head={head}
+          width={width}
+          write={write && !isNewerFormat(seen)}
+          onLeave={leaves}
+        />
       </>
     )
   if (error && !looking) {
     const missing = error instanceof ApiError && error.code === 'not_found'
     // Whatever was typed here and never saved is kept: offer it back.
-    if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} />
+    if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} theirs={error.draft} />
     return (
       <>
         <FrameBar frame={frame} space={space} id={id} />
@@ -306,8 +316,10 @@ function useFreshPage(
     current = { ...current, page: fresh }
     setOpen(current)
   }
-  const kept = (error: ApiError, here?: Here, seen?: Page) =>
-    unreadPage(qc, { space, id, userId, mayWrite }, error, here, seen)
+  const kept = (error: ApiError, here?: Here, seen?: Page) => {
+    const unread = unreadPage(qc, { space, id, userId, mayWrite }, error, here, seen)
+    return unread && isNewerFormat(unread.page) ? null : unread
+  }
   if (!current.page && !query.isFetching && isLost(query.error)) {
     const unread = kept(query.error)
     if (unread) {
@@ -409,7 +421,6 @@ function FrameBar({
           <PeekControls frame={frame} id={id} />
         </TopBar>
       )}
-      <UnderBar />
     </>
   )
 }
@@ -430,35 +441,58 @@ function BackLink({ frame }: { frame: EditorFrame }) {
   )
 }
 
-function MissingPage({ space, id, userId, frame }: { space: string; id: string; userId: string; frame: EditorFrame }) {
+function MissingPage({
+  space,
+  id,
+  userId,
+  frame,
+  theirs,
+}: {
+  space: string
+  id: string
+  userId: string
+  frame: EditorFrame
+  // The person's own draft that the server still has of a page that is gone.
+  theirs?: PageDraft | null
+}) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const urls = useUrls()
   const { write } = useSpacePermissions()
   const [ref] = useState(() => draftRefFor(userId, space, id))
-  // Putting text back makes a page: only for someone who may.
-  const [draft] = useState(() => (write ? draftsToOpen(ref).local : null))
+  // One text is offered: what this device never sent, else the server's draft, else the copy of what was sent.
+  const [{ local, server }] = useState(() => {
+    const local = draftsToOpen(ref).local
+    return { local, server: theirs ?? null }
+  })
+  const draft = local && (local.confirmed === undefined || !server) ? local : null
+  const kept = draft ?? server
   // Come back to by the phone's bar, it gives way to Home; not with text to put back.
-  usePlaceGone(frame.kind !== 'peek' && !draft)
+  usePlaceGone(frame.kind !== 'peek' && !kept)
   const [busy, setBusy] = useState(false)
-  const preview = (() => {
-    if (draft?.bodyText !== undefined) return draft.bodyText.slice(0, 400)
-    if (!draft?.bodyJson) return draft?.under?.slice(0, 400) ?? ''
+  const title = draft ? draft.fields.title : typeof server?.meta.title === 'string' ? server.meta.title : ''
+  const body = () => {
+    if (!draft) return server?.body ?? ''
+    if (draft.bodyText !== undefined) return draft.bodyText
+    if (!draft.bodyJson) return draft.under ?? ''
     try {
-      return docToMarkdown(draft.bodyJson).slice(0, 400)
+      return docToMarkdown(draft.bodyJson)
     } catch {
       return ''
     }
-  })()
+  }
 
   const recover = async () => {
-    if (!draft) return
     setBusy(true)
     try {
-      const page = await recoverDraft(ref, draft, {
-        create: (input) => spaceApi(space).createPage(input),
-        toMarkdown: docToMarkdown,
-      })
+      const api = spaceApi(space)
+      const page = draft
+        ? await recoverDraft(ref, draft, { create: (input) => api.createPage(input), toMarkdown: docToMarkdown })
+        : await api.createPage(serverDraftToCreateInput(server!))
+      // The server's draft is given up where the new page has its text.
+      if (server && (!draft || draft.held === server.version))
+        await api.deleteDraft(id, server.version, undefined, true).catch(() => {})
+      if (!draft && local) clearHeld(ref, local.token)
       void invalidateListings(qc, space)
       toast.success(t.editor.recovered)
       if (frame.kind === 'peek') (frame.onPutBack ?? frame.onOpenPage)(page.id)
@@ -474,20 +508,15 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
       <FrameBar frame={frame} space={space} id={id} />
       <div className="mx-auto flex max-w-[560px] flex-col items-center gap-4 px-5 py-20 text-center">
         <p className="text-sm text-muted-foreground">{frame.kind === 'peek' ? t.peek.notFound : t.editor.notFound}</p>
-        {draft && (
-          <section className="w-full rounded-lg border p-4 text-left">
-            <h2 className="text-sm font-medium">{t.editor.recoverTitle}</h2>
-            <p className="mt-1 text-xs text-muted-foreground">{inPlace(t.editor.recoverHelp, t.local.recoverHelp)}</p>
-            {(draft.fields.title || preview) && (
-              <div className="mt-3 rounded-md bg-muted p-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
-                {draft.fields.title && <div className="mb-1 font-medium">{draft.fields.title}</div>}
-                {preview}
-              </div>
-            )}
-            <Button className="mt-3" size="sm" busy={busy && t.editor.recovering} onClick={() => void recover()}>
-              {t.editor.recover}
-            </Button>
-          </section>
+        {kept && (
+          <KeptText
+            heading={draft ? t.editor.recoverTitle : t.editor.keptTitle}
+            help={draft && write ? inPlace(t.editor.recoverHelp, t.local.recoverHelp) : undefined}
+            title={title}
+            text={body}
+            onRecover={write ? () => void recover() : undefined}
+            busy={busy}
+          />
         )}
         <BackLink frame={frame} />
       </div>

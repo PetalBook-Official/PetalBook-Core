@@ -8,7 +8,7 @@ import { tw } from '@/i18n/welcome'
 import { addPage, addSpace, addTenant, asTenantAdmin, ownRule, setSite } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { tt } from '@/i18n/tenants'
-import { pressSave, saveBar } from '@/testing/settingsPage'
+import { pressSave, saveBar, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's Welcome pages (docs/api.md, "Welcome pages"): in the site's console and in an organization's, the
@@ -70,7 +70,7 @@ async function open(
         if (as === 'tenantAdmin') asTenantAdmin(d)
       },
     },
-    entries: () => [path === 'site' ? '/admin/settings/welcome' : `/admin/t/${tenant}/settings/welcome`],
+    entries: () => [path === 'site' ? '/admin/users/welcome' : `/admin/t/${tenant}/settings/welcome`],
   })
   await settle(() => panel() !== null && document.querySelector('[data-slot="welcome-form"]') !== null, 'the page')
   await settle(() => [...pick().options].some((o) => o.value === siteSpace), 'the list of spaces')
@@ -88,7 +88,7 @@ describe('the Welcome pages of the site’s console', () => {
     await open('site')
     expect(
       [...document.querySelectorAll('a')].some(
-        (a) => a.getAttribute('href') === '/admin/settings/welcome' && a.textContent === tw.tab,
+        (a) => a.getAttribute('href') === '/admin/users/welcome' && a.textContent === tw.tab,
       ),
     ).toBe(true)
     expect(status().textContent).toContain(tw.status.unset)
@@ -190,6 +190,7 @@ describe('the settings by layer', () => {
       entries: () => ['/admin/settings/people'],
     })
     await settle(() => document.querySelector('[data-slot="setting-row"]') !== null, 'the settings')
+    await openRows()
     expect(document.querySelector('[data-slot="setting-row"][data-key="registration.mode"]')).not.toBeNull()
     expect(document.querySelector('[data-key="welcome.space"]')).toBeNull()
   })
@@ -398,6 +399,8 @@ describe('the built-in welcome pages', () => {
       await click(dialogButton(tw.builtin.confirm))
       await settle(() => dialog() === null, 'the dialog closes')
       await settle(() => document.body.textContent!.includes(word), word)
+      // The form starts again from what was set; a dialog opened before that goes with the old one.
+      await settle(() => folders().length === 2, 'the status')
     }
     expect(builtinWrites()).toHaveLength(2)
   })

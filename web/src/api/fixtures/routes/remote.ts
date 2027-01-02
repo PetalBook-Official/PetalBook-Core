@@ -3,8 +3,10 @@
 // progress says so with `fx.fail`, `fx.reply` or by changing the record in `data.area.remotes`.
 
 import type { AssetsRemote, Job, Remote, RemoteCredential, RemoteUpdates, SyncResult } from '../../types.ts'
-import { newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { movingIn, stayRefusal } from '../data/apart.ts'
+import { newId, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { connectActive, connectJobOf, playOf } from '../data/connect.ts'
+import { activeMove, TOO_LARGE_LIMIT } from '../data/ownMoves.ts'
 import { isMoving } from '../data/moves.ts'
 import { spaceOf } from './files.ts'
 
@@ -123,7 +125,7 @@ function refuseWhileBusy(c: Ctx): void {
   const id = spaceOf(c).info.id
   if (connectActive(c.data, id))
     throw new Refusal(409, 'busy', 'it is being connected to a repository; wait for that to end')
-  if (isMoving(c.data, id))
+  if (isMoving(c.data, id) || activeMove(c.data, id, c.now()))
     throw new Refusal(409, 'busy', 'it is being moved to another storage place; wait for the move to end')
 }
 
@@ -159,6 +161,100 @@ function startConnect(c: Ctx, next: Remote, play: NonNullable<ReturnType<typeof 
   return reply(202, { job })
 }
 
+// An attachment repository, connected or moved to. A word in its name plays a case the page can reach: "large", files
+// the platform would not take; "history", such files in old versions only; "full", a repository that is not empty. The
+// old repository is gone when its address has "gone" in it, and cannot be reached now with "unreached".
+// A move to another one ends by itself after a few seconds; with "stall" it stops.
+function connectAssets(c: Ctx): AssetsRemote {
+  const rec = recordOf(c)
+  const space = spaceOf(c)
+  const body = c.body as {
+    url?: string
+    sync?: { provider: string; owner: string; name: string }
+    startAgain?: boolean
+  }
+  const host = c.data.area.connections.providers.find((p) => p.id === body.sync?.provider)?.host ?? 'github.com'
+  const url = body.url ?? `https://${host}/${body.sync?.owner}/${body.sync?.name}.git`
+  const name = url.slice(url.lastIndexOf('/') + 1)
+  if (/large|history/.test(name))
+    throw new Refusal(409, 'attachments_too_large', 'the platform would not take some attachments', {
+      limit: TOO_LARGE_LIMIT,
+      count: 1,
+      files: [
+        {
+          path: 'assets/6JHSN35C73/film-cb1ad211.mp4',
+          bytes: 157286400,
+          ...(/history/.test(name) ? { inHistory: true } : {}),
+        },
+      ],
+    })
+  const old = rec.assets
+  if (old?.move && (old.move.state === 'copying' || old.move.state === 'switching'))
+    throw new Refusal(409, 'conflict', 'The attachments are being moved.')
+  const another = !!old && old.provider !== 'bucket' && old.url !== url
+  // A space made at a storage target keeps the attachment repository it has.
+  const credential = rec.remote?.credential
+  if (another && credential?.type === 'connection' && (credential.via === 'tenant' || credential.via === 'site'))
+    throw new Refusal(409, 'conflict', "the space was made at the organization's storage target and stays at it")
+  const followed = !!old && old.provider !== 'bucket'
+  if (another && /unreached/.test(old.url))
+    throw new Refusal(503, 'unavailable', 'could not reach the old attachment repository')
+  // With "remade" in its address another repository was made there.
+  const replaced = another && /remade/.test(old.url)
+  const gone = replaced || (another && /gone/.test(old.url))
+  if (followed && !gone && body.startAgain)
+    throw new Refusal(
+      409,
+      'conflict',
+      'The attachment repository the space has can be read; move to the new one without startAgain.',
+    )
+  // With "copied" in its address the server has a copy of every file the old one holds: it asks all the same.
+  const lost = gone && /copied/.test(old.url) ? [] : [{ path: 'assets/6JHSN35C73/scan-0f3a92c1.pdf', bytes: 2097152 }]
+  if (gone && !body.startAgain)
+    throw new Refusal(409, 'attachments_unreachable', 'the old attachment repository cannot be read', {
+      files: lost.length,
+      bytes: lost.reduce((n, f) => n + f.bytes, 0),
+      ...(replaced ? { replaced: true } : {}),
+    })
+  if (another && /full/.test(name))
+    throw new Refusal(409, 'conflict', 'That repository has files. The attachments can only be moved to an empty one.')
+  const through = body.sync ? { credential: { type: 'connection', provider: body.sync.provider } } : {}
+  const made = remoteFrom({ ...c, body: { ...body, url, ...through } })
+  if (another) {
+    // A job: the space keeps the old one until the switch, and what is left out is listed then.
+    const to = { ...made, move: null }
+    rec.across = { to, lost: gone ? lost : [], since: c.now(), fails: /stall/.test(name) }
+    rec.assets = { ...old, move: { ...movingIn(space), direction: 'across' } }
+    return rec.assets
+  }
+  // The same repository again (a new token): the move it had is answered as it was.
+  const move: AssetsRemote['move'] =
+    old && old.url === url ? old.move : space.apart?.files || old?.provider === 'bucket' ? movingIn(space) : null
+  rec.assets = { ...made, move }
+  return rec.assets
+}
+
+// How long a move to another repository takes here.
+const ACROSS_MS = 6000
+
+// The attachment repository as it is now: a move to another one that has ended has switched to it.
+function assetsOf(c: Ctx): AssetsRemote | null {
+  const rec = recordOf(c)
+  const going = rec.across
+  const move = rec.assets?.move
+  if (!going || move?.direction !== 'across') return rec.assets
+  if (move.state === 'copying' && c.now() - going.since >= ACROSS_MS)
+    rec.assets!.move = going.fails
+      ? { ...move, state: 'failed', code: 'remote_unavailable', error: 'the new repository cannot be reached' }
+      : { ...move, state: 'done', filesDone: move.files, bytesDone: move.bytes }
+  if (rec.assets!.move!.state === 'done') {
+    rec.missing = [...(rec.missing ?? []), ...going.lost]
+    rec.assets = { ...going.to, move: rec.assets!.move }
+    delete rec.across
+  }
+  return rec.assets
+}
+
 export const remoteRoutes: Route[] = [
   [
     'GET',
@@ -175,6 +271,8 @@ export const remoteRoutes: Route[] = [
     (c) => {
       const rec = recordOf(c)
       refuseWhileBusy(c)
+      const staying = stayRefusal(spaceOf(c), c.body)
+      if (staying) throw staying
       const next = remoteFrom(c)
       localOutcome(c, next.url)
       const play = c.data.auth.local ? null : playOf(next.url)
@@ -222,8 +320,9 @@ export const remoteRoutes: Route[] = [
     (c) => {
       refuseWhileBusy(c)
       const rec = recordOf(c)
+      // An attachment repository stays connected; attachments in the bucket hold the remote.
+      if (rec.assets?.provider === 'bucket') throw new Refusal(409, 'conflict', 'the attachments are in the bucket')
       rec.remote = null
-      rec.assets = null
       spaceOf(c).info.sync = 'local'
     },
   ],
@@ -274,18 +373,28 @@ export const remoteRoutes: Route[] = [
     'GET',
     '/api/spaces/:space/remote/assets',
     (c): AssetsRemote => {
-      const a = recordOf(c).assets
+      const a = assetsOf(c)
       if (!a) throw new Refusal(404, 'not_found', 'the space has no attachment repository')
       return a
     },
   ],
+  ['PUT', '/api/spaces/:space/remote/assets', connectAssets],
   [
-    'PUT',
-    '/api/spaces/:space/remote/assets',
-    (c): AssetsRemote => {
+    'GET',
+    '/api/spaces/:space/assets/missing',
+    (c) => {
+      assetsOf(c)
+      return paged(recordOf(c).missing ?? [], c.query)
+    },
+  ],
+  [
+    'DELETE',
+    '/api/spaces/:space/assets/missing',
+    (c) => {
       const rec = recordOf(c)
-      rec.assets = { ...remoteFrom(c), move: null }
-      return rec.assets
+      const removed = rec.missing?.length ?? 0
+      rec.missing = []
+      return { removed, kept: 0 }
     },
   ],
   [
@@ -301,6 +410,7 @@ export const remoteRoutes: Route[] = [
     (c): AssetsRemote => {
       // {"to": "repository" | "bucket"}: where the attachments go; the attachment repository when it says nothing.
       const to = (c.body as { to?: unknown } | undefined)?.to ?? 'repository'
+      if (to === 'bucket' && spaceOf(c).apart) throw new Refusal(409, 'conflict', 'the attachments are on the server')
       const rec = recordOf(c)
       if (to === 'bucket') {
         if (!c.data.admin.siteBucket.bucket)
@@ -318,7 +428,7 @@ export const remoteRoutes: Route[] = [
       if (!a) throw new Refusal(404, 'not_found', 'the space has no attachment repository')
       if (a.provider === 'bucket')
         throw new Refusal(409, 'conflict', 'The attachments are in the bucket; move them back into the space first.')
-      a.move = { direction: 'in', state: 'copying', files: 1, filesDone: 0, bytes: 3, bytesDone: 0, error: '' }
+      a.move = movingIn(spaceOf(c))
       return a
     },
   ],

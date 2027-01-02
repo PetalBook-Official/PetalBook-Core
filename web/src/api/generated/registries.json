@@ -668,6 +668,11 @@
           "sensitive": true
         },
         {
+          "name": "push_keys_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "rate_limited",
           "site": true,
           "sensitive": false
@@ -699,6 +704,11 @@
         },
         {
           "name": "storage_bucket_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
+          "name": "storage_deadline_extended",
           "site": true,
           "sensitive": false
         },
@@ -846,6 +856,11 @@
           "sensitive": false
         },
         {
+          "name": "grant_reduced",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "grant_revoked",
           "site": false,
           "sensitive": false
@@ -968,6 +983,11 @@
         {
           "name": "link_renewed",
           "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "links_changed",
+          "site": true,
           "sensitive": false
         },
         {
@@ -1117,6 +1137,11 @@
         },
         {
           "name": "registered",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "remote_connected",
           "site": false,
           "sensitive": false
         },
@@ -1464,6 +1489,21 @@
           "sensitive": false
         },
         {
+          "name": "guest_changes_checked",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "guest_limit_reached",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "guest_texts_deleted",
+          "site": false,
+          "sensitive": true
+        },
+        {
           "name": "page_published",
           "site": false,
           "sensitive": false
@@ -1631,7 +1671,6 @@
     "legal.privacyUrl",
     "legal.version",
     "legal.contact",
-    "legal.helpUrl",
     "admin.viewAs.notify",
     "admin.viewAs.approval",
     "daily.own",
@@ -1643,6 +1682,11 @@
     "sharing.spaceDefault",
     "sharing.newPeoplePerHour",
     "sharing.peoplePerPage",
+    "sharing.guestEdit",
+    "sharing.guest.perPage",
+    "sharing.guest.writesPerHour",
+    "sharing.guest.editors",
+    "sharing.guest.logDays",
     "people.showEmails",
     "people.homeSearch",
     "attachments.types",
@@ -1673,8 +1717,11 @@
     "quota.spacesPerPerson",
     "quota.bytesPerPerson",
     "quota.pagesPerPerson",
-    "features.tokens",
-    "features.mcp",
+    "thirdParty.access",
+    "tokens.access",
+    "thirdParty.apps",
+    "thirdParty.maxDays",
+    "tokens.maxDays",
     "features.scim",
     "features.feedback",
     "features.offline",
@@ -1704,6 +1751,7 @@
     "signin.lockout.scope",
     "signin.perMinute",
     "signin.maxFailures",
+    "signin.maxAddressFailures",
     "signin.windowMinutes",
     "sessions.idleDays",
     "sessions.maxDays",
@@ -1711,11 +1759,17 @@
     "apps.platforms",
     "apps.idleDays",
     "apps.maxDays",
+    "apps.minVersion.desktop",
+    "apps.minVersion.ios",
+    "apps.minVersion.android",
     "captcha.provider",
     "captcha.contexts",
     "storage.remotes.require",
     "storage.remotes.scope",
     "storage.remotes.graceDays",
+    "storage.assets.separate",
+    "storage.assets.scope",
+    "storage.assets.graceDays",
     "storage.localSpaces.maxBytes",
     "storage.hosts",
     "storage.siteBudget",
@@ -1800,6 +1854,9 @@
     "registration.perHour": "lower",
     "sessions.idleDays": "lower",
     "sessions.maxDays": "lower",
+    "sharing.guest.perPage": "lower",
+    "sharing.guest.writesPerHour": "lower",
+    "sharing.guestEdit": "lower",
     "sharing.maxEdit": "order",
     "sharing.maxOpen": "order",
     "sharing.newPeoplePerHour": "lower",
@@ -1808,6 +1865,7 @@
     "signin.emailCode": "lower",
     "signin.lockout.enabled": "higher",
     "signin.lockout.minutes": "higher",
+    "signin.maxAddressFailures": "lower",
     "signin.maxFailures": "lower",
     "signin.passkeyRoles": "superset",
     "signin.perMinute": "lower",
@@ -1819,10 +1877,17 @@
     "storage.advanced.evictDaysElevated": "lower",
     "storage.advanced.prefetch.activeDays": "lower",
     "storage.advanced.prefetch.enabled": "lower",
+    "storage.assets.graceDays": "lower",
+    "storage.assets.scope": "order",
+    "storage.assets.separate": "higher",
     "storage.hosts": "subset",
     "storage.localSpaces.maxBytes": "lower",
     "storage.partial.unsupported": "order",
     "storage.remotes.graceDays": "lower",
-    "storage.remotes.scope": "order"
+    "storage.remotes.scope": "order",
+    "thirdParty.access": "order",
+    "thirdParty.maxDays": "lower",
+    "tokens.access": "order",
+    "tokens.maxDays": "lower"
   }
 }

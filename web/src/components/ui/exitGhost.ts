@@ -162,6 +162,39 @@ export function useExitOwner(): ExitOwner {
   return owner
 }
 
+// A menu that is closing stays in the page until it has gone, but not when the page its button is on goes meanwhile, as
+// after a choice that leads to another one: a copy goes on from there. For the component that draws the menu; the box
+// that holds the menu in its place is its parent.
+export function useClosingCopy() {
+  const held = useRef<HTMLElement | null>(null)
+  useLayoutEffect(
+    () => () => {
+      const gone = held.current
+      const place = gone?.parentElement
+      if (exitGhostSwitch.off || !gone?.isConnected || !gone.hasAttribute('data-closed') || !place) return
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      const motion = gone.getAnimations?.()[0]
+      if (!motion) return
+      const at = Number(motion.currentTime ?? 0)
+      const scrolled = scrolls(place)
+      const which = [...place.children].indexOf(gone)
+      // (Taken out of the page after this.)
+      queueMicrotask(() => {
+        if (gone.isConnected) return
+        const ghost = makeGhost(place)
+        ghost.dataset.exitGhost = ''
+        const popup = ghost.children[which] as HTMLElement
+        Object.assign(popup.style, { animationDelay: `${-Math.round(at)}ms`, animationFillMode: 'forwards' })
+        document.body.appendChild(ghost)
+        scrollTo(ghost, scrolled)
+        setTimeout(() => ghost.remove(), EXIT_MS - at)
+      })
+    },
+    [],
+  )
+  return useCallback((node: HTMLElement | null) => void (held.current = node ?? held.current), [])
+}
+
 // How something stood when what draws it went: a sheet, and the ground under it, on their way (null for what is none), the
 // room it was laid out in, and what moved in it. A portal is off the page before the refs of what is in it are let go, so
 // the component above it looks first: its effects end before those of what it draws.

@@ -160,6 +160,17 @@ export const en: Messages = {
     pickColor: (name) => `Color: ${name}`,
   },
   // Favorites: a person's own list of pages, folders and views of a space.
+  sort: {
+    handle: (name: string) => `Drag to reorder: ${name}`,
+    up: 'Move up',
+    down: 'Move down',
+    left: 'Move left',
+    right: 'Move right',
+    of: (word: string, name: string) => `${word}: ${name}`,
+    moved: (name: string, place: number, total: number) => `${name} moved to place ${place} of ${total}`,
+    grabbed: (name: string) => `Dragging ${name}`,
+    canceled: 'Move canceled',
+  },
   fav: {
     title: 'Favorites',
     section: 'Favorite pages, folders and views',
@@ -180,16 +191,13 @@ export const en: Messages = {
     clear: 'Clear',
     clearLabel: (name: string) => `Clear the unavailable favorite: ${name}`,
     removeLabel: (name: string) => `Remove from favorites: ${name}`,
-    moveUp: 'Move up',
-    moveDown: 'Move down',
-    moveUpLabel: (name: string) => `Move up: ${name}`,
-    moveDownLabel: (name: string) => `Move down: ${name}`,
     reorderFailed: 'Could not save the new order',
     view: (of: string) => `View · ${of}`,
     unnamed: '(untitled)',
+    showAll: (n: number) => `Show all ${n}`,
+    showFewer: 'Show fewer',
     collapse: 'Collapse favorites',
     expand: 'Expand favorites',
-    drag: 'Drag to reorder',
     limit: (n: number) => `At most ${n} favorites.`,
   },
   language: { label: 'Language' },
@@ -219,12 +227,6 @@ export const en: Messages = {
       manual: 'Manual (drag)',
     },
     manual: {
-      handle: (name: string) => `Drag to reorder: ${name}. On a touch screen, press and hold.`,
-      up: (name: string) => `Move ${name} up`,
-      down: (name: string) => `Move ${name} down`,
-      moved: (name: string, place: number, total: number) => `${name} moved to place ${place} of ${total}`,
-      grabbed: (name: string) => `Dragging ${name}`,
-      canceled: 'Move canceled',
       list: 'Pages in the order you set',
       tooMany: (n: number) =>
         `This has more than ${n} pages, too many to put in order by hand. Pin the pages that matter, or sort by a field.`,
@@ -344,8 +346,10 @@ export const en: Messages = {
       signInAgain: 'Sign in again. The latest changes are not saved.',
       failed: 'Could not save. The latest changes are not saved.',
       failedDrafted: 'Could not save the version. The draft is on the server.',
+      fullKept: (refusal: string) => `${refusal} Your text is kept on this device.`,
       faultKept:
         'Could not save. The latest changes are still on this device and are sent again when you type on, or with “Try again”.',
+      newerKept: 'Could not save. The latest changes are still on this device.',
       conflicted: 'There is a conflict. Your changes are not saved.',
       resolve: 'Resolve',
       headerBroken: 'The header has a mistake and cannot be read. Until it is put right, some changes are not saved.',
@@ -366,7 +370,11 @@ export const en: Messages = {
       versionLost: 'Version not saved',
       merged: 'Other changes to this page were merged in',
       mergedText: 'This page was also changed while you were editing. Those changes are merged in here.',
-      mergedBy: (name, when) => `${name}, ${when}`,
+      mergedWith: (name, people) =>
+        people > 1
+          ? `Merged with changes by ${name} and ${plural(people - 1, 'other', 'others')}.`
+          : `Merged with changes by ${name}.`,
+      mergedOwn: 'Merged with your own changes made elsewhere.',
     },
     saveVersion: 'Save version',
     saveVersionHint: (keys) => `Write the draft to the page and update the list (${keys})`,
@@ -381,6 +389,7 @@ export const en: Messages = {
     notFound: 'This page was not found. It may have been deleted.',
     backToList: 'Back to the list',
     recoverTitle: 'Unsaved text from this page is still on this device',
+    keptTitle: 'This page has unsaved text of yours',
     recoverHelp:
       'The page is no longer on the server, but what you last typed here is still kept on this device. You can restore it as a new page.',
     recover: 'Restore as a new page',
@@ -497,7 +506,6 @@ export const en: Messages = {
     resize: 'Resize the side peek',
     openBeside: 'Open beside',
     clickTitle: 'A click on a page in a list opens',
-    clickHelp: 'The full page, or a side peek beside the list. On a phone the full page always opens.',
     clickPage: 'The page',
     clickPeek: 'A side peek',
   },
@@ -519,18 +527,15 @@ export const en: Messages = {
     current: (name: string, own: boolean) => (own ? `${name}, set for this page` : `${name}, your default`),
     saveFailed: 'The page width could not be saved',
   },
-  // Taking a page out of PetalBook: the dialog the page's menu opens, and the print view it leads to.
+  // Taking a copy out of PetalBook: the ways of a page (Share, “Send a copy”), a folder's and a space's export, and the
+  // print view.
   exporting: {
-    menu: 'Export…',
-    title: 'Export this page',
-    description: 'Choose how to take a copy of this page out of PetalBook.',
     choices: 'Export as',
     markdown: 'Markdown',
     markdownHint: 'The page as a text file',
     html: 'HTML',
     htmlHint: 'One web page you can open anywhere',
     print: 'Print or save as PDF',
-    printHint: 'Opens a print view. In the print dialog, choose “Save as PDF”.',
     folderMenu: 'Export folder…',
     folderTitle: (name) => `Export “${name}”`,
     folderDescription: 'Take a copy of this folder and every page in it out of PetalBook.',
@@ -558,9 +563,8 @@ export const en: Messages = {
     back: 'Back',
     preparing: 'Preparing the page…',
     unavailable: 'Printing is not available in this window. Open this page in Safari to print it or save it as a PDF.',
-    unavailableInAppNoExport: 'Printing is not available in the app yet.',
     unavailableInApp:
-      'Printing is not available in the app yet. Choose “Export…” in the page menu to save this page as Markdown or HTML.',
+      'Printing is not available in the app yet. In the page menu, choose “Share…”, then “Send a copy”.',
     loadFailed: 'The page could not be loaded for printing',
     savedVersion: 'Printing the saved version',
     copyLink: 'Copy link',
@@ -592,6 +596,8 @@ export const en: Messages = {
   pageMenu: {
     label: 'Page actions',
     search: 'Search actions',
+    copy: 'Duplicate',
+    copyTitle: (title: string) => `${title} (copy)`,
     // The line of the menu that opens the search window.
     openSearch: 'Search…',
     goToFolder: 'Go to folder',
@@ -608,6 +614,7 @@ export const en: Messages = {
     created: (when: string) => `Created ${when}`,
     // Found besides the label; the Chinese ones are in the other dictionary, and the menu searches both.
     keywords: {
+      copy: 'copy duplicate',
       openFull: 'expand maximize fullscreen full page',
       newTab: 'window tab external',
       goToFolder: 'folder directory parent location path',
@@ -683,7 +690,18 @@ export const en: Messages = {
     addressPlaceholder: '/assets/… or a full URL',
     addressRequired: 'The address cannot be empty; the previous one was kept.',
     removeImage: 'Remove image',
+    // Inserting a picture: by upload or by its address.
+    upload: 'Upload…',
+    link: 'Link…',
+    linkTitle: 'Image from link',
+    linkCancel: 'Cancel',
+    linkInsert: 'Insert',
+    linkAddressNeeded: 'Enter the address of the image.',
+    addressRefused: 'This address cannot be used. Enter one that starts with http:// or https://.',
+    linkOptional: 'Optional',
   },
+  // The name over a callout (a quote that begins with `[!NOTE]`).
+  alerts: { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' },
   slash: {
     label: 'Insert',
     hint: 'Type to filter, up and down to move, Enter to choose, Esc to close',
@@ -703,10 +721,17 @@ export const en: Messages = {
       ordered: 'Numbered list',
       task: 'Task list',
       quote: 'Quote',
+      alert: 'Callout',
+      note: 'Note',
+      tip: 'Tip',
+      important: 'Important',
+      warning: 'Warning',
+      caution: 'Caution',
       code: 'Code block',
       table: 'Table',
       rule: 'Divider',
       image: 'Image…',
+      imageLink: 'Image from link…',
       file: 'File…',
       page: 'Link to a page…',
       footnote: 'Footnote',
@@ -1030,7 +1055,6 @@ export const en: Messages = {
     region: 'Emergency access',
     // The end comes first: a long name is cut off at the bar's edge, and the time must not be.
     notice: (org, until) => `Emergency access until ${until}, to ${org}.`,
-    short: (time) => `Emergency access until ${time}`,
     more: 'Only its administration is open.',
     leave: 'Leave emergency access',
   },
@@ -1089,8 +1113,6 @@ export const en: Messages = {
     add: 'New view',
     rename: 'Rename',
     duplicate: 'Duplicate',
-    moveLeft: 'Move left',
-    moveRight: 'Move right',
     remove: 'Delete',
     name: 'View name',
     createTitle: 'New view',
@@ -1122,8 +1144,8 @@ export const en: Messages = {
     customSort: (key: string) => `By "${key}"`,
   },
   settingsNotice: {
-    unreadable: 'A settings file of this space cannot be read; the server is using settings restored from the history.',
-    lost: 'Some entries of a settings file of this space could not be read; they are only in the file and its copy.',
+    unreadable: 'A settings file cannot be read; settings from the history are in use.',
+    lost: 'Some settings of this space could not be read.',
     details: 'Details',
     dismiss: 'Dismiss',
   },
@@ -1147,19 +1169,18 @@ export const en: Messages = {
     clear: 'Clear',
     undoClear: 'Undo',
     preparing: 'Preparing…',
-    addImage: 'Add images',
-    imagesLabel: 'Images',
+    addImage: 'Add files',
+    imagesLabel: 'Files',
     removeImage: (name) => `Remove ${name}`,
-    notImage: (name) => `“${name}” is not an image that can be shown. It was not added.`,
-    uploadingImages: (done, total) => `Uploading images (${done} of ${total})…`,
-    dropImages: 'Drop images to add them',
+    uploadingImages: (done, total) => `Uploading files (${done} of ${total})…`,
+    dropImages: 'Drop files to add them',
     discardImages: {
-      title: 'Discard the images picked for this note?',
+      title: 'Discard the files picked for this note?',
       text: 'They have not been saved. The text entered is kept.',
-      discard: 'Discard images',
+      discard: 'Discard files',
     },
-    partialTitle: 'Saved to the inbox, without some images',
-    partialHelp: 'The text and the other images are saved. These images could not be uploaded:',
+    partialTitle: 'Saved to the inbox, without some files',
+    partialHelp: 'The text and the other files are saved. These files could not be uploaded:',
     failedImage: (name, why) => `“${name}”${why ? `: ${why}` : ''}`,
     close: 'Close',
   },
@@ -1180,6 +1201,8 @@ export const en: Messages = {
     notSaved: (space: string) => `Changes to “${space}” were not saved`,
     close: 'Close settings',
     back: 'Back',
+    about: (name: string) => `About “${name}”`,
+    unsaved: 'You have unsaved changes',
     nav: 'Settings sections',
     groups: { account: 'Account', space: 'Space', app: 'PetalBook' },
     sections: {
@@ -1187,16 +1210,14 @@ export const en: Messages = {
       storage: 'Storage',
       profile: 'Profile',
       preferences: 'Preferences',
+      notifications: 'Notifications',
       security: 'Security',
-      blocked: 'Blocked people',
-      tokens: 'API tokens',
+      tokens: 'Third-party apps and tokens',
       connections: 'Connected accounts',
       organizations: 'Organizations',
-      groups: 'Groups',
       general: 'General',
       types: 'Types',
       templates: 'Templates',
-      home: 'Home',
       members: 'Members',
       sync: 'Sync',
       offline: 'Offline',
@@ -1207,11 +1228,9 @@ export const en: Messages = {
   prefs: {
     appearance: 'Appearance',
     mode: 'Light or dark',
-    modeHelp: 'Light, dark, or follow the system.',
     palette: 'Color theme',
     paletteHelp: 'Pick a set of colors; each has a light and a dark form.',
     paletteDefault: 'Default',
-    languageTitle: 'Language',
     language: 'Interface language',
     languageHelp: 'The page reloads after you switch.',
     editorTitle: 'Editor',
@@ -1219,24 +1238,15 @@ export const en: Messages = {
     uploadOriginalHelp:
       'Upload pictures as they are, without compressing them. Remembered in PetalBook on this device only.',
     editMode: 'Default edit mode',
-    editModeHelp: 'How a page opens for editing; changing the mode in the editor is remembered too.',
     pageWidth: 'Default page width',
-    pageWidthHelp:
-      'How wide the text of a page is, unless the page sets its own. A page can change this in its ⋯ menu.',
     homeTitle: 'Home',
     variety: 'Varied greetings',
-    varietyHelp:
-      'The greeting on the home page changes with the time, the festivals and how you have been using it; switched off, it only says good morning, good afternoon or good evening. Kept in PetalBook on this device only.',
   },
   general: {
-    nameTitle: 'Name',
     nameSaved: 'Space name changed',
     nameReadOnly: 'In single-user mode the space name cannot be changed here.',
     noManage: 'Only an owner can change the name and the inbox of the space.',
     checkTitle: 'Problems',
-    checkHelp:
-      'Files with a problem: no or repeated ids, headers that cannot be read, fields that do not fit, broken links, missing attachments and titles that repeat.',
-    checkLink: 'See the problems',
     checkCount: (n) => (n === 1 ? 'There is 1 problem now.' : `There are ${n} problems now.`),
     checkNone: 'No problems found now.',
     checkDot: 'Has problems',
@@ -1244,14 +1254,18 @@ export const en: Messages = {
       title: 'Clean up attachments automatically',
       description:
         'Once a day, remove the attachments that no page or draft refers to and that are old enough. A cleanup is one commit, and can be undone for 30 days on the problems page.',
-      enabled: 'Clean up every day',
-      enabledHelp:
-        'Off, nothing is removed on its own. A space over a quota, archived, disabled or with a remote that needs attention is skipped.',
+      descriptionGone:
+        'Once a day, remove the attachments that no page or draft refers to and that are old enough. For 30 days they can be restored on the problems page; after that they are deleted permanently and are missing from old versions of pages too.',
       days: 'Days before a file is removed',
       daysHelp: (min, max) => `${min} to ${max} days, counted from when the file came into the space.`,
       save: 'Save days',
+      skipped:
+        'A space over a quota, archived, disabled or with a remote that needs attention is skipped by the daily cleanup.',
       saved: 'Saved',
-      useDefault: 'Use the default above',
+      useDefault: (from) =>
+        ({ organization: "Use the organization's setting", site: "Use the site's setting", app: 'Use the default' })[
+          from
+        ],
       lockedBy: (layer) =>
         `Set by the ${layer === 'tenant' ? "organization's" : "site's"} administrators; it cannot be changed here.`,
       defaultFrom: (layer) =>
@@ -1335,22 +1349,23 @@ export const en: Messages = {
     attention: 'Needs attention',
     attentionHelp: 'Needs attention: the text is kept on this device. Open the page to review it',
     signOut: {
-      title: (n: number) => `Sign out with ${n} ${n === 1 ? 'text' : 'texts'} not sent?`,
+      title: (n: number) => `Sign out with ${n} ${n === 1 ? 'item' : 'items'} not sent?`,
       help: (n: number) =>
         n === 1
           ? 'It is only on this device. Choose what happens to it.'
           : 'They are only on this device. Choose what happens to them.',
       note: (words: string) => `Quick note: ${words}`,
       template: (name: string) => `Template: ${name}`,
-      more: (n: number) => `and ${n} more`,
+      all: (n: number) => `View all ${n}`,
+      fewer: 'Show fewer',
       send: 'Send first',
       sendAgain: 'Send again',
       keep: 'Keep on this device',
       delete: 'Delete',
       about:
-        'Texts kept on this device are shown only to you, after you sign in here again. Deleted texts cannot be recovered.',
+        'Items kept on this device are shown only to you, after you sign in here again. Deleted items cannot be recovered.',
       // Of an app that cannot keep them.
-      keepsNot: 'This version of the app removes texts when you sign out. Deleted texts cannot be recovered.',
+      keepsNot: 'This version of the app removes these items when you sign out. Deleted items cannot be recovered.',
       someStay: (n: number, again: boolean) =>
         n === 1
           ? `1 of them cannot be sent from here. If you send ${again ? 'again' : 'first'}, it stays on this device.`
@@ -1360,12 +1375,12 @@ export const en: Messages = {
       held: 'Sending is not possible in the current state of the account.',
       allStay: (n: number) =>
         n === 1
-          ? 'This text cannot be sent from here. Open it to review it.'
-          : 'These texts cannot be sent from here. Open each one to review it.',
+          ? 'This item cannot be sent from here. Open it to review it.'
+          : 'These items cannot be sent from here. Open each one to review it.',
       sending: (i: number, n: number) => `Sending ${i} of ${n}…`,
       stop: 'Cancel',
       leaving: 'Signing out…',
-      leftTitle: (n: number) => `${n} ${n === 1 ? 'text' : 'texts'} could not be sent`,
+      leftTitle: (n: number) => `${n} ${n === 1 ? 'item' : 'items'} could not be sent`,
       leftHelp: 'You are still signed in, and nothing was lost.',
       why: {
         conflict: 'The page has changed. Open it to review the text.',
@@ -1386,10 +1401,6 @@ export const en: Messages = {
     pin: 'Pin to top',
     unpin: 'Unpin',
     mark: 'Pinned',
-    moveUp: 'Move up',
-    moveDown: 'Move down',
-    moveUpLabel: (name: string) => `Move up: ${name}`,
-    moveDownLabel: (name: string) => `Move down: ${name}`,
     reorderFailed: 'Could not save the new order',
     pinFailed: 'Could not pin the page',
     unpinFailed: 'Could not unpin the page',
@@ -1465,7 +1476,7 @@ export const en: Messages = {
     merged: (from, into, n) => `Merged “${from}” into “${into}” (${plural(n, 'page', 'pages')})`,
     deleted: (tag, n) => `Deleted “${tag}” (${plural(n, 'page', 'pages')})`,
     skipped: (n) =>
-      `${plural(n, 'page or template was', 'pages or templates were')} not changed: the header could not be read, or would not read after the change.`,
+      `${plural(n, 'page or template was', 'pages or templates were')} not changed: the header could not be read, or would not read after the change, or the page was made by a newer version of PetalBook.`,
   },
   tagColor: {
     label: 'Tag color',
@@ -1637,10 +1648,12 @@ export const en: Messages = {
   permissions: {
     readOnly: 'Read only',
     readOnlyNote: 'You can only read in this space; you cannot change it.',
+    newerFormat: 'This page was made by a newer version of PetalBook. This version can show it but not change it.',
   },
   // The members section of the space settings.
   members: {
     title: 'Members',
+    count: (n: number) => (n === 1 ? '1 person' : `${n} people`),
     intro: 'The people of this space, and what each of them can do here.',
     loadFailed: 'Could not load the members',
     you: '(you)',
@@ -1706,6 +1719,8 @@ export const en: Messages = {
     selected: 'Selected',
     kind: { add: 'Created', edit: 'Edited', move: 'Moved', rename: 'Renamed', delete: 'Deleted' },
     kindDetail: (from, to) => `${from} → ${to}`,
+    viaMcp: 'Through MCP',
+    viaApi: 'Through the API',
     dayToday: 'Today',
     dayYesterday: 'Yesterday',
     dayOf: (date) => date,
@@ -1722,7 +1737,6 @@ export const en: Messages = {
     added: 'Added',
     removed: 'Removed',
     formatted: 'Formatting changed',
-    movedFrom: 'Moved away from here',
     movedTo: 'Moved here',
     legendMoved: 'Moved paragraphs',
     editorsLegend: 'Editors',
@@ -1744,7 +1758,6 @@ export const en: Messages = {
     srFormat: 'Formatting changed: ',
     srBlockAdded: 'Added content: ',
     srBlockRemoved: 'Removed content: ',
-    srMovedAway: 'Paragraph moved away: ',
     srMovedHere: 'Paragraph moved here: ',
     formattedWas: (old) => `Formatting changed (was: ${old})`,
     formattedWasBlock: (old) => `Formatting changed (was ${old})`,
@@ -1833,7 +1846,7 @@ export const en: Messages = {
     loadFailed: 'Could not read the remote settings',
     url: 'Repository address',
     urlHelp:
-      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password, and the administrator may allow only some hosts.',
+      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password.',
     urlPlaceholder: 'git@github.com:your-name/notes.git',
     urlRequired: 'Enter the repository address',
     branch: 'Branch',
@@ -1881,14 +1894,18 @@ export const en: Messages = {
     conflictAdvice:
       'What to do: create a new space and connect that one to this repository. It will get the repository’s content directly.',
     partialTitle: 'This host cannot be used for a space here, so nothing was connected',
-    partialAdvice:
-      'Nothing was changed. Use a repository on another host, or ask your administrators to allow hosts that cannot sync a part of a repository.',
+    partialAdvice: 'Nothing was changed. Use a repository on another host.',
     unreachableTitle: 'The remote could not be reached, so nothing was connected',
     unreachableAdvice:
       'Nothing was changed. Check the address, the network, and whether the token or deploy key has permission, then try again.',
     forbiddenTitle: 'The administrator does not allow connecting to this host',
     failed: 'Could not connect',
     state: { ok: 'OK', offline: 'Unreachable', rewritten: 'Paused', error: 'Problem' },
+    startAgain: 'Start again from the current version',
+    startAgainTitle: 'Start again from the current version?',
+    startAgainBody:
+      'The old repository cannot provide the earlier versions of this space. Starting again loses them; all current pages and attachments stay. This cannot be undone.',
+    startAgainConfirm: 'Start again',
     address: 'Address',
     credentialLabel: 'Connected with',
     sshKeyOf: 'Deploy key',
@@ -1973,14 +1990,12 @@ export const en: Messages = {
     split: 'Side by side',
     sourceLabel: 'Source of the page file',
     problemAt: (line) => `Problem on line ${line} of the header`,
-    problemHelp:
-      'Until it is fixed, changes to the header are not saved and you cannot switch back to the visual editor; the body is saved as usual.',
+    problemHelp: 'The header is not saved until then.',
     cannotLeave: 'The header has a problem. Fix it before switching',
-    discardBroken: 'Discard these changes',
-    staleRaw:
-      'There is unfinished source for this page (the header had a problem and it was not saved). If you continue, that source is used, and changes made to the page since then are overwritten by it.',
-    staleRawResume: 'Continue editing it',
-    staleRawDrop: 'Discard it',
+    discardBroken: 'Discard changes',
+    staleRaw: 'There is unfinished source text. Continuing it replaces later changes.',
+    staleRawResume: 'Continue',
+    staleRawDrop: 'Discard',
     changedUnderBroken:
       'This page was just updated elsewhere. Your unfinished source is still here (this device has no room to set it aside). Once the header is fixed, it is used and overwrites the changes made there.',
     leaveBroken: {
@@ -2015,7 +2030,6 @@ export const en: Messages = {
     title: 'Import Markdown',
     pageTitle: (space) => `${space} · Import Markdown`,
     settingsTitle: 'Import',
-    settingsHelp: 'Bring existing Markdown files (single files, or one .zip) in as pages.',
     settingsLink: 'Import Markdown',
     intro:
       'Pick one or more .md or .markdown files, or one .zip (Markdown files and folders inside). Pages that already exist are not replaced.',
@@ -2030,6 +2044,7 @@ export const en: Messages = {
     folderPlaceholder: 'Top level',
     start: 'Start import',
     running: 'Importing…',
+    cancel: 'Cancel',
     progress: (i, n) => `Importing file ${i} of ${n}…`,
     progressOne: 'Importing. A large file takes longer.',
     noFiles: 'Choose the files to import first',
@@ -2065,6 +2080,24 @@ export const en: Messages = {
     totals: (pages, files) => `${plural(pages, 'page', 'pages')}, ${plural(files, 'attachment', 'attachments')}`,
     skippedTitle: (n) => `Not imported (${n})`,
     skippedMore: (n) => `${n} more not listed.`,
+    showAllSkipped: (n) => `View all ${n}`,
+    showFewerSkipped: 'Show fewer',
+    // Why something was not imported, by the code in the report; `limit` is empty when the report has none.
+    reasons: {
+      file_type_not_allowed: 'File type not allowed',
+      file_content_mismatch: 'Content and extension differ',
+      not_referenced: 'No page refers to this file',
+      page_too_large: (limit) => (limit ? `Page over ${limit}` : 'Page too large'),
+      file_too_large: (limit) => (limit ? `File over ${limit}` : 'File too large'),
+      file_empty: 'The file is empty',
+      not_utf8: 'The text is not encoded in UTF-8',
+      folder_not_valid: 'The folder name cannot be used',
+      path_twice: 'Same path twice in the .zip; the first was used',
+      not_a_file: 'Not a regular file',
+      newer_format: 'Made by a newer version of PetalBook',
+      other: 'Could not be imported',
+    },
+    usedIn: (page) => `Referenced in “${page}”`,
     openFolder: 'Open the folder',
     openPages: 'View pages',
     another: 'Import more',
@@ -2100,6 +2133,7 @@ export const en: Messages = {
       failedDrafted: 'Could not save the version. The draft is on this computer.',
       faultKept:
         'Could not save. The latest changes are still on this computer and are saved again when you type on, or with “Try again”.',
+      newerKept: 'Could not save. The latest changes are still on this computer.',
       waiting: 'Cannot save right now. The latest changes are kept on this computer and are saved again automatically.',
       waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on this computer.',
       trying: 'Trying again. The latest changes are still kept on this computer.',
@@ -2129,7 +2163,7 @@ export const en: Messages = {
     refreshHint: 'Read the list of versions again. A version just saved may not appear immediately.',
     viewsUnknown:
       'There was no answer in time, so it is not known whether the views were saved. The views here are read again: check that they are what you wanted.',
-    settingsUnreadable: 'A settings file of this space cannot be read; settings restored from the history are in use.',
+    settingsUnreadable: 'A settings file cannot be read; settings from the history are in use.',
     settingsNotices:
       'What could be read was kept, and nothing was lost. Nothing needs to be done; the next change to the settings writes the file again.',
     internal: 'Something went wrong. Try again in a moment.',

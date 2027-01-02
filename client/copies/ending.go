@@ -16,7 +16,9 @@ import (
 
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
 )
 
 // What is done about a verdict (decide.go), and how a copy goes.
@@ -488,11 +490,39 @@ func (s *Service) remove(ctx context.Context, id, reason string, confirm bool) e
 		// looked at now, what is left would be kept.
 		reason = r.Removing
 	}
+	if reason == reasonByHand && !forced(r.Removing) && !s.nothingYet(r) {
+		if err := s.lookBefore(ctx, r); err != nil {
+			return err
+		}
+	}
 	if err := s.update(ctx, id, func(r *row) { r.Removing, r.Confirm = reason, r.Confirm || confirm }, nil); err != nil {
+		if reason == reasonByHand && r.Removing == "" {
+			s.opt.Manager.Restore(id)
+		}
 		return err
 	}
 	s.at("removing noted")
 	return s.removeNoted(ctx, id)
+}
+
+// lookBefore closes the space of a copy that a person wants deleted with what is
+// unsent in it, and looks whether that is what they were shown. After an error the
+// space is served as before. The caller has the copy.
+func (s *Service) lookBefore(ctx context.Context, r row) error {
+	wait, cancel := context.WithTimeout(ctx, retireWait)
+	defer cancel()
+	if err := s.opt.Manager.Retire(wait, r.ID); err != nil {
+		return err
+	}
+	now, ok := s.row(r.ID)
+	if !ok {
+		return nil
+	}
+	err := s.mayGo(ctx, now, false)
+	if err != nil && r.Removing == "" { // else nobody was given it before
+		s.opt.Manager.Restore(r.ID)
+	}
+	return err
 }
 
 // resumeRemoval goes on with a removal that a crash cut short.
@@ -608,6 +638,9 @@ func (s *Service) forget(ctx context.Context, r row) error {
 				return err
 			}
 		}
+		if _, err := q.Exec(ctx, `DELETE FROM meta WHERE key = ?`, agreedKey(r.ID)); err != nil {
+			return err
+		}
 		_, err := q.Exec(ctx, `DELETE FROM copies WHERE id = ?`, r.ID)
 		return err
 	}
@@ -622,6 +655,7 @@ func (s *Service) forget(ctx context.Context, r row) error {
 	}
 	s.mu.Lock()
 	delete(s.copies, r.ID)
+	delete(s.agreed, r.ID)
 	if a := s.accounts[r.Account]; a != nil && r.Confirm {
 		a.owed = append(a.owed, r.Space)
 	}
@@ -736,17 +770,24 @@ func (s *Service) contents(ctx context.Context, id string) (string, error) {
 	for _, f := range beside {
 		fmt.Fprintf(h, "%q %d %d\n", f.path, f.size, f.changed.UnixNano())
 	}
+	if err := s.eachDraft(ctx, id, func(d userstate.DraftText) {
+		fmt.Fprintf(h, "%q %q %q %q\n", d.PageID, d.UserID, d.Meta, d.Body)
+	}); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// eachDraft gives do the drafts of a copy, in the order of their pages.
+func (s *Service) eachDraft(ctx context.Context, id string, do func(userstate.DraftText)) error {
 	for page, user := "", ""; ; {
 		drafts, err := userstate.SpaceDraftTexts(ctx, s.opt.DB.Q(), id, page, user, 100)
-		if err != nil {
-			return "", err
-		}
-		if len(drafts) == 0 {
-			return hex.EncodeToString(h.Sum(nil)), nil
+		if err != nil || len(drafts) == 0 {
+			return err
 		}
 		for _, d := range drafts {
 			page, user = d.PageID, d.UserID
-			fmt.Fprintf(h, "%q %q %q %q\n", d.PageID, d.UserID, d.Meta, d.Body)
+			do(d)
 		}
 	}
 }
@@ -790,7 +831,7 @@ func (s *Service) exportLeaving(ctx context.Context, id, dir string) error {
 // Unkeep takes a copy off this device because the person wants that. With
 // changes that are not on the server, or when the server does not have the
 // space at all, it is refused, unless discard says that they were told and want
-// it all the same.
+// it all the same, and what is there is still what they were shown (Agree).
 func (s *Service) Unkeep(ctx context.Context, id string, discard bool) error {
 	ctx, done, err := s.begin(ctx)
 	if err != nil {
@@ -810,7 +851,10 @@ func (s *Service) Unkeep(ctx context.Context, id string, discard bool) error {
 	if !discard {
 		reason = reasonUnkept // looked at once more, when nothing writes
 	}
-	return s.unkeep(ctx, r, reason)
+	if err = s.unkeep(ctx, r, reason); discard && errors.Is(err, ErrUnsent) {
+		s.Disagree(ctx, id)
+	}
+	return err
 }
 
 func (s *Service) unkeep(ctx context.Context, r row, reason string) error {
@@ -867,8 +911,15 @@ const (
 	SendFirst
 	// ExportFirst: they are written to a folder.
 	ExportFirst
-	// DiscardThem: they are lost, as the person chose.
+	// DiscardThem: they are lost, as the person chose. What they were not shown is
+	// not (Agree): then nothing is signed out, and it is ErrUnsent.
 	DiscardThem
+	// Everything is DiscardThem from a person who was told that nothing can be shown:
+	// it also takes an account whose database is damaged, or of a version that is not
+	// converted any more. One of a newer version stays. An app passes it on at once and
+	// never notes it: they agreed to no list. (Only for phone.Engine.SignOut and
+	// phone.Forget.)
+	Everything
 )
 
 // startLeaving closes the copies of an account for writing. end opens them again,
@@ -908,6 +959,9 @@ func (s *Service) settleLeaving(ctx context.Context, accountID string, how Leavi
 	s.wmu.Lock() // a copy that is just being noted is one of them
 	rows := s.rowsOf(accountID)
 	s.wmu.Unlock()
+	if err := s.newerIn(ctx, rows); err != nil {
+		return nil, err
+	}
 	for _, r := range rows {
 		if s.nothingYet(r) || forced(r.Removing) || how == DiscardThem || s.onlyHere(ctx, r) == "" {
 			continue
@@ -932,11 +986,57 @@ func (s *Service) settleLeaving(ctx context.Context, accountID string, how Leavi
 	return rows, nil
 }
 
+// newerIn is convert.ErrNewer when a later version of the app wrote something that is
+// unsent in one of these copies: an update sends it, so it goes with no sign-out,
+// whatever the person chose. A copy that is being deleted already does not count. One
+// that cannot be looked at now is looked at again before it goes (mayGo).
+func (s *Service) newerIn(ctx context.Context, rows []row) error {
+	for _, r := range rows {
+		if s.nothingYet(r) || forced(r.Removing) {
+			continue
+		}
+		if s.hasNewer(ctx, r.ID) {
+			return newerItem(r.ID)
+		}
+	}
+	return nil
+}
+
+func newerItem(id string) error {
+	return fmt.Errorf("a change in the space %s: %w", id, convert.ErrNewer)
+}
+
+// Newer is convert.ErrNewer when no sign-out may delete the copies there are, as a later
+// version of the app wrote something that is unsent in them. Leave and SignOut ask it
+// themselves; it is for who does something before that.
+func (s *Service) Newer(ctx context.Context) error {
+	s.mu.Lock()
+	rows := make([]row, 0, len(s.copies))
+	for _, c := range s.copies {
+		rows = append(rows, c.row)
+	}
+	s.mu.Unlock()
+	return s.newerIn(ctx, rows)
+}
+
+func (s *Service) hasNewer(ctx context.Context, id string) bool {
+	st, done := s.store(id)
+	defer done()
+	own, ok := st.(records)
+	if !ok {
+		return false // with Git there are no records
+	}
+	files, err := own.UnsentFiles(ctx)
+	if err != nil {
+		s.log.Warn("a copy cannot be looked at for changes of a newer version", "space", id, "error", err)
+	}
+	return slices.ContainsFunc(files, func(f filestore.UnsentFile) bool { return f.Newer })
+}
+
 // Leave does what SignOut does before anything is deleted, for an app that
 // deletes all there is of an account by itself. Without an error nothing is left
 // that the person was not asked about, and it stays so: until stay is called
-// nobody is given the spaces, for reading neither, but for DiscardThem, with
-// which what is written meanwhile goes too. stay is for an app that does not
+// nobody is given the spaces, for reading neither. stay is for an app that does not
 // delete it after all. After an error all is as it was.
 func (s *Service) Leave(ctx context.Context, accountID string, how Leaving, exportTo string) (stay func(), err error) {
 	_, end, err := s.startLeaving(accountID, how, exportTo)
@@ -959,9 +1059,16 @@ func (s *Service) Leave(ctx context.Context, accountID string, how Leaving, expo
 	if err != nil {
 		return nil, err
 	}
-	if how == DiscardThem {
-		return open, nil
+	if closed, err = s.closeLeaving(ctx, rows, how); err != nil {
+		return nil, err
 	}
+	return open, nil
+}
+
+// closeLeaving closes the spaces of an account that is being signed out, and looks
+// at each once more, now that nobody writes. closed are those to be served again
+// when the account stays, also with an error.
+func (s *Service) closeLeaving(ctx context.Context, rows []row, how Leaving) (closed []string, err error) {
 	wait, cancel := context.WithTimeout(ctx, retireWait)
 	defer cancel()
 	for _, r := range rows {
@@ -970,28 +1077,33 @@ func (s *Service) Leave(ctx context.Context, accountID string, how Leaving, expo
 			continue
 		}
 		if err := s.takeOver(wait, c); err != nil {
-			return nil, err
+			return closed, err
 		}
 		err := s.opt.Manager.Retire(wait, r.ID)
 		c.unlock()
 		if err != nil {
-			return nil, err
+			return closed, err
 		}
 		if r.Removing == "" { // else nobody was given it before
 			closed = append(closed, r.ID)
 		}
-		// Once more, now that nobody writes.
 		now, ok := s.row(r.ID)
 		if !ok {
+			continue
+		}
+		if how == DiscardThem {
+			if err := s.mayGo(ctx, now, true); err != nil {
+				return closed, err
+			}
 			continue
 		}
 		now.Removing = reasonUnkept
 		if why := s.lostWith(ctx, now); why != "" {
 			s.log.Info("an account is not signed out, for what is unsent in a copy", "space", r.ID, "why", why)
-			return nil, ErrUnsent
+			return closed, ErrUnsent
 		}
 	}
-	return open, nil
+	return closed, nil
 }
 
 // SignOut takes an account and all its copies off this device. exportTo is a new
@@ -1013,6 +1125,18 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 	reason := reasonUnkept // each is looked at once more
 	if how == DiscardThem {
 		reason = reasonByHand
+		// All of them before the first goes.
+		closed, err := s.closeLeaving(ctx, rows, how)
+		defer func() {
+			for _, id := range closed {
+				if now, ok := s.row(id); !ok || now.Removing == "" {
+					s.opt.Manager.Restore(id)
+				}
+			}
+		}()
+		if err != nil {
+			return err
+		}
 	}
 	for _, r := range rows {
 		if err := s.unkeep(ctx, r, reason); err != nil && !errors.Is(err, ErrNoCopy) {

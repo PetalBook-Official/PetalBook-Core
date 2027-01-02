@@ -5,6 +5,7 @@ import { consoleEn } from './console/en-US.ts'
 import { consoleZhCN } from './console/zh-CN.ts'
 import type { ConsoleMessages } from './consoleTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { ConsoleMessages }
-export const tc: ConsoleMessages = pick({ 'en-US': consoleEn, 'zh-CN': consoleZhCN })
+export const tc: ConsoleMessages = pick({ 'en-US': consoleEn, 'zh-CN': consoleZhCN, 'zh-TW': zhTW.consoleZhTW })

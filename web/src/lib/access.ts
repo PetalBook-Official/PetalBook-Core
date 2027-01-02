@@ -50,6 +50,11 @@ export function ownTenantOf(
   return here ? { id: here.id, slug: here.slug, name: here.name } : user?.tenant
 }
 
+// Whether the person is an active member of the organization.
+export function memberOf(user: Pick<SessionUser, 'tenants'> | null | undefined, tenant: string): boolean {
+  return (user?.tenants ?? []).some((t) => t.id === tenant && t.state === 'active')
+}
+
 // The organizations the person administers (an active membership with the administrator's role): the ones they may
 // move a space between.
 export function administeredTenants(user: Pick<SessionUser, 'tenants'> | null | undefined): UserTenant[] {

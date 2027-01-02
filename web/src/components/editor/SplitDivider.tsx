@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { t } from '@/i18n'
 import { SPLIT_DEFAULT, SPLIT_STEP, SPLIT_STEP_BIG, clampSplit, setSplitRatio, splitBounds } from '@/lib/editPrefs'
+import { whenSized } from '@/lib/sized'
 
 // The one height of the bars above the two panes of the split view (the source side's header toggle, the editor side's
 // formatting toolbar): --editor-bar-h (index.css), the border added around it; on a touch screen the strip it is in
@@ -33,9 +34,7 @@ export function SplitDivider({
     const el = gridRef.current
     if (!el) return
     setWidth(el.getBoundingClientRect().width)
-    const ro = new ResizeObserver(() => setWidth(el.getBoundingClientRect().width))
-    ro.observe(el)
-    return () => ro.disconnect()
+    return whenSized(el, () => setWidth(el.getBoundingClientRect().width))
   }, [gridRef])
 
   const apply = useCallback(

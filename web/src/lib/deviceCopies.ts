@@ -10,7 +10,7 @@
 //   - Without the engine, or with one that does not write yet, nothing here does anything.
 
 import { onEngineBack, toDevice, type ToDevice } from '@/api/engine'
-import type { Page, PageList, PageSummary } from '@/api/types'
+import type { Page, PageList, PageMeta, PageSummary } from '@/api/types'
 import { connection } from '@/api/exchange'
 import { storedDraftsOf } from '@/editor/draftStore'
 import { editorsOf, savesOf, type SaveController } from '@/editor/saveController'
@@ -54,7 +54,7 @@ export interface DeviceItem {
   page?: string
   path?: string
   from?: string
-  // new, changed, moved, deleted, draft, unreadable
+  // new, changed, moved, deleted, draft, unreadable, newer (a newer version of the app wrote it)
   kind: string
   // Why the server does not take it.
   held?: string
@@ -72,6 +72,13 @@ export interface DeviceConflict {
 export interface Changes {
   items: DeviceItem[]
   conflicts: DeviceConflict[]
+  // Stands for all this, for who has it deleted after they were shown it (`agree`). None where nothing would be lost with
+  // the copy. It may be there without items: the copy is the last one of its space, or something is kept beside it.
+  seen?: string
+  // What else would be lost with the copy: all of the space, which the server does not have any more (`gone`) or the person
+  // has no access to (`unshared`), and so many texts and files kept beside it, also those the person was told of.
+  gone?: string
+  beside?: number
 }
 export interface Copies {
   // The engine is there, and writes.
@@ -79,6 +86,10 @@ export interface Copies {
   copies: Copy[]
   // What the server does not have, by space.
   changes: ReadonlyMap<string, Changes>
+  // The spaces whose list could not be read, the last time it was asked for: nobody knows what is in them.
+  unread: ReadonlySet<string>
+  // The engine answered the last time it was asked for the copies.
+  answers: boolean
   // The spaces that could not be handed back although there is a connection, and why.
   stays: ReadonlyMap<string, string>
 }
@@ -102,7 +113,7 @@ export const handBack = {
 /** So many days after the person was told of them, texts kept beside a space are deleted (client/copies, goneKeep). */
 export const ASIDE_DAYS = 30
 
-const NONE: Copies = { on: false, copies: [], changes: new Map(), stays: new Map() }
+const NONE: Copies = { on: false, copies: [], changes: new Map(), unread: new Set(), answers: false, stays: new Map() }
 let state: Copies = NONE
 const listeners = new Set<() => void>()
 function set(next: Partial<Copies>) {
@@ -135,6 +146,40 @@ export const copiedPage = (space: string, page: string): Promise<Page | null> =>
   ask<Page>({ method: 'GET', path: `/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}` }).catch(
     () => null,
   )
+
+/** A page or file as one side has it. `why` in place of the text: `too_large`, `missing` or `not_text`. */
+export interface ItemSide {
+  path?: string
+  size?: number
+  meta?: PageMeta
+  body?: string
+  why?: string
+}
+/** A change with both versions: the one the server had last (none: it does not have it), and the one here (none: deleted). */
+export interface ItemVersions {
+  kind: string
+  path?: string
+  from?: string
+  server?: ItemSide
+  device?: ItemSide
+}
+/** What one entry of the list of changes is; null where nothing of it is unsent any more. It is only looked at. */
+export async function changedItem(
+  space: string,
+  item: Pick<DeviceItem, 'page' | 'path'>,
+  signal?: AbortSignal,
+): Promise<ItemVersions | null> {
+  const q = new URLSearchParams(item.page ? { page: item.page } : { path: item.path ?? '' })
+  const { status, text } = await toDevice({
+    method: 'GET',
+    path: `${at(space, 'unsent/item')}?${q}`,
+    headers: { Accept: 'application/json' },
+    signal,
+  })
+  if (status === 404) return null
+  if (status !== 200) throw new Error(`the engine answered ${status}`)
+  return JSON.parse(text) as ItemVersions
+}
 
 /** The pages of a folder as the device has them, the first 200. */
 export const copiedPages = (space: string, folder: string, recursive: boolean): Promise<PageSummary[]> => {
@@ -188,6 +233,8 @@ export function watchCopies(
   const readFor = new Map<string, string>()
   // Goes up when the lists are to be read again whatever the numbers are.
   let asked = 0
+  // What that was when the list of a space was read last.
+  const askedFor = new Map<string, number>()
   const syncedAt = new Map<string, number | undefined>()
   // The spaces the other windows have with the device.
   const theirs = new Set<string>()
@@ -195,7 +242,8 @@ export function watchCopies(
   async function changesOf(c: Copy): Promise<void> {
     const numbers = `${asked} ${c.unsent} ${c.held} ${c.conflicts}`
     if (readFor.get(c.space) === numbers) return
-    if (c.unsent + c.conflicts === 0) {
+    // (The number may be an old one, so who must not go by it has the list read all the same.)
+    if (c.unsent + c.conflicts === 0 && (askedFor.get(c.space) ?? 0) === asked) {
       readFor.set(c.space, numbers)
       const changes = new Map(state.changes)
       if (changes.delete(c.space)) set({ changes })
@@ -204,10 +252,24 @@ export function watchCopies(
     if (!opens(c)) return
     // (Not read now, it is at the next word of the engine's.)
     const got = await ask<Changes>({ method: 'GET', path: at(c.space, 'unsent') }).catch(() => null)
-    if (over || !got) return
+    if (over) return
+    if (!got !== state.unread.has(c.space)) {
+      const unread = new Set(state.unread)
+      if (got) unread.delete(c.space)
+      else unread.add(c.space)
+      set({ unread })
+    }
+    if (!got) return
     readFor.set(c.space, numbers)
+    askedFor.set(c.space, asked)
     set({
-      changes: new Map(state.changes).set(c.space, { items: got.items ?? [], conflicts: got.conflicts ?? [] }),
+      changes: new Map(state.changes).set(c.space, {
+        items: got.items ?? [],
+        conflicts: got.conflicts ?? [],
+        seen: got.seen,
+        gone: got.gone,
+        beside: got.beside,
+      }),
     })
   }
 
@@ -226,13 +288,14 @@ export function watchCopies(
         if (over) return
         // An engine that does not write yet is as none. One that did not answer this once is still there.
         if (!got) {
+          set({ answers: false, unread: new Set(state.copies.filter(opens).map((c) => c.space)) })
           void agreed.then(noteKnown)
           continue
         }
         const copies = got.copies ?? []
         const changes = new Map(state.changes)
         for (const space of changes.keys()) if (!copies.some((c) => c.space === space)) changes.delete(space)
-        set({ on: true, copies, changes })
+        set({ on: true, answers: true, copies, changes })
         for (const c of copies) {
           // Changes of an earlier start: the space is the device's until the server has them.
           if (!syncedAt.has(c.space) && !isHere(c.space) && opens(c) && (c.unsent > 0 || pagesOf(c.space).length > 0))
@@ -551,6 +614,48 @@ let refresh: (() => Promise<void>) | null = null
 /** What the engine has now, with its lists, for what must not go by the last word of it. */
 export async function readCopies(): Promise<void> {
   await refresh?.()
+}
+
+/**
+ * What somebody was shown of the kept spaces before they have it deleted: of each its `seen`, null where they were told that
+ * nobody knows. A space that they were shown nothing of is not in it.
+ */
+export interface ShownCopies {
+  copies: ReadonlyMap<string, string | null>
+  // What is unsent of spaces that are in no list, as when the engine lost its database. Undefined where there is nothing.
+  rest?: string | null
+}
+/** The `seen` of a copy as its list was read last (`readCopies`): undefined where nothing would be lost, null where it could
+ * not be read, or there is none yet. */
+export const seenOf = (space: string): string | null | undefined => {
+  const list = state.changes.get(space)
+  return !list || state.unread.has(space) ? null : list.seen
+}
+/** That of what is unsent of spaces that are in no list. */
+export async function restSeen(): Promise<string | null | undefined> {
+  if (!state.on) return undefined
+  try {
+    const { status, text } = await toDevice({ method: 'GET', path: '/unsent', headers: { Accept: 'application/json' } })
+    // (An older engine has no such list.)
+    if (status === 404) return undefined
+    if (status !== 200) return null
+    const got = JSON.parse(text) as { files: number; seen: string }
+    return got.files > 0 ? got.seen : undefined
+  } catch {
+    return null
+  }
+}
+/**
+ * The person was shown this, and wants it deleted. The engine looks once more before it deletes anything, and refuses
+ * with `unsent` when what is there is something else. It does so too when it did not hear this.
+ */
+export async function agree({ copies, rest }: ShownCopies): Promise<void> {
+  const say = (path: string, seen: string | null) =>
+    ask({ method: 'POST', path, body: seen === null ? { unknown: true } : { seen } }).catch(() => undefined)
+  await Promise.all([
+    ...[...copies].map(([space, seen]) => say(at(space, 'unsent/seen'), seen)),
+    ...(rest === undefined ? [] : [say('/unsent/seen', rest)]),
+  ])
 }
 
 /**

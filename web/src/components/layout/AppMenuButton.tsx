@@ -7,7 +7,7 @@ import { MENU_ATTR, useTitleBar } from '@/lib/titleBar'
 import { t } from '@/i18n'
 
 // The button that opens the shell's application menu, on a system that shows no menu bar (apps.md §7.5). Exactly one is
-// mounted, in the window's top row: a banner above the app, else the sidebar's head while the sidebar is open beside
+// mounted, in the window's top row: the notice at the top of the window, else the sidebar's head while the sidebar is open beside
 // the page, else the page's top row; a page with none of them has one of its own in the same corner. None in a browser,
 // and none where the shell has no `menu.popup`.
 
@@ -79,13 +79,10 @@ export function AppMenuButton(props: Place) {
   return has('menu.popup') ? <InRow {...props} /> : null
 }
 
-// In a row that holds it whatever the sidebar does (a banner, a row of the administration, the print view's bar). On a
-// banner it takes the banner's own color.
+// In a row that holds it whatever the sidebar does (the notice's, a row of the administration, the print view's bar).
 export function RowMenuButton({ className = '' }: { className?: string }) {
   return has('menu.popup') ? <Trigger row className={`size-9 shrink-0 ${className}`} /> : null
 }
-export const onBanner =
-  'text-current hover:bg-white/15 hover:text-current aria-expanded:bg-white/15 aria-expanded:text-current dark:hover:bg-white/15'
 
 function Lone() {
   const { on } = useTitleBar()

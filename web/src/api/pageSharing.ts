@@ -129,10 +129,18 @@ export function useAnswerInvitation() {
   })
 }
 
+// An item of "Shared with me" taken out: a page, or a whole space (`page` ''), which also leaves the list of spaces.
 export function useLeaveSharedPage() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ space, page }: { space: string; page: string }) => api.leaveSharedPage(space, page),
-    onSettled: () => qc.invalidateQueries({ queryKey: sharedListKey }),
+    mutationFn: ({ space, page }: { space: string; page: string }) =>
+      page ? api.leaveSharedPage(space, page) : api.leaveSharedSpace(space),
+    onSettled: (_none, _error, { space, page }) => {
+      if (!page) {
+        void qc.invalidateQueries({ queryKey: keys.spaces })
+        void qc.invalidateQueries({ queryKey: keys.openedSpace(space) })
+      }
+      return qc.invalidateQueries({ queryKey: sharedListKey })
+    },
   })
 }

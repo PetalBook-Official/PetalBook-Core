@@ -33,11 +33,13 @@ import { t } from '@/i18n'
 import { useToldByToast } from './useSpaceState'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { tg } from '@/i18n/github'
+import { AcceptedServices } from '@/components/settings/GitServices'
 import { tm } from '@/i18n/moves'
 import { levelOf, ownFirst } from '@/lib/ownLevel'
 import { tp } from '@/i18n/pressure'
 import { useTold } from '@/lib/kept'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { ts } from '@/i18n/storage'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
@@ -254,6 +256,7 @@ function NewSpaceForm({
   const [description, setDescription] = useState('')
   const [error, setError] = useState('')
   // The refusal says storage is full and the person administers the site: where to look.
+  const storagePage = useReachable()(STORAGE_BUDGET_PATH)
   const [storageFull, setStorageFull] = useState(false)
   const [fieldError, setFieldError] = useState<{ name?: string; repo?: string; description?: string }>({})
   // A repository the server made and could not use yet, or one that was there already: the retry connects to it.
@@ -412,6 +415,8 @@ function NewSpaceForm({
 
   // A repository of one's own comes first, unless the administrators keep everything in one place.
   const ownIsFirst = ownFirst(rule?.level)
+  // Where it is the only kind of place there is, it is not a recommendation.
+  const ownIsAdvised = ownIsFirst && (canServer || places.includes(TENANT) || places.includes(SITE))
   const ownPlaces = (
     <>
       {shownProviders.map((p) => (
@@ -426,7 +431,7 @@ function NewSpaceForm({
             <span className="flex flex-wrap items-center gap-1.5 font-medium">
               <BrandIcon type={p.type} className="size-4" />
               {tg.newSpace.whereSync(p.name)}
-              {ownIsFirst && <Badge variant="secondary">{tm.change.recommended}</Badge>}
+              {ownIsAdvised && <Badge variant="secondary">{tm.change.recommended}</Badge>}
             </span>
             <span className="block text-xs text-muted-foreground">{tg.newSpace.optionHelp}</span>
           </span>
@@ -446,6 +451,12 @@ function NewSpaceForm({
           </span>
         </label>
       )}
+      <Reveal open={where === OTHER}>
+        {/* Under the words of its option, not under the mark that picks it. */}
+        <div className="pl-6.5">
+          <AcceptedServices hosts={connections.data?.remoteHosts} providers={providers} />
+        </div>
+      </Reveal>
       {!canServer && canOwn && (
         <p className="text-xs break-words text-muted-foreground">
           {shownProviders.length > 0 ? tg.newSpace.addressNeedsServer : tg.newSpace.noPlatform}
@@ -665,7 +676,7 @@ function NewSpaceForm({
                           </div>
                         )}
                         <p className="text-xs text-muted-foreground">
-                          {chosen?.via === 'app' ? tg.newSpace.viaApp : tg.newSpace.viaUser}
+                          {chosen?.via === 'app' ? tg.newSpace.viaApp : tg.newSpace.viaUser(provider?.name ?? '')}
                         </p>
                         <Reveal open={!!chosen?.needsInstall}>
                           {chosen?.needsInstall && (
@@ -698,7 +709,7 @@ function NewSpaceForm({
                   </Arrive>
 
                   <Field
-                    label={tg.newSpace.repoName}
+                    label={tg.newSpace.repoName(provider?.name ?? '')}
                     help={tg.newSpace.repoNameHelp}
                     value={repo}
                     onChange={(e) => {
@@ -715,7 +726,9 @@ function NewSpaceForm({
                     <Checkbox className={CHECK_LINE} checked={priv} onChange={(e) => setPriv(e.target.checked)} />
                     <span className="min-w-0">
                       <span className="block font-medium">{tg.newSpace.private}</span>
-                      <span className="block text-xs text-muted-foreground">{tg.newSpace.privateHelp}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {tg.newSpace.privateHelp(provider?.name ?? '')}
+                      </span>
                     </span>
                   </label>
                   <div className="flex min-w-0 flex-col gap-1.5">
@@ -813,9 +826,9 @@ function NewSpaceForm({
           >
             {error}
           </p>
-          {storageFull && (
+          {storageFull && storagePage && (
             <Link
-              to={STORAGE_BUDGET_PATH}
+              to={storagePage}
               onClick={onClose}
               className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
             >

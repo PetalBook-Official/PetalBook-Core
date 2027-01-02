@@ -3,31 +3,50 @@ export const storageEn = {
   admin: {
     section: 'Storage',
     title: 'Storage',
-    intro:
-      'How the server’s disk is used: whether spaces must follow a remote repository, how much a space that has none may take, and when the copy of an idle space is removed. Content that is not on a remote is never deleted.',
+    intro: 'Content that is not on a remote is never deleted.',
     loadFailed: 'Could not load the storage settings',
+    where: 'Where content is stored',
+    unset: 'Not filled in',
     save: 'Save the storage rules',
     saveFailed: 'Could not save',
     git: (version: string, partial: boolean) =>
       `Git ${version}. ${partial ? 'It supports partial clones.' : 'It is older than 2.44 and does not support partial clones; idle spaces can still be evicted.'}`,
     remotes: {
-      title: 'Remote repositories',
-      help: 'A space that follows a remote repository is never the only copy of its pages, so the server may drop its own copy.',
-      require: 'Require a remote',
+      title: 'Where notes and attachments are stored',
+      help: 'A rule the site enforces wins, then the organization’s; otherwise the user chooses.',
+      require: 'Platform',
       requireOptions: {
-        none: 'Do not require one',
         any: 'Any allowed host',
         provider: (name: string) => `${name} only`,
       },
       requireHelp:
-        'Under a platform only, a space must sync to that platform through a connection. The platform has to be set up under Connections below.',
-      scope: 'Applies to',
-      scopeOptions: { new: 'Spaces made from now on', all: 'Every space' },
-      scopeHelp: 'Existing spaces get a grace period before the requirement applies to them.',
+        'Which repositories count. Under one platform only, a space must sync to it through a connection, and the platform has to be set up under Connections below.',
+      scope: 'Requirement',
+      scopeOptions: {
+        off: 'Unified storage',
+        suggest: 'Recommend your own repository',
+        new: 'New spaces use their own repository',
+        all: 'All spaces use their own repository',
+      },
+      scopeHelp: {
+        off: 'The server stores every space. A repository can still be connected by anyone who wants one.',
+        suggest: 'Connecting a repository of one’s own is offered first, and can be skipped.',
+        new: 'Spaces made from now on need their own repository. Existing spaces stay as they are.',
+        all: 'Existing spaces also need their own repository, within the grace period.',
+      },
       graceDays: 'Grace period (days)',
       graceHelp:
-        'How long an existing space has to follow a remote after the requirement began. After it the space is read only; nothing is deleted.',
+        'How long a space that is asked has to connect a repository. After it the space is read only; nothing is deleted.',
       since: (when: string) => `The requirement took its present form on ${when}.`,
+      grace: 'Grace period',
+      days: (n: string) => (n === '1' ? '1 day' : `${n} days`),
+      unit: 'days',
+      requireAny: 'Any',
+      existing: 'Existing spaces',
+      inGraceShort: (n: number) => `${n} in grace period`,
+      overdueShort: (n: number) => `${n} overdue`,
+      exemptShort: (n: number) => `${n} exempt`,
+      and: ', ',
       affected: (inGrace: number, overdue: number, exempt: number) =>
         `${inGrace} in their grace period, ${overdue} past their deadline, ${exempt} exempt.`,
       overdueWarning: (n: number) => `${n} space(s) would be read only now.`,
@@ -36,12 +55,16 @@ export const storageEn = {
       title: 'Allowed hosts',
       help: 'The hosts a space’s remote repository may be on, one per line; * allows any.',
       label: 'Hosts',
+      any: 'Any host',
+      more: (host: string, n: number) => `${host} and ${n - 1} more`,
       fromFlag: 'The server was started with --remote-host, which wins. Remove the flag to set the hosts here.',
       invalid: 'Give at least one host name, without a scheme or a path.',
     },
     local: {
       title: 'Spaces without a remote',
       help: 'A space that is only on this server is the only copy of its pages, so it is never removed; it can only be limited.',
+      max: 'Largest size',
+      none: 'No limit',
       maxBytes: 'Largest size (MiB)',
       maxHelp:
         'An upload or import that would take such a space over this is refused. Saving text is never refused. Leave empty for no limit; at least 1 MiB.',
@@ -56,7 +79,7 @@ export const storageEn = {
     },
     assets: {
       title: 'Attachment repositories',
-      help: "Attachments go to a second repository, named <name>-assets, so the space's own stays small. Where they go, as a default or a rule, is set under Settings (storage.assets).",
+      help: "Attachments go to a second repository, named <name>-assets, so the space's own stays small. Where they go, as a default or a rule, is set under Storage & sync → Settings, in “Where attachments go”.",
       ownExemptTitle: 'Spaces on their own storage are exempt',
       ownExemptHelp:
         "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. The site may allow, restrict or lock this per organization.",
@@ -66,8 +89,9 @@ export const storageEn = {
       failed: 'Could not save the settings.',
       codes: {
         provider_not_configured:
-          'That platform is not set up on this server, so it cannot be required. Set it up under Connections first.',
-        conflict: 'This setting cannot be changed now.',
+          'No platform is set up yet, or the chosen one is not, so repositories cannot be required. Set it up under Connections first.',
+        conflict:
+          'The storage mode setting leaves no place for repositories of one’s own, so they cannot be required. Allow one under Storage & sync → Settings first.',
       },
     },
   },
@@ -96,6 +120,7 @@ export const storageEn = {
     lastUsed: (when: string) => `Last used ${when}`,
     neverUsed: 'Never used',
     sizes: (clone: string, index: string) => `Clone ${clone}, index ${index}`,
+    assetsOnDisk: 'Attachments on the PetalBook server',
     assetsIn: (cached: string) => `Attachments in their own repository, ${cached} cached`,
     pinned: 'Pinned',
     exempt: 'Exempt',
@@ -167,12 +192,23 @@ export const storageEn = {
   // The attachment repository, in a space's settings.
   assets: {
     title: 'Attachments',
-    where: { space: 'Stored with the notes', repository: 'Separate repository', bucket: "Site's bucket" },
+    where: {
+      disk: 'PetalBook server',
+      other: 'Stored separately',
+      space: 'Stored with the notes',
+      repository: 'Separate repository',
+      bucket: "Site's bucket",
+    },
+    removed: 'Restorable attachments',
+    removedSize: (files: number, size: string) => `${files === 1 ? '1 file' : `${files} files`}, ${size}`,
+    notCounted: 'Not counted in the usage',
     moving: 'Moving',
     unread: 'Could not be read',
     progressLabel: 'Progress of the attachments',
     onServer:
-      'While the space is stored on this server, attachments are stored with the notes. After you connect your own repository, they can be stored separately.',
+      'After you connect your own repository to this space, its attachments can be kept in a separate repository.',
+    introDisk:
+      'The attachments of this space are on the PetalBook server. Once a second Git repository is connected, they move there automatically. The space stays usable throughout, and links in pages do not change.',
     intro:
       'Keep this space’s attachments in a second Git repository. The space’s own repository then holds only text and stays small; attachments are fetched when someone opens them and kept in a cache of limited size. Links in pages do not change.',
     address: 'Repository address',
@@ -184,7 +220,7 @@ export const storageEn = {
     disconnect: 'Disconnect',
     disconnectTitle: 'Disconnect the attachment repository?',
     disconnectHelp:
-      'Only possible while no attachment has gone to it. The space goes on keeping its attachments in its own repository.',
+      'The repository can be disconnected only while it holds no attachments, or once they have all been moved back. The attachments then stay where they are.',
     disconnected: 'Disconnected.',
     disconnectFailed: 'Could not disconnect',
     state: { ok: 'Reachable', offline: 'Cannot be reached', rewritten: 'History rewritten', error: 'Needs attention' },
@@ -194,6 +230,8 @@ export const storageEn = {
     move: 'Move existing attachments',
     moveHelp:
       'Copies the files of assets/ to the attachment repository, checks that they are there, then removes assets/ from the space’s repository (its history keeps them). The space stays usable meanwhile.',
+    moveHelpDisk:
+      'Copies the attachments from the PetalBook server to the attachment repository, verifies that all of them arrived, and then removes them from the server. The space stays usable throughout.',
     moveStart: 'Move attachments',
     moveStarted: 'Moving the attachments.',
     moveFailed: 'Could not start the move',
@@ -201,29 +239,33 @@ export const storageEn = {
     progress: (done: number, total: number) => `${done} of ${total} files`,
     states: {
       copying: 'Copying to the attachment repository',
-      switching: 'Taking attachments out of the space’s repository',
+      switching: 'Switching to the attachment repository',
       done: 'Moved',
       failed: 'The move failed',
     },
     statesBack: {
-      copying: 'Copying into the space’s repository',
-      switching: 'Switching to the space’s repository',
+      copying: 'Copying to the PetalBook server',
+      switching: 'Switching to the PetalBook server',
       done: 'Moved back',
       failed: 'The move back failed',
     },
-    moveBack: 'Move attachments back into the space',
+    // Waiting for the platform or the network; it goes on by itself.
+    waiting: (when: string) => `The repository cannot be reached for now. It continues automatically at ${when}`,
+    waitingSoon: 'The repository cannot be reached for now. It continues automatically in a moment',
+    moveBack: 'Move attachments back to the PetalBook server',
     moveBackHelp:
-      'Copies the files of the attachment repository into assets/ of the space’s repository, then the space reads its attachments from there again. The attachment repository stays connected and untouched until you disconnect it. The space stays usable meanwhile.',
+      'Copies the files of the attachment repository to the PetalBook server, and the space reads them from there afterward. The attachment repository stays connected and unchanged until you disconnect it. The space stays usable throughout.',
     moveBackStart: 'Move attachments back',
     moveBackStarted: 'Moving the attachments back.',
     moveBackFailed: 'Could not start the move back',
     // Counted apart from the moves of the space itself.
     cooldown: (when: string) => `The attachments were moved recently. They may be moved again after ${when}.`,
-    moveBackTitle: 'Move the attachments back into the space?',
+    moveBackTitle: 'Move the attachments back to the PetalBook server?',
     moveBackConfirmHelp:
-      'The space’s repository grows by the size of the attachments, as it was before they moved. Nothing is deleted from the attachment repository.',
-    moveBackNothing: 'The attachment repository holds no attachments to move back.',
-    moveBackDone: 'The attachments are in the space again. You can disconnect the attachment repository now.',
+      'The attachments then take storage on the server and count toward its usage. Nothing is deleted from the attachment repository.',
+    moveBackNothing: 'There are no attachments to move back.',
+    moveBackDone:
+      'The attachments are on the PetalBook server again. You can disconnect the attachment repository now.',
     moveBackCancel: 'Cancel',
     retry: 'Try again',
     large: {
@@ -268,6 +310,8 @@ export const storageEn = {
         done: 'Moved back',
         failed: 'Moving back failed',
       },
+      back: 'Move attachments back into the space',
+      backTitle: 'Move the attachments back into the space?',
       backHelp:
         'Copies the files from the bucket into assets/ of the space’s repository, after which the space reads them from there. The bucket is left as it is. The space works as usual while this runs.',
       backConfirmHelp:
@@ -279,16 +323,13 @@ export const storageEn = {
   },
   // What the people who use a space see.
   notice: {
-    graceTitle: 'This space needs a remote repository',
-    graceHelp: (when: string) =>
-      `This server asks every space to follow a remote repository. This one has until ${when}; after that it is read only (nothing is deleted).`,
-    overdueTitle: 'This space is read only',
-    overdueHelp: (when: string) =>
-      `It was due to follow a remote repository by ${when}. You can read and search it, and drafts are kept; connect a remote repository and it can be changed again.`,
-    providerHelp: (name: string) => `It must sync to ${name}.`,
-    connect: 'Connect a remote',
+    grace: (day: string) => `No repository: read-only after ${day}.`,
+    overdue: 'Read-only until a repository is connected.',
+    // For who may not connect it.
+    graceAsk: (day: string) => `Read-only after ${day} unless the owner connects a repository.`,
+    overdueAsk: 'Read-only until the owner connects a repository.',
+    connect: 'Connect',
     dismiss: 'Dismiss',
-    personalConnect: 'Connect your account, then create a private location for your notes.',
   },
   // The space a member opens while it is archived or being restored.
   restoring: {

@@ -37,21 +37,45 @@ type SpaceAsset struct {
 
 // AssetsAtHead lists the files of assets/ the space's repository has at its
 // current commit and the work tree has. A file the commit has and the work
-// tree lacks is an error: it could not be copied.
+// tree lacks is an error: it could not be copied. A space that follows no remote
+// commits what is pending first.
 func (s *Space) AssetsAtHead(ctx context.Context) ([]SpaceAsset, error) {
-	r := s.rem.Load()
-	if r == nil {
-		return nil, ErrNoRemote
+	if r := s.rem.Load(); r != nil {
+		return s.assetsAtHead(ctx, r.repo)
 	}
-	return s.assetsAtHead(ctx, r)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, err := s.ownRepoLocked()
+	if err != nil {
+		return nil, err
+	}
+	return s.assetsAtHead(ctx, repo)
 }
 
-func (s *Space) assetsAtHead(ctx context.Context, r *remote) ([]SpaceAsset, error) {
-	head := r.repo.Head(ctx)
+// ownRepoLocked is the repository of a space that follows no remote, with what a
+// change left unfinished or uncommitted committed. Hold mu.
+func (s *Space) ownRepoLocked() (gitstore.Repository, error) {
+	if s.closed {
+		return nil, ErrClosed
+	}
+	if s.evicted || s.cm == nil {
+		return nil, unavailable(nil, "the space has no files here right now")
+	}
+	if err := s.mayChangeLocked(); err != nil {
+		return nil, err
+	}
+	if err := s.cm.Flush(); err != nil {
+		return nil, err
+	}
+	return s.cm.git.git()
+}
+
+func (s *Space) assetsAtHead(ctx context.Context, repo gitstore.Repository) ([]SpaceAsset, error) {
+	head := repo.Head(ctx)
 	if head == "" {
 		return nil, nil
 	}
-	es, err := r.repo.ListTreeUnder(ctx, head, AssetsDir)
+	es, err := repo.ListTreeUnder(ctx, head, AssetsDir)
 	if err != nil {
 		return nil, err
 	}
@@ -97,18 +121,27 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 		return ErrClosed
 	}
 	defer s.forgetAssetsDir()
-	r := s.rem.Load()
-	if r == nil {
-		return ErrNoRemote
-	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
-	if err := s.syncTipLocked(ctx, r); err != nil {
-		return err
+	// A space that follows no remote switches in its own repository alone: there
+	// is nothing to fetch or push.
+	r := s.rem.Load()
+	var repo gitstore.Repository
+	if r == nil {
+		own, err := s.ownRepoLocked()
+		if err != nil {
+			return err
+		}
+		repo = own
+	} else {
+		if err := s.syncTipLocked(ctx, r); err != nil {
+			return err
+		}
+		repo = r.repo
 	}
-	files, err := s.assetsAtHead(ctx, r)
+	files, err := s.assetsAtHead(ctx, repo)
 	if err != nil {
 		return err
 	}
@@ -121,12 +154,14 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 		return err
 	}
 	// The resets below ask nobody.
-	if err := s.unchangedLocked(r); err != nil {
-		return err
+	if r != nil {
+		if err := s.unchangedLocked(r); err != nil {
+			return err
+		}
 	}
-	parent := r.repo.Head(ctx)
+	parent := repo.Head(ctx)
 	author, committer := s.cm.git.identities(Author{})
-	commit, err := r.repo.CommitWithout(ctx, AssetsDir, "/"+AssetsDir+"/", SwitchMessage, author, committer, func(commit string) error {
+	commit, err := repo.CommitWithout(ctx, AssetsDir, "/"+AssetsDir+"/", SwitchMessage, author, committer, func(commit string) error {
 		return s.note(notedMove{From: parent, To: commit, Follows: true, Back: true})
 	})
 	if err != nil {
@@ -144,10 +179,12 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 	undo := func() {
 		uctx, ucancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 		defer ucancel()
-		if _, err := s.moveFiles(uctx, r.repo, commit, parent, false, func(ctx context.Context) error { return r.repo.ResetHard(ctx, parent) }); err != nil {
+		if _, err := s.moveFiles(uctx, repo, commit, parent, false, func(ctx context.Context) error { return repo.ResetHard(ctx, parent) }); err != nil {
 			s.log.Error("could not take back the commit that moves the attachments", "error", err)
-			r.blocked = "a change could not be undone completely: " + gitstore.Scrub(err.Error())
-			s.refuse(r, r.blocked)
+			if r != nil {
+				r.blocked = "a change could not be undone completely: " + gitstore.Scrub(err.Error())
+				s.refuse(r, r.blocked)
+			}
 		}
 	}
 	if err := step("committed"); err != nil {
@@ -155,9 +192,9 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 	}
 	// The work tree follows the commit: the attachments leave the disk, and
 	// .gitignore is the one of the commit.
-	changes, err := r.repo.DiffNames(ctx, parent, commit)
+	changes, err := repo.DiffNames(ctx, parent, commit)
 	if err == nil {
-		err = s.makeMove(ctx, r.repo, changes, func(ctx context.Context) error { return r.repo.ResetHard(ctx, commit) })
+		err = s.makeMove(ctx, repo, changes, func(ctx context.Context) error { return repo.ResetHard(ctx, commit) })
 	}
 	if err != nil {
 		undo()
@@ -165,6 +202,10 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 	}
 	if err := step("reset"); err != nil {
 		return err
+	}
+	if r == nil {
+		s.removeEmptyAssetDirs()
+		return step("pushed")
 	}
 	if perr := r.repo.Push(ctx, r.branch); perr != nil {
 		landed, lerr := s.landed(ctx, r)
@@ -189,15 +230,23 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 // A move whose switch was pushed although its answer was lost is done once the
 // space has it.
 func (s *Space) AssetsSwitched(ctx context.Context) (bool, error) {
-	r := s.rem.Load()
-	if r == nil {
+	var repo gitstore.Repository
+	if r := s.rem.Load(); r != nil {
+		repo = r.repo
+	} else if s.cm == nil {
 		return false, nil
+	} else if own, err := s.cm.git.git(); errors.Is(err, gitstore.ErrNoRepository) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	} else {
+		repo = own
 	}
-	head := r.repo.Head(ctx)
+	head := repo.Head(ctx)
 	if head == "" {
 		return false, nil
 	}
-	es, err := r.repo.ListTreeUnder(ctx, head, AssetsDir)
+	es, err := repo.ListTreeUnder(ctx, head, AssetsDir)
 	if err != nil || len(es) > 0 {
 		return false, err
 	}
@@ -214,6 +263,29 @@ func (s *Space) AssetsSwitched(ctx context.Context) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// AssetsIgnoredMessage is the message of the commit IgnoreAssets makes.
+const AssetsIgnoredMessage = "Keep the attachments out of this repository"
+
+// IgnoreAssets adds /assets/ to the .gitignore of the space, for one whose attachments
+// are kept somewhere else: a person who works in a clone of its repository does not
+// commit them there. A space that has the line is left as it is. Like any change it is
+// one commit, pushed when the space follows a remote.
+func (s *Space) IgnoreAssets(ctx context.Context) error {
+	_, err := mutateIn(ctx, s, Author{}, func(tx *txn) (struct{}, error) {
+		b, err := osfile.ReadFile(filepath.Join(s.root, ".gitignore"))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return struct{}{}, err
+		}
+		add, text := gitstore.EnsureLine(string(b), "/"+AssetsDir+"/")
+		if !add {
+			return struct{}{}, nil
+		}
+		tx.message = func([]gitstore.Change) string { return AssetsIgnoredMessage }
+		return struct{}{}, s.writeFileIn(tx, ".gitignore", []byte(text))
+	})
+	return err
 }
 
 // removeEmptyAssetDirs removes what is left of assets/ when it holds no file.
@@ -264,18 +336,32 @@ func (s *Space) RecoverSwitch(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	defer s.forgetAssetsDir()
+	if s.closed || s.cm == nil {
+		return false, nil
+	}
 	r := s.rem.Load()
-	if r == nil || s.closed {
+	var repo gitstore.Repository
+	if r != nil {
+		repo = r.repo
+	} else if own, err := s.cm.git.git(); errors.Is(err, gitstore.ErrNoRepository) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	} else {
+		repo = own
+	}
+	head := repo.Head(ctx)
+	if head == "" || repo.CommitSubject(ctx, head) != SwitchMessage {
 		return false, nil
 	}
-	head := r.repo.Head(ctx)
-	if head == "" || r.repo.CommitSubject(ctx, head) != SwitchMessage {
-		return false, nil
-	}
-	if es, err := r.repo.ListTreeUnder(ctx, head, AssetsDir); err != nil || len(es) > 0 {
+	if es, err := repo.ListTreeUnder(ctx, head, AssetsDir); err != nil || len(es) > 0 {
 		return false, err
 	}
-	if err := s.mendLocked(r, true); err != nil {
+	if r != nil {
+		if err := s.mendLocked(r, true); err != nil {
+			return false, err
+		}
+	} else if err := s.finishNotedLocked(repairLimit); err != nil {
 		return false, err
 	}
 	s.removeEmptyAssetDirs()

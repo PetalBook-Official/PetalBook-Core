@@ -337,7 +337,7 @@ describe("an organization's own addresses", () => {
       },
       entries: () => [`/admin/t/${tenant}/settings`],
     })
-    await settle(() => document.querySelector('nav[aria-label] a[href$="/settings/signin"]') !== null, 'the tabs')
+    await settle(() => document.querySelector('nav[aria-label] a[href$="/settings/general"]') !== null, 'the tabs')
     expect(document.querySelector('a[href$="/settings/hosts"]')).toBeNull()
   })
 })

@@ -12,6 +12,8 @@ import { AnchorMaker } from '@/lib/anchors'
 import { linkOpening } from '@/lib/fileAddress'
 import { openAddress, pressedFile } from '@/lib/openFile'
 import { createExtensions, markdownToDoc } from '@/markdown'
+import { forReading } from '@/markdown/kept'
+import { tgu } from '@/i18n/guests'
 import { tps } from '@/i18n/pageSharing'
 import { SharedCover } from './SharedCover'
 import { Updated } from './Updated'
@@ -34,7 +36,7 @@ export function SharedBody({
     () => ({ space, page: data.id, openLinks: data.openLinks, pageHref }),
     [space, data.id, data.openLinks, pageHref],
   )
-  const content = useMemo(() => sharedDoc(at, markdownToDoc(data.body)), [at, data.body])
+  const content = useMemo(() => sharedDoc(at, forReading(markdownToDoc(data.body))), [at, data.body])
   const [extensions] = useState(() =>
     createExtensions({
       linkOpensOnClick: false,
@@ -84,13 +86,18 @@ export function SharedBody({
     <article data-slot="shared-page" className="mx-auto w-full max-w-[39rem] min-w-0 px-5 pt-8 pb-16">
       <SharedCover at={at} address={data.cover} />
       <header>
-        <h1 ref={titleRef} className="pb-title [overflow-wrap:anywhere]">
+        {/* (What stands for a missing title is not printed.) */}
+        <h1 ref={titleRef} className={`pb-title [overflow-wrap:anywhere] ${data.title ? '' : 'print:hidden'}`}>
           {data.title || tps.reader.untitled}
         </h1>
         <Updated at={data.updated} viewOnly={data.access === 'read'} />
-        {data.readOnly && (
+        {(data.readOnly || data.guestEdit === 'full') && (
           <p className="mb-4 text-sm text-muted-foreground">
-            {data.readOnly === 'quota' ? tps.editing.quota : tps.editing.whole}
+            {data.guestEdit === 'full'
+              ? tgu.page.paused
+              : data.readOnly === 'quota'
+                ? tps.editing.quota
+                : tps.editing.whole}
           </p>
         )}
       </header>

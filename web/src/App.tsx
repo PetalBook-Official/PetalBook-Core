@@ -44,7 +44,9 @@ import {
   useSession,
   useSpaces,
 } from '@/api/hooks'
+import { noConsoleIn } from '@/api/admin'
 import { AdminGate } from '@/components/admin/AdminGate'
+import { SpaceCrossing } from '@/components/layout/SpaceCrossing'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
@@ -78,7 +80,7 @@ import { Button } from '@/components/ui/button'
 import { te } from '@/i18n/entry'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
-import { MY_EXPORTS_PATH } from '@/components/settings/sections'
+import { MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { isAdminPath } from '@/lib/realm'
 import { isSettingsPath } from '@/components/settings/useSettings'
 import { tcn } from '@/i18n/connection'
@@ -101,6 +103,8 @@ import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvi
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { keepsFor } from '@/lib/lastAnswers'
 import { t } from '@/i18n'
+import { waysBeforeAnswer } from '@/lib/beforeAnswer'
+import { pageData } from '@/lib/pageData'
 import { tdr } from '@/i18n/drop'
 import { tps } from '@/i18n/pageSharing'
 import { tn } from '@/i18n/notify'
@@ -108,6 +112,7 @@ import { ttd } from '@/i18n/todos'
 import { navLabel } from '@/lib/navEntries'
 import { useAdoptAccountLanguage } from '@/lib/useAccountLanguage'
 import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
+import { NoticeHost } from '@/components/layout/Notice'
 import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { Announcements } from '@/components/announcements/Announcements'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
@@ -127,6 +132,8 @@ import {
 
 // The pages around signing in and the account are rarely visited and load on their own.
 const LoginPage = chunk(() => import('@/pages/auth/LoginPage'))
+// For the first draw of a page written for a visitor without a session (main.tsx).
+export const readSignInPage = () => LoginPage.quietly()
 const SetupPage = chunk(() => import('@/pages/auth/SetupPage'))
 const InvitePage = chunk(() => import('@/pages/auth/InvitePage'))
 const DisabledAccountPage = chunk(() => import('@/pages/auth/DisabledAccountPage'))
@@ -151,6 +158,7 @@ const AllSpacesPage = chunk(() => import('@/components/spaces/AllSpacesPage'))
 // What the last entry of a phone's bar opens: the person, the spaces, the settings, the help.
 const MePage = chunk(() => import('@/pages/MePage'))
 const NotificationsPage = chunk(() => import('@/components/notifications/NotificationsPage'))
+const NoticePage = chunk(() => import('@/components/notifications/NoticePage'))
 // The drop area: the person's own place for what to take to another device (not in a space).
 const DropPage = chunk(() => import('@/components/drop/DropPage'))
 // The person's own to-dos with reminders, across every organization.
@@ -263,8 +271,12 @@ function AuthGate() {
   useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
   // An app that has them: the pages of this device, where the server cannot be reached.
   const place = useDevicePlace()
-  if (session.isPending) return <PageFallback />
-  // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
+  if (session.isPending) {
+    // A page that was written for a visitor without a session: the sign-in page is there at once.
+    if (pageData()) return <Navigate to={signedOutUrl(browserAddress())} replace />
+    return <PageFallback />
+  }
+  // A tab that views the app as a person shows the person's app under the view's notice, or that the view is over.
   if (viewAsId() !== null) {
     const view = session.data?.viewAs
     const person = session.data?.user
@@ -272,7 +284,9 @@ function AuthGate() {
       return (
         <PrefsGate key={person.id} userId={person.id}>
           <ViewAsBanner view={view} user={person.id} name={person.name} />
-          <Outlet />
+          <SpaceCrossing>
+            <Outlet />
+          </SpaceCrossing>
         </PrefsGate>
       )
     // A session without the view (the server does not know it) or the view's refusal; a failure to reach the server
@@ -286,7 +300,9 @@ function AuthGate() {
     // With nobody signed in the way on is the sign-in page, which says why it has no form and offers these pages.
     if (place.nobody && unanswered(session.error)) {
       if (place.pending) return <AuthFallback />
-      if (place.local) return <Navigate to={signedOutUrl(browserAddress())} replace />
+      // (An app that knows the ways in without the server has its sign-in page all the same.)
+      if (place.local || waysBeforeAnswer(undefined, undefined, true))
+        return <Navigate to={signedOutUrl(browserAddress())} replace />
     }
     const { local } = place
     return (
@@ -333,12 +349,14 @@ function AuthGate() {
     <PrefsGate key={s.user?.id ?? 'local'} userId={s.user?.id ?? 'local'}>
       {s.user?.scoped && <ScopedBanner org={scoped} />}
       {/* What the tab reads is the current organization's (its own cache; every request names it). */}
-      <TenantProvider>
-        {/* An administrator's view that asks the person first: the dialog with its two answers. */}
-        {s.mode === 'accounts' && s.user && <ViewRequestPrompt />}
-        <Outlet />
-        <Announcements />
-      </TenantProvider>
+      <SpaceCrossing>
+        <TenantProvider>
+          {/* An administrator's view that asks the person first: the dialog with its two answers. */}
+          {s.mode === 'accounts' && s.user && <ViewRequestPrompt />}
+          <Outlet />
+          <Announcements />
+        </TenantProvider>
+      </SpaceCrossing>
     </PrefsGate>
   )
 }
@@ -392,23 +410,27 @@ const pages: RouteObject[] = [
       above: <OverNotifications />,
     }),
   },
+  // Where a press on a pushed notice leads: it goes on by itself.
+  {
+    path: 'notifications/:id',
+    element: later(NoticePage, 'narrow', () => tn.title, PAGE_ICONS.notifications, { below: true }),
+  },
   { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me'), PAGE_ICONS.me, { below: true }) },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).
   { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
   {
     path: 'drop',
-    element: later(DropPage, 'narrow', () => tdr.title, PAGE_ICONS.drop, { back: true, above: <OverDrop /> }),
+    element: later(DropPage, 'narrow', () => tdr.title, PAGE_ICONS.drop, { above: <OverDrop /> }),
   },
   // The person's to-dos (待办): theirs alone, in no space.
   {
     path: 'todos',
-    element: later(TodosPage, 'narrow', () => ttd.title, PAGE_ICONS.todos, { back: true, above: <OverTodos /> }),
+    element: later(TodosPage, 'narrow', () => ttd.title, PAGE_ICONS.todos, { above: <OverTodos /> }),
   },
   {
     path: 'shared',
     element: later(SharedWithMePage, 'narrow', () => tps.shared.title, PAGE_ICONS.shared, {
-      back: true,
       above: <OverShared />,
     }),
   },
@@ -452,7 +474,8 @@ const pages: RouteObject[] = [
 const coded: RouteObject[] = [{ path: 's/:space/p/:id/print', element: <PrintPage /> }, ...pages]
 function codeAt(pathname: string): ReadCode | null {
   if (isSettingsPath(pathname)) return SettingsRoute
-  if (isAdminPath(pathname)) return AdminRoute
+  // (Where there is no console, its address draws the page that leads nowhere: there is no code to wait for.)
+  if (isAdminPath(pathname)) return noConsoleIn(queryClient.getQueryData(keys.session)) ? null : AdminRoute
   const part = (matchRoutes(coded, pathname)?.at(-1)?.route.element as ReactElement | undefined)?.type
   return typeof part === 'function' && 'quietly' in part ? (part as unknown as ReadCode) : null
 }
@@ -615,7 +638,8 @@ export default function App() {
           <RescuedTexts />
           <UnsentTexts />
           <SignOutQuestion />
-          <OfflineBar />
+          <OfflineBar onUpdate={() => void router.navigate(settingsPath('about'))} />
+          <NoticeHost />
           <ConnectionLabel />
           <Toaster />
           <UpdateHost />

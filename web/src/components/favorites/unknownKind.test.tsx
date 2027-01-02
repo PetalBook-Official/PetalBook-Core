@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { moveKey } from '@/testing/drag'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Favorite, FavoriteKind } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -58,7 +59,7 @@ describe('a favorite of a kind that is not known', () => {
     expect(row.querySelector('a, [role="link"]')).toBeNull()
     expect(document.querySelectorAll('[data-favorite="somethingLater:x"]')).toHaveLength(2)
 
-    await click(side()[2].querySelector(`[aria-label="${t.fav.moveUpLabel('词')}"]`))
+    await click(moveKey(side()[2], -1))
     await settle(() => keys()[1] === 'folder:词', 'moved')
     const put = m.requests.find((r) => r.method === 'PUT')!
     expect(JSON.parse(put.body!).items.map((i: { target: string }) => i.target)).toEqual(['n', 'x', '词', '诗'])
@@ -76,7 +77,7 @@ describe('a favorite of a kind that is not known', () => {
       expect(rows).toHaveLength(2)
       for (const row of rows) {
         expect(row.textContent).not.toContain(t.fav.missing)
-        expect(row.querySelector(`[title="${t.fav.missingHelp}"], [aria-disabled]`)).toBeNull()
+        expect(row.querySelector(`[title="${t.fav.missingHelp}"], [aria-disabled]:not([data-sort-move])`)).toBeNull()
         expect(row.querySelector('[data-fav-action="clear"]')!.getAttribute('title')).toBe(t.fav.remove)
       }
     }

@@ -306,17 +306,13 @@ describe('the plan change confirmation while the rules load', () => {
 })
 
 describe('the site settings', () => {
-  it('are split into tabs, and in a tab grouped by the first word of their key, one section for each', async () => {
-    await open('/admin/settings/records')
-    await settle(() => document.querySelector('[data-slot="setting-group"]') !== null, 'the groups')
-    const groups = [...document.querySelectorAll('[data-slot="setting-group"]')].map((g) =>
-      g.getAttribute('data-group'),
-    )
-    expect(groups.slice(0, 3)).toEqual(['legal', 'moderation', 'daily'])
-    // Each row is in the section of its key's prefix.
-    const row = document.querySelector('[data-slot="setting-row"][data-key="daily.languages"]')!
-    expect(row.closest('[data-slot="setting-group"]')!.getAttribute('data-group')).toBe('daily')
-    // The sections are drawn one under the other: there is no strip of them to jump between.
+  it('stand on the page they belong to, a short page with every line on show and no group', async () => {
+    await open('/admin/links/settings')
+    await settle(() => document.querySelector('[data-slot="setting-row"]') !== null, 'the lines')
+    const keys = [...document.querySelectorAll('[data-slot="setting-row"]')].map((r) => r.getAttribute('data-key'))
+    expect(keys).toEqual(['legal.termsUrl', 'legal.privacyUrl', 'legal.contact', 'legal.version'])
+    // There is no strip of groups to jump between, and nothing folded.
     expect(document.querySelector('[data-slot="setting-groups"]')).toBeNull()
+    expect(document.querySelector('[data-slot="fold"]')).toBeNull()
   })
 })

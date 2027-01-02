@@ -30,8 +30,9 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Space | space | 空间 |
 | Letting others open a space or a page | share | 分享 |
 | Giving a page, its text or its files to another app through the system | send | 发送 |
+| The page as a file or as text, without later changes (beside the link to it) | copy | 副本 |
 | What people beside the members may do in a space or a page | general access | 常规访问权限 |
-| Export file made in the background | export | 导出 |
+| A file or archive of a folder or a space, also one made in the background; the policy on taking copies | export | 导出 |
 | Which files may be added to a page (`attachments.types`) | allowed attachment types | 允许的附件类型 |
 | What a page can show by itself: pictures, audio, video, PDF, plain text | what a page can show | 页面可显示的类型 |
 | Recycle bin | recycle bin | 回收站 |
@@ -45,7 +46,10 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Reminder of a to-do | reminder | 提醒 |
 | Telling the administrators about content or a person | report | 举报 |
 | What may not be published or shared | content rules | 内容规则 |
+| An entry the site's administrators put in the menus of the app or at the foot of pages | link | 链接 |
+| The menu with a person's name at the foot of the sidebar | account menu | 账号菜单 |
 | Where people reach the administrators (`legal.contact`) | contact address | 联系方式 |
+| What the home page shows each day, its sources and its settings (the same name everywhere; 每日一句 is kept only as a word the search finds, and in the names of the services) | daily text | 每日文案 |
 | What an administrator does when closing a report | action ("take action") | 措施（「采取措施」） |
 | Closing a report without an action | no action | 不采取措施 |
 | A report past its time | overdue | 已超时 |
@@ -54,6 +58,7 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Taking public pages offline | take down | 下线 |
 | What is kept of the reported content | copy | 副本 |
 | Typed text that is on this device and not on the server | not sent | 未发出 |
+| Anybody else who has signed in on this device, never said by name | other accounts | 其他账号 |
 | Having a whole space on this device, to use without a connection | keep on this device | 保存在此设备上 |
 
 ## Form

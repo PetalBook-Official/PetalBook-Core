@@ -38,6 +38,7 @@ const home =
     `/s/${fx.data.spaces[0].info.id}${path}`
 const capsule = () => document.querySelector<HTMLElement>('header [data-slot="space-capsule"]')
 const logo = (root: ParentNode | null | undefined) => root?.querySelector('img[src="/favicon.svg"]') ?? null
+const plain = (root: ParentNode | null | undefined) => root?.querySelector('[data-slot="space-plain"]') ?? null
 const icon = (root: ParentNode | null | undefined) => root?.querySelector('[data-slot="space-icon"]') ?? null
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="space-row"] [role="menuitemradio"]')]
 const row = (name: string) => rows().find((r) => r.textContent!.includes(name))!
@@ -83,15 +84,16 @@ describe('the capsule', () => {
     expect(capsule()).toBeNull()
   })
 
-  it('has the logo for a space with no icon', async () => {
+  it('has a plain book, not the logo, for a space with no icon', async () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[1].info.id}`, { data: two })
     await shown()
-    expect(logo(capsule())).not.toBeNull()
+    expect(plain(capsule())).not.toBeNull()
+    expect(logo(capsule())).toBeNull()
     expect(capsule()!.textContent).not.toContain('R\u200b')
     expect(capsule()!.textContent!.replace('Research', '')).toBe('')
   })
 
-  it('has the logo where the picture cannot be loaded', async () => {
+  it('has the plain book where the picture cannot be loaded', async () => {
     app = await openApp(home(), {
       data: (d) => {
         two(d)
@@ -101,7 +103,8 @@ describe('the capsule', () => {
     await settle(() => (icon(capsule()) as HTMLImageElement | null)?.tagName === 'IMG', 'the picture')
     await act(async () => void icon(capsule())!.dispatchEvent(new Event('error')))
     expect(icon(capsule())).toBeNull()
-    expect(logo(capsule())).not.toBeNull()
+    expect(plain(capsule())).not.toBeNull()
+    expect(logo(capsule())).toBeNull()
   })
 
   it('is not there from 768 px', async () => {
@@ -142,7 +145,7 @@ describe('the capsule', () => {
 })
 
 describe('its menu', () => {
-  it('is the switcher’s, with the logo in the rows of spaces with no icon', async () => {
+  it('is the switcher’s, with the plain book in the rows of spaces with no icon', async () => {
     app = await openApp(home(), { data: two })
     await openMenu()
     expect(rows()).toHaveLength(2)

@@ -29,18 +29,26 @@ const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWit
 
 const open = async (fx: object = {}) => {
   m = await mount(routes, { entries: ['/settings/general'], signIn: true, fixtures: { mode: 'accounts', ...fx } })
-  await settle(() => dialog()?.querySelector('#auto-cleanup-days') !== null, 'the automatic cleanup section')
+  await settle(() => dialog()?.querySelector('#auto-cleanup-on') !== null, 'the automatic cleanup section')
 }
 
+type Data = { spaces: { autoCleanup: { days: number | null; rule: Record<string, unknown> } }[] }
+const rule = (over: Record<string, unknown>) => ({
+  data: (d: Data) => void Object.assign(d.spaces[0].autoCleanup.rule, over),
+})
+
 describe('the automatic cleanup in the space settings', () => {
-  it('is off with 30 days to begin with; the switch saves at once and the days are saved with their button', async () => {
+  it('is off to begin with and asks for no days; on, they start at 30 and are saved with their button', async () => {
     await open()
     expect(sw().getAttribute('aria-checked')).toBe('false')
-    expect(days().value).toBe('30')
+    expect(days()).toBeNull()
+    expect(dialog().textContent).not.toContain(a.days)
     await click(sw())
     await settle(() => puts().length === 1, 'the switch request')
     expect(JSON.parse(puts()[0].body!)).toEqual({ enabled: true })
     await settle(() => sw().getAttribute('aria-checked') === 'true', 'on')
+    await settle(() => days() !== null, 'the days')
+    expect(days().value).toBe('30')
     // Days outside 7 to 365 are refused in the page, before any request.
     await type(days(), '3')
     await click(button(a.save))
@@ -50,11 +58,38 @@ describe('the automatic cleanup in the space settings', () => {
     await click(button(a.save))
     await settle(() => puts().length === 2, 'the days request')
     expect(JSON.parse(puts()[1].body!)).toEqual({ days: 90 })
-    // "Use the default above" gives the switch back to the layers above.
-    await click(button(a.useDefault))
+    // "Use the site's setting" gives the switch back to the layers above.
+    await click(button(a.useDefault('site')))
     await settle(() => puts().length === 3, 'the default request')
     expect(JSON.parse(puts()[2].body!)).toEqual({ enabled: null })
     await settle(() => sw().getAttribute('aria-checked') === 'false', 'follows again')
+    await settle(() => days() === null, 'the days are gone')
+  })
+
+  it('leaves no Save and no error behind a number typed before it was switched off', async () => {
+    await open()
+    await click(sw())
+    await settle(() => days() !== null, 'the days')
+    await type(days(), '3')
+    await click(button(a.save))
+    expect(dialog().textContent).toContain(a.invalid(7, 365))
+    await click(sw())
+    await settle(() => days() === null, 'the days are gone')
+    expect(button(a.save)).toBeUndefined()
+    expect(dialog().textContent).not.toContain(a.invalid(7, 365))
+    await click(sw())
+    await settle(() => days() !== null, 'the days again')
+    expect(days().value).toBe('30')
+    expect(button(a.save)).toBeUndefined()
+    expect(dialog().textContent).not.toContain(a.invalid(7, 365))
+  })
+
+  it('goes by what holds: forced on by a layer above the days are asked for, forced off they are not', async () => {
+    await open(rule({ enabled: true, enabledBy: 'site', enabledLocked: true }))
+    await settle(() => days() !== null, 'the days')
+    await m!.unmount()
+    await open(rule({ enabled: false, enabledBy: 'site', enabledLocked: true, days: 45, daysBy: 'site' }))
+    expect(days()).toBeNull()
   })
 
   it('shows a value a layer above locks, and cannot change it', async () => {
@@ -84,15 +119,17 @@ describe('the automatic cleanup in the space settings', () => {
     expect(button(a.save)).toBeUndefined()
   })
 
-  it('says why when the person may not manage the space', async () => {
+  it.each([false, true])('says why when the person may not manage the space (on: %s)', async (on) => {
     await open({
-      data: (d: { spaces: { info: { role: string; permissions: string[] } }[] }) => {
+      data: (d: Data & { spaces: { info: { role: string; permissions: string[] } }[] }) => {
         d.spaces[0].info.role = 'viewer'
         d.spaces[0].info.permissions = ['read']
+        d.spaces[0].autoCleanup.rule.enabled = on
       },
     })
     expect(dialog().textContent).toContain(a.noManage)
-    expect(days().disabled).toBe(true)
+    if (on) expect(days().disabled).toBe(true)
+    else expect(days()).toBeNull()
   })
 
   it('cannot be turned on when a layer above restricts the switch to off, and says why', async () => {

@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { CopyCheck, TriangleAlert, X } from 'lucide-react'
+import { CopyCheck, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import type { SpaceInfo } from '@/api/types'
-import { Reveal, Swap } from '@/components/ui/motion'
+import { Notice } from '@/components/layout/Notice'
+import type { NoticeAction } from '@/lib/notices'
 import { useCopies } from '@/hooks/use-copies'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
@@ -13,7 +14,7 @@ import { exportCopy, exportsCopies } from '@/lib/shell'
 import { DeviceChanges } from './DeviceChanges'
 import { copyTrouble, keptTwice, reasonOf } from './reasons'
 
-// A line above the pages of a space an app keeps on this device: something in it was not sent and will not go by itself,
+// The notice of a space an app keeps on this device: something in it was not sent and will not go by itself,
 // and why; the copy itself could not be made or is not up to date; texts are kept beside it, for a time once the person
 // knows; or both versions of a page were kept. The last two can be put away, until there is another.
 const seenKey = (space: string) => `pb.device-conflicts.${currentPersonId() ?? ''}/${space}`
@@ -24,9 +25,6 @@ function readSeen(space: string): string {
     return ''
   }
 }
-
-const WAY =
-  'relative rounded-sm font-medium underline underline-offset-2 outline-none pb-fade touch-hit focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50'
 
 type Kind = 'held' | 'copy' | 'aside' | 'conflicts'
 
@@ -81,55 +79,35 @@ export function DeviceNotice({ space }: { space: SpaceInfo }) {
   const openSettings = useOpenSettings()
   const full = copy?.reason === 'disk_full' && (last.kind === 'held' || last.kind === 'copy')
   const Icon = last.kind === 'conflicts' ? CopyCheck : TriangleAlert
-  const more = last.kind === 'aside' ? tk.signOut.export : last.kind === 'copy' ? '' : tk.notice.view
+  // One button: the way to the storage's settings only where there is no other.
+  const action: NoticeAction | null =
+    last.kind === 'aside'
+      ? { label: tk.signOut.export, disabled: busy, onClick: () => void during(save()) }
+      : last.kind !== 'copy'
+        ? { label: tk.notice.view, dialog: true, disabled: busy, onClick: () => setOpen(true) }
+        : full
+          ? { label: t.settingsUi.sections.storage, dialog: true, onClick: () => openSettings('storage') }
+          : null
   return (
     <>
-      <Reveal edge open={text !== ''}>
-        {last.text && (
-          <div
-            role="status"
-            data-slot="device-notice"
-            data-kind={last.kind}
-            data-ground="amber"
-            className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 max-[359px]:px-3 text-sm text-amber-900 dark:text-amber-200"
-          >
-            <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <p className="min-w-0 flex-1 break-words">
-              <Swap on={last.text}>
-                {last.text}{' '}
-                {more && (
-                  <button
-                    type="button"
-                    aria-haspopup={last.kind === 'aside' ? undefined : 'dialog'}
-                    disabled={busy}
-                    onClick={() => (last.kind === 'aside' ? void during(save()) : setOpen(true))}
-                    className={WAY}
-                  >
-                    {more}
-                  </button>
-                )}{' '}
-                {full && (
-                  <button type="button" onClick={() => openSettings('storage')} className={WAY}>
-                    {t.settingsUi.sections.storage}
-                  </button>
-                )}
-              </Swap>
-            </p>
-            {(last.kind === 'aside' || last.kind === 'conflicts') && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={dismiss}
-                aria-label={tk.notice.dismiss}
-                title={tk.notice.dismiss}
-                className="relative -m-1 rounded p-1 outline-none pb-fade touch-hit hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                <X className="size-4" />
-              </button>
-            )}
-          </div>
-        )}
-      </Reveal>
+      {last.text && (
+        <Notice
+          open={text !== ''}
+          kind="device"
+          tone="warning"
+          slot="device-notice"
+          data={{ 'data-kind': last.kind }}
+          icon={<Icon />}
+          on={last.text}
+          text={last.text}
+          actions={action ? [action] : []}
+          close={
+            last.kind === 'aside' || last.kind === 'conflicts'
+              ? { label: tk.notice.dismiss, disabled: busy, onClose: dismiss }
+              : undefined
+          }
+        />
+      )}
       <DeviceChanges space={space.id} open={open} onOpenChange={setOpen} />
     </>
   )

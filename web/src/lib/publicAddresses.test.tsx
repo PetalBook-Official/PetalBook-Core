@@ -147,7 +147,10 @@ async function publishingPreview(): Promise<string> {
     { entries: ['/settings/publishing'], signIn: true, fixtures: { mode: 'accounts', data: server } },
   )
   const help = () => document.querySelector('[data-slot="settings-dialog"]')?.textContent ?? ''
-  await settle(() => document.querySelector('#publishing-slug') !== null, 'the publishing panel')
+  await settle(() => document.querySelector('#publishing-site') !== null, 'the publishing panel')
+  // The name of the address is asked for once public pages are on.
+  await click(document.querySelector<HTMLElement>('#publishing-site'))
+  await settle(() => document.querySelector('#publishing-slug') !== null, 'the name')
   await settle(() => help().includes(`${SERVER}/p/name/`), 'the address')
   return help()
 }

@@ -1,9 +1,18 @@
 import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { cn } from 'cn'
-import { gapFrom, TriggerContext, useEdgeRoom, useTriggerPlace, useTriggerRef, useUnderBar } from './floatingGap'
+import {
+  gapFrom,
+  TriggerContext,
+  placedBy,
+  useEdgeRoom,
+  useTriggerPlace,
+  useTriggerRef,
+  useUnderBar,
+} from './floatingGap'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
 import { useLayerPart } from '@/lib/backing'
+import { useClosingCopy } from '@/components/ui/exitGhost'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerRoot } from '@/lib/layers'
 import { SwitchMark } from './switch'
@@ -25,6 +34,15 @@ function DropdownMenuTrigger({ ref, ...props }: MenuPrimitive.Trigger.Props) {
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" ref={useTriggerRef(ref)} {...props} />
 }
 
+// (Asked for the edges only while it is open. What is closed is drawn anew too as a keyboard comes, and the answer costs a
+// layout of the page.)
+function Positioner({ collisionPadding, ...props }: MenuPrimitive.Positioner.Props) {
+  const edges = useEdgeRoom()
+  const place = React.useContext(TriggerContext)
+  const [method] = React.useState(() => placedBy(place?.get() ?? null))
+  return <MenuPrimitive.Positioner collisionPadding={collisionPadding ?? edges} positionMethod={method} {...props} />
+}
+
 function DropdownMenuContent({
   align = 'start',
   alignOffset = 0,
@@ -40,14 +58,21 @@ function DropdownMenuContent({
     MenuPrimitive.Positioner.Props,
     'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding' | 'anchor'
   >) {
-  const popup = useLayerPart('popup', useSheetHeight(ref))
-  const edges = useEdgeRoom()
+  const height = useLayerPart('popup', useSheetHeight(ref))
+  const closing = useClosingCopy()
+  const popup = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      closing(node)
+      height(node)
+    },
+    [closing, height],
+  )
   const place = React.useContext(TriggerContext)
   // A submenu has no trigger in the bar.
   const underBar = useUnderBar(() => (sideOffset === undefined ? (place?.get() ?? null) : null))
   return (
     <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner
+      <Positioner
         ref={underBar}
         className="isolate z-50 outline-none"
         anchor={anchor}
@@ -55,7 +80,7 @@ function DropdownMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset ?? (({ side }) => gapFrom(place?.get() ?? null, side))}
-        collisionPadding={collisionPadding ?? edges}
+        collisionPadding={collisionPadding}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
@@ -68,7 +93,7 @@ function DropdownMenuContent({
           )}
           {...props}
         />
-      </MenuPrimitive.Positioner>
+      </Positioner>
     </MenuPrimitive.Portal>
   )
 }

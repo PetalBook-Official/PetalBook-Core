@@ -1,5 +1,5 @@
 import { Copy, ExternalLink, Globe, GlobeLock, LayoutGrid } from 'lucide-react'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import { usePublishingSiteTraffic } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { PublishSiteTraffic, TrafficPeriod } from '@/api/types'
@@ -12,6 +12,7 @@ import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/publish'
 import { onButton } from '@/i18n/menuWords'
 import { StatusDot } from '../StatusDot'
+import { useAdminPaths } from '../TenantScope'
 import { useLiftTakedown } from '../useLiftTakedown'
 import { SiteFigures } from './SiteFigures'
 import { copyAddress, liftError, takenDownText, titleOf } from './site'
@@ -19,12 +20,6 @@ import { TrafficChart } from './TrafficChart'
 
 const words = tp.traffic
 const td = words.drawer
-
-// Where All spaces is from the traffic's own address, in the site's console or an organization's.
-const allSpaces = (path: string, name: string) => ({
-  pathname: path.replace(/\/traffic\/?$/, '/all'),
-  search: name ? `?q=${encodeURIComponent(name)}` : '',
-})
 
 function Body({
   site,
@@ -42,7 +37,7 @@ function Body({
   onTakedown: () => void
 }) {
   const lift = useLiftTakedown()
-  const path = useLocation().pathname
+  const { path } = useAdminPaths()
   const down = takenDownText(site)
   // What the site took down only the site lifts (409 site_decision): an organization is told so, not offered it.
   const siteOnly = site.down && site.downBy === 'site' && !across
@@ -103,7 +98,15 @@ function Body({
             {tp.admin.lift}
           </Button>
         )}
-        <Button variant="ghost" nativeButton={false} render={<Link to={allSpaces(path, site.name)} />}>
+        <Button
+          variant="ghost"
+          nativeButton={false}
+          render={
+            <Link
+              to={{ pathname: path('spaces', 'all'), search: site.name ? `?q=${encodeURIComponent(site.name)}` : '' }}
+            />
+          }
+        >
           <LayoutGrid aria-hidden="true" />
           {td.allSpaces}
         </Button>

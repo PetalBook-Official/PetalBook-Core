@@ -23,7 +23,6 @@ export const forgeEn = {
         `You sign in with the ${name} account linked to you, and it is your only way in. Set a password or link another sign-in method first, or authorize with that same account.`,
       unknown: () => 'Something went wrong.',
     },
-    accountHelp: (name: string) => `The ${name} account connected to you.`,
     usedByHelp: 'Spaces that sync through your connection.',
     expiredBody: (name: string) =>
       `${name} no longer accepts it (it expired or was revoked). Spaces that sync through it can still be read; changes wait, and drafts are kept, until you connect again.`,
@@ -38,12 +37,9 @@ export const forgeEn = {
       `Making these spaces failed after their place on ${name} was created. It was kept, empty; nothing was deleted there. Sync a space to one and try again, or say you deleted it.`,
   },
   admin: {
-    title: 'Hosts',
     intro:
       'A host with an OAuth application: people connect their own account to it once, and spaces sync with it as them. Each host has one application, which you create on the host and copy here.',
     loadFailed: 'Could not load the hosts',
-    none: 'No host is set up.',
-    add: 'Add a host',
     addTitle: 'Add a host',
     addHelp:
       'On the host, create an OAuth application with the callback address shown after saving (or shown below once it has an id), then enter its client id and secret. The server checks the host before it keeps anything.',
@@ -74,7 +70,8 @@ export const forgeEn = {
     versionUnknown: 'The host does not say its version before someone signs in.',
     partial: 'Partial sync',
     partialYes: 'The host supports partial sync.',
-    partialNo: 'The host does not support partial sync: spaces on it are kept whole on this server.',
+    partialNo:
+      'The host does not support partial sync: its repositories are refused by default, and where allowed they are kept whole on this server.',
     partialUnknown: 'Not known yet: found out the first time a space syncs with it.',
     usage: (spaces: number, users: number) =>
       `${spaces} space${spaces === 1 ? '' : 's'} sync through it, ${users} user${users === 1 ? ' is' : 's are'} connected`,
@@ -88,7 +85,6 @@ export const forgeEn = {
     saving: 'Saving…',
     saved: 'The host is saved',
     cancel: 'Cancel',
-    edit: 'Edit',
     remove: 'Remove',
     removeTitle: (name: string) => `Remove ${name}?`,
     removeDescription: 'Its settings are deleted from the server. Nothing on the host is removed.',

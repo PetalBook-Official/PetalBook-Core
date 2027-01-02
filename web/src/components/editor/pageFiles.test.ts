@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { makeEditor, paste } from '@/markdown/testTyping'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
@@ -120,7 +120,7 @@ describe('upload flow', () => {
   it('an image after the text of a paragraph goes below it, not onto its line', async () => {
     const h = setup({}, { type: 'doc', content: [p(t0('Some English text.'))] })
     editor.commands.focus('end')
-    uploadFiles(editor, [file('cover.png', 'image/png')], { mode: 'image' })
+    uploadFiles(editor, [file('cover.png', 'image/png')])
     await tick()
     h.finish(0)
     await tick()
@@ -194,6 +194,44 @@ describe('upload flow', () => {
     await tick()
     expect(md()).toBe('![b](/assets/01TESTPAGE/b.png)')
   })
+  it('a server that asks to wait gets the file again after it, with the placeholder in place', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = setup()
+      uploadFiles(editor, [file('a.png', 'image/png'), file('b.png', 'image/png')])
+      await vi.advanceTimersByTimeAsync(0)
+      h.fail(0, new ApiError(429, 'rate_limited', '请稍后再试。', undefined, 3))
+      await vi.advanceTimersByTimeAsync(2_900)
+      expect(h.errors).toEqual([])
+      expect(placeholders()).toEqual(['正在上传 a.png…', '正在上传 b.png…'])
+      expect(h.uploads.map((u) => u.name)).toEqual(['a.png'])
+      await vi.advanceTimersByTimeAsync(200)
+      expect(h.uploads.map((u) => u.name)).toEqual(['a.png', 'a.png'])
+      h.finish(1)
+      await vi.advanceTimersByTimeAsync(0)
+      h.finish(2)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.errors).toEqual([])
+      expect(placeholders()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('a page that is closed meanwhile sends nothing more', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = setup()
+      uploadFiles(editor, [file('a.png', 'image/png')])
+      await vi.advanceTimersByTimeAsync(0)
+      h.fail(0, new ApiError(429, 'rate_limited', '请稍后再试。', undefined, 3))
+      await vi.advanceTimersByTimeAsync(0)
+      editor.destroy()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(h.uploads).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('the placeholder follows the text around it', async () => {
     const h = setup({}, { type: 'doc', content: [p(t0('后面'))] })
     editor.commands.setTextSelection(1)
@@ -208,7 +246,7 @@ describe('upload flow', () => {
   it('the placeholder stays at its place when the whole content is replaced (updated elsewhere, a version restored)', async () => {
     const h = setup({}, { type: 'doc', content: [p(t0('第一段')), p(t0('第二段')), p(t0('第三段'))] })
     editor.commands.setTextSelection(7) // inside the second paragraph, after its first character
-    uploadFiles(editor, [file('a.png', 'image/png')], { mode: 'image' })
+    uploadFiles(editor, [file('a.png', 'image/png')])
     await tick()
     // The same text, replaced as a whole.
     editor.commands.setContent({ type: 'doc', content: [p(t0('第一段')), p(t0('第二段')), p(t0('第三段'))] })
@@ -220,7 +258,7 @@ describe('upload flow', () => {
   it('the placeholder follows the text when the replaced content has a new paragraph in front of it', async () => {
     const h = setup({}, { type: 'doc', content: [p(t0('第一段')), p(t0('第二段'))] })
     editor.commands.setTextSelection(7)
-    uploadFiles(editor, [file('a.png', 'image/png')], { mode: 'image' })
+    uploadFiles(editor, [file('a.png', 'image/png')])
     await tick()
     editor.commands.setContent({ type: 'doc', content: [p(t0('新的')), p(t0('第一段')), p(t0('第二段'))] })
     await tick()
@@ -248,14 +286,6 @@ describe('upload flow', () => {
     uploadFiles(editor, [file('a.png', 'image/png')])
     expect(h.errors).toEqual(['此页面暂不能上传文件。'])
     expect(placeholders()).toEqual([])
-  })
-  it('"file" mode makes a link even of a picture, and sends it untouched', async () => {
-    const h = setup()
-    uploadFiles(editor, [file('a.png', 'image/png')], { mode: 'file' })
-    await tick()
-    h.finish(0)
-    await tick()
-    expect(md()).toBe('[a.png](/assets/01TESTPAGE/a.png)')
   })
   it('in a code block the file goes after the block', async () => {
     const h = setup({}, { type: 'doc', content: [{ type: 'codeBlock', content: [t0('code')] }] })
@@ -371,7 +401,7 @@ describe('the types a space takes', () => {
   ]
   it('takes what is allowed of a mixed lot and says once what was not added', async () => {
     const h = setup({ getTypes: () => ['@shown'] })
-    uploadFiles(editor, chosen(), { mode: 'auto' })
+    uploadFiles(editor, chosen())
     await tick()
     expect(h.uploads.map((u) => u.name)).toEqual(['a.png'])
     expect(h.errors).toHaveLength(1)
@@ -379,7 +409,7 @@ describe('the types a space takes', () => {
   })
   it('takes everything where every type may be', async () => {
     const h = setup({ getTypes: () => ['*'] })
-    uploadFiles(editor, chosen(), { mode: 'auto' })
+    uploadFiles(editor, chosen())
     await tick()
     h.finish(0)
     await tick()
@@ -390,14 +420,14 @@ describe('the types a space takes', () => {
   })
   it('a JPEG that is still called .heic goes as a .jpg', async () => {
     const h = setup({ getTypes: () => ['@shown'] })
-    uploadFiles(editor, [file('IMG_1.HEIC', 'image/jpeg')], { mode: 'file' })
+    uploadFiles(editor, [file('IMG_1.HEIC', 'image/jpeg')])
     await tick()
     expect(h.uploads.map((u) => u.name)).toEqual(['IMG_1.jpg'])
   })
   it("a refusal of the server's tells the space's types and leaves nothing behind", async () => {
     const told: string[][] = []
     const h = setup({ onTypesRefused: (a) => told.push(a) })
-    uploadFiles(editor, [file('b.docx', '')], { mode: 'file' })
+    uploadFiles(editor, [file('b.docx', '')])
     await tick()
     const body = { error: 'file_type_not_allowed', name: 'b.docx', type: 'docx', allowed: ['pdf'] }
     h.fail(0, new ApiError(415, 'file_type_not_allowed', 'Refused.', undefined, undefined, undefined, undefined, body))

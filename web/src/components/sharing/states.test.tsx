@@ -151,7 +151,9 @@ describe('a limited space', () => {
     await settle(() => document.querySelector('[data-slot="general-who"]') !== null, 'the access')
     await click(document.querySelector('[data-slot="general-who"]'))
     await settle(() => document.querySelector('[role="menuitemradio"]') !== null, 'the choices')
-    const org = [...document.querySelectorAll('[role="menuitemradio"]')].at(-1)!
+    const org = [...document.querySelectorAll('[role="menuitemradio"]')].find((e) =>
+      e.textContent?.startsWith(tsh.whoOrganization('Acme')),
+    )!
     expect(org.textContent).toBe(tsh.whoOrganization('Acme') + tsh.notAllowedByOrganization)
     expect(org.getAttribute('aria-disabled')).toBe('true')
   })
@@ -260,13 +262,13 @@ describe('the notice in a view as a person', () => {
 
   it('names no organization it does not know, and offers nothing to change', async () => {
     startViewAs({ pathname: '/as/01VIEW' })
-    m = await mount(<OpenSpaceNotice space={space} />, { fixtures: { mode: 'accounts' } })
+    m = await mount(<OpenSpaceNotice open space={space} />, { fixtures: { mode: 'accounts' } })
     expect(body()).toContain(tsh.readNameless)
     expect(document.querySelectorAll('button')).toHaveLength(0)
   })
 
   it('offers nothing for a space that is already in the list', async () => {
-    m = await mount(<OpenSpaceNotice space={{ ...space, added: true }} />, { fixtures: { mode: 'accounts' } })
+    m = await mount(<OpenSpaceNotice open space={{ ...space, added: true }} />, { fixtures: { mode: 'accounts' } })
     expect(document.querySelectorAll('[data-slot="open-space-notice"] button')).toHaveLength(0)
   })
 })

@@ -9,6 +9,7 @@ import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { tr } from '@/i18n/roles'
+import { tps } from '@/i18n/pageSharing'
 import { tsh } from '@/i18n/sharing'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
@@ -170,6 +171,7 @@ describe('the Share dialog of a space', () => {
     expect(items().map((e) => e.textContent)).toEqual([
       tsh.whoMembers + tsh.whoMembersAbout,
       org + tsh.whoOrganizationAbout,
+      tps.who.signedIn + tps.about.signedIn('Acme'),
     ])
     expect(who().className).toContain('touch-hit-y')
   })

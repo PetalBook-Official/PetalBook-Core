@@ -13,8 +13,18 @@ import { seedSiteReports } from './data/reports.ts'
 const NOT_YET_SAFEGUARDS =
   "not recorded until the server's own contract run has it (5.14, part 4); the shape is docs/api.md's"
 
+const NOT_YET_OWN_MOVES = "not recorded until the server's own contract run has it; the shape is docs/api.md's"
+
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
+  'GET /api/account/storage/spaces 200': NOT_YET_OWN_MOVES,
+  'POST /api/account/storage/moves 202': NOT_YET_OWN_MOVES,
+  'GET /api/account/storage/moves 200': NOT_YET_OWN_MOVES,
+  'DELETE /api/account/storage/moves/01FPROBEW1 204': NOT_YET_OWN_MOVES,
+  'PUT /api/admin/storage/extension 200': NOT_YET_OWN_MOVES,
+  'PUT /api/admin/storage/rules 200': NOT_YET_OWN_MOVES,
+  'DELETE /api/spaces/default/assets/missing 200': NOT_YET_OWN_MOVES,
+  'GET /api/admin/storage/organizations 200': NOT_YET_OWN_MOVES,
   'POST /api/admin/ip-places/update 202': 'the contract run downloads nothing (the Go API tests do)',
   'POST /api/admin/ip-places/test 200': 'the contract run asks no outside source (the Go API tests do)',
   'POST /api/admin/audit/{}/ip-details 200': 'the contract run asks no outside provider (the Go API tests do)',
@@ -101,7 +111,6 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
   'POST /api/admin/providers/company/check 200': 'needs a provider',
   'POST /api/admin/providers/company/test 200': 'needs a provider',
   'GET /api/admin/providers/company/test 200': 'needs a provider',
-  'GET /api/admin/grants 200': 'needs an authorization client',
   'POST /api/admin/domains/{}/assign 200': 'needs a domain verified by DNS',
   'POST /api/admin/tenants/{}/join-requests/{}/approve 200': 'needs mail and a domain verified by DNS',
   'POST /api/admin/tenants/{}/join-requests/{}/deny 200': 'needs mail and a domain verified by DNS',
@@ -253,11 +262,16 @@ export function adminProbes(fx: FixtureServer): Call[] {
   d.admin.grants.push({
     id: '01GR000001',
     needsRemake: false,
+    app: 'app.example',
     client: { name: 'app', id: 'https://app.example/' },
+    tenant: '0000000000',
     access: 'read',
+    effective: 'read',
+    reason: null,
+    ends: null,
     spaces: [],
     created: at,
-    lastUsed: null,
+    lastUsed: at,
     owner: { id: d.auth.users[0].id, username: d.auth.users[0].username, name: d.auth.users[0].name },
   })
   d.admin.providers.push({
@@ -376,6 +390,16 @@ export function adminProbes(fx: FixtureServer): Call[] {
   })
   // A connection that failed and can be tried again, of a space of its own: the default one is connected by a call.
   const connecting = sharedSpace(d, 'owner').info.id
+  // A move that waits for its turn, to be canceled.
+  d.area.own.moves.push({
+    space: { id: '01FPROBEW1', name: 'Waiting' },
+    what: ['notes'],
+    name: 'petalbook-waiting',
+    assetsName: 'petalbook-waiting-assets',
+    owner: 'probe',
+    since: Date.parse(at) + 100 * 365 * 86_400_000,
+    play: 'ok',
+  })
   sceneOfConnect(d, connecting, 'unreached', Date.parse(at))
   // A move of the default space that has ended, for its owners' view of it.
   d.admin.jobs.push({
@@ -620,6 +644,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', `${S}/view`, { reason: 'a report' }],
     ['DELETE', `${S}/view`],
     ['GET', '/api/admin/status'],
+    ['GET', '/api/admin/status/work'],
+    ['GET', '/api/admin/jobs?state=trouble'],
     ['GET', '/api/admin/dashboard'],
     ['GET', '/api/admin/permissions'],
     ['GET', '/api/admin/scopes'],
@@ -675,6 +701,20 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', `/api/spaces/${connecting}/remote/job`],
     ['POST', `/api/spaces/${connecting}/remote/job/retry`],
     ['PUT', '/api/_mock/pressure', { band: 'elevated' }],
+    // Moving one's own spaces together, and prolonging a last day.
+    ['GET', '/api/account/storage/spaces'],
+    [
+      'POST',
+      '/api/account/storage/moves',
+      { spaces: [{ id: 'NOPE' }], what: ['notes'], target: { provider: 'github', owner: 'probe' } },
+    ],
+    ['GET', '/api/account/storage/moves'],
+    ['DELETE', '/api/account/storage/moves/01FPROBEW1'],
+    ['GET', '/api/spaces/default/assets/missing'],
+    ['DELETE', '/api/spaces/default/assets/missing', { all: true }],
+    ['PUT', '/api/admin/storage/extension', { kind: 'user', id: '01FXDAVE01', until: '2099-01-01T00:00:00Z' }],
+    ['GET', '/api/admin/storage/organizations'],
+    ['PUT', '/api/admin/storage/rules', { remotes: { graceDays: 30 } }],
     ['GET', '/api/admin/storage/people'],
     ['GET', '/api/admin/storage/people/01FXDAVE01'],
     ['GET', '/api/admin/usage'],
@@ -938,6 +978,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/admin/providers/other'],
     ['GET', '/api/admin/audit'],
     ['GET', '/api/admin/audit/kinds'],
+    ['GET', '/api/admin/links'],
+    ['PUT', '/api/admin/links', { rev: fx.data.admin.links.rev, links: fx.data.admin.links.links }],
     ['GET', '/api/admin/ip-places'],
     // Saved as they are: nothing changes and nothing is fetched.
     ['PUT', '/api/admin/ip-places', { settings: fx.data.admin.ipPlaces.settings }],
@@ -955,10 +997,14 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ],
     ['POST', '/api/admin/audit/purge?dry_run=true', { category: 'all' }],
     ['POST', '/api/admin/audit/purge', { category: 'reads', before: '2000-01-01' }],
+    ['GET', '/api/admin/third-party/policy'],
+    ['GET', '/api/admin/third-party/apps'],
     ['GET', '/api/admin/tokens'],
     ['DELETE', '/api/admin/tokens/01TK000001'],
+    ['POST', '/api/admin/tokens/revoke', { all: true }],
     ['GET', '/api/admin/grants'],
     ['DELETE', '/api/admin/grants/01GR000001'],
+    ['POST', '/api/admin/third-party/disconnect', { app: 'app.example' }],
     ['GET', '/api/admin/daily'],
     [
       'PUT',

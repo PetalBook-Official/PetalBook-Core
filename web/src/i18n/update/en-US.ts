@@ -10,7 +10,7 @@ export const updateEn: UpdateMessages = {
   cancel: 'Cancel',
   waiting: (what) => `Waiting for the ${what} to finish. The app then restarts.`,
   work: { upload: 'upload', import: 'import', export: 'export', save: 'save' },
-  front: 'Bring this window to the front. The app then restarts.',
+  front: 'Return to PetalBook. It then restarts.',
   unsent: 'A field may still hold text that has not been sent. Restarting discards it.',
   anyway: 'Restart anyway',
   back: 'Go back',
@@ -33,7 +33,7 @@ export const updateEn: UpdateMessages = {
   problems: {
     offline: 'The update server could not be reached. Check the network connection, then try again.',
     refused: 'The update did not pass verification and was not installed. Get the new version by hand.',
-    space: 'There is not enough disk space. Free some space, then try again.',
+    space: 'There is not enough storage space. Free some space, then try again.',
     failed: 'The update failed. Try again later, or get the new version by hand.',
   },
   returned: (v) => `Version ${v} did not start. The current version was restored.`,

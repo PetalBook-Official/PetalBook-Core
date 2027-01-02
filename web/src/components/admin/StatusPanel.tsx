@@ -1,9 +1,9 @@
 import { Link } from 'react-router'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
-import { useAdminStatus } from '@/api/admin'
+import { useAdminStatus, useServerWork } from '@/api/admin'
 import type { LegalNotice, LegalStatus } from '@/api/types'
 import { adminPath } from '@/lib/urls'
-import { groupOfKey } from './settings/categories'
+import { settingPath } from './settings/places'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -14,6 +14,8 @@ import { t } from '@/i18n'
 import { ta } from '@/i18n/admin'
 import { CARD_EDGE } from '@/lib/density'
 import { ts } from '@/i18n/storage'
+import { tss } from '@/i18n/systemStatus'
+import { PeriodicWorkCard, WorkAttention, WorkQueues } from './SystemWork'
 
 // What the site's terms and contact address lack (docs/api.md, "Reports and content rules"), each with the way to the
 // setting that fixes it.
@@ -40,10 +42,7 @@ function LegalWarnings({ legal }: { legal: LegalStatus }) {
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger-text" aria-hidden="true" />
           <div className="min-w-0 break-words">
             <p>{st[n](why)}</p>
-            <Link
-              to={`${adminPath('settings', groupOfKey(LEGAL_SETTING[n]))}?category=legal`}
-              className="underline underline-offset-4 touch-hit-y"
-            >
+            <Link to={settingPath(LEGAL_SETTING[n], adminPath)} className="underline underline-offset-4 touch-hit-y">
               {st.change}
             </Link>
           </div>
@@ -53,8 +52,38 @@ function LegalWarnings({ legal }: { legal: LegalStatus }) {
   )
 }
 
-// What the server says about itself (GET /api/admin/status).
+// The system's status: what needs a look, the queues, the work the server does by itself (read again while the page is
+// visible), and the server's own facts, which are counted once and again on request.
 export function StatusPanel() {
+  const work = useServerWork()
+  return (
+    <div className="grid min-w-0 gap-6" data-slot="system-status">
+      {work.isPending ? (
+        <SectionSkeleton />
+      ) : work.data ? (
+        <>
+          {/* What was read last stays, and is said to be old: nothing on it may pass for how things are now. */}
+          {work.isError && (
+            <ErrorState
+              error={work.error}
+              message={tss.stale(absoluteTime(work.data.at))}
+              onRetry={() => void work.refetch()}
+            />
+          )}
+          <WorkAttention work={work.data} />
+          <WorkQueues work={work.data} />
+          <PeriodicWorkCard work={work.data} />
+        </>
+      ) : work.isError ? (
+        <ErrorState error={work.error} message={tss.loadFailed} onRetry={() => void work.refetch()} />
+      ) : null}
+      <ServerFacts memory={work.data?.memory} />
+    </div>
+  )
+}
+
+// What the server says about itself (GET /api/admin/status).
+function ServerFacts({ memory }: { memory?: { used: number; budget: number } }) {
   const status = useAdminStatus()
   if (status.isPending) return <SectionSkeleton />
   if (status.isError)
@@ -79,6 +108,16 @@ export function StatusPanel() {
     [st.spaces, String(s.spaces)],
     [st.users, String(s.users)],
     [st.openSpaces, String(s.openSpaces), st.openSpacesHelp],
+    ...(memory
+      ? [
+          [
+            tss.server.memory,
+            memory.budget > 0
+              ? tss.server.memoryOf(formatBytes(memory.used), formatBytes(memory.budget))
+              : formatBytes(memory.used),
+          ] as [string, string],
+        ]
+      : []),
     [st.disk, s.diskFreeBytes === undefined ? st.unknown : formatBytes(s.diskFreeBytes)],
     [st.goVersion, s.goVersion],
     [
@@ -106,7 +145,7 @@ export function StatusPanel() {
     [ts.status.remotes, ts.status.remotesValue(s.storage.remotes.inGrace, s.storage.remotes.overdue)],
   ]
   return (
-    <SettingsSection title={st.title} id="status-heading">
+    <SettingsSection title={tss.server.title} id="status-heading">
       <LegalWarnings legal={s.legal} />
       <dl className="divide-y divide-border/60 rounded-lg border" aria-labelledby="status-heading">
         {rows.map(([name, value, help]) => (

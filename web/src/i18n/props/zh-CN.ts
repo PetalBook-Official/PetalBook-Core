@@ -84,8 +84,6 @@ export const propsZhCN = {
     keyTwice: '这个键重复出现',
     noOptions: '请至少写一个选项',
     dupOptions: '选项不能重复',
-    moveUp: (label: string) => `把「${label}」上移`,
-    moveDown: (label: string) => `把「${label}」下移`,
     removeField: (label: string) => `删除字段「${label}」`,
     otherHelp: '这个字段的种类不能在此处修改，页面中按原始 YAML 显示。',
     save: '保存',

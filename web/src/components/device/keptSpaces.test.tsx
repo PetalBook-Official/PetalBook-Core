@@ -7,6 +7,7 @@ import { draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
 import { tk } from '@/i18n/kept'
 import { to } from '@/i18n/onboard'
 import { t } from '@/i18n'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { click, installDomShims, settle } from '@/testing/harness'
@@ -280,8 +281,81 @@ describe('what was not sent, and pages kept twice', () => {
     await settle(() => $('[data-slot="device-changes"]') !== null, 'the list')
     const rows = [...document.querySelectorAll('[data-slot="device-changes"] li')]
     expect(rows.map((r) => r.querySelector('p')!.textContent)).toEqual(['一页', '新', '旧'])
-    expect(rows[0].querySelector('a')!.getAttribute('href')).toContain(id)
-    expect(rows[2].querySelector('a')).toBeNull()
+    // Each can be looked at, also what was deleted (changeView.test).
+    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([1, 1, 1])
+  })
+
+  it.each([
+    [100, 0],
+    [300, 2],
+  ])('goes on past a hundred for as long as there are more (%i)', async (n, presses) => {
+    // (Else it sends them at once.)
+    await start({ kept: true, online: () => false })
+    await act(async () =>
+      engine!.says(space, {
+        items: Array.from({ length: n }, (_, i) => ({ page: `P${i}`, path: `题 ${i}.md`, kind: 'changed' })),
+        conflicts: [{ kind: 'body', page: id, path: '一页.md', copyPage: 'C' }],
+      }),
+    )
+    await settle(() => button(tk.notice.view) !== undefined, 'the notice', 750)
+    await click(button(tk.notice.view)!)
+    const rows = () => document.querySelectorAll('[data-slot="device-changes"] ul')[0]?.children.length
+    await settle(() => rows() === 100, 'the first rows')
+    for (let i = 0; i < presses; i++) {
+      const more = button(t.longList.showMore(100))!
+      more.focus()
+      await click(more)
+      expect(rows()).toBe(200 + 100 * i)
+      // The button goes with the last step; the keyboard is then at the list, not at the start of the page.
+      if (i < presses - 1) expect(document.activeElement).toBe(more)
+      else expect(document.activeElement).toBe($('[data-slot="device-changes-list"]'))
+    }
+    expect(button(t.longList.showMore(100))).toBeUndefined()
+  })
+
+  it('fades what scrolls under its title', async () => {
+    await start({ kept: true, online: () => false })
+    const items = Array.from({ length: 40 }, (_, i) => ({ page: `P${i}`, path: `题 ${i}.md`, kind: 'changed' }))
+    const conflicts = [{ kind: 'body', page: id, path: '一页.md', copyPage: 'C' }]
+    await act(async () => engine!.says(space, { items, conflicts }))
+    await settle(() => button(tk.notice.view) !== undefined, 'the notice', 750)
+    await click(button(tk.notice.view)!)
+    await settle(() => $('[data-slot="device-changes"] li') !== null, 'the rows')
+    const head = $('[data-slot="device-changes"] [data-slot="dialog-header"]')!
+    const body = $('[data-slot="device-changes"] [data-slot="dialog-body"]')!
+    const scroll = (top: number) => {
+      body.scrollTop = top
+      body.dispatchEvent(new Event('scroll'))
+    }
+    expect(head.textContent).toContain(tk.list.help)
+    // Its end fades as well, while there is more.
+    expect(body.className).toContain('--fade-bottom')
+    Object.defineProperties(body, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } })
+    scroll(10)
+    expect(body.style.getPropertyValue('--fade-bottom')).toBe('24px')
+    scroll(600)
+    expect(body.style.getPropertyValue('--fade-bottom')).toBe('0px')
+    scroll(0)
+    expect(head.hasAttribute('data-scrolled')).toBe(false)
+    scroll(30)
+    expect(head.hasAttribute('data-scrolled')).toBe(true)
+    scroll(0)
+    expect(head.hasAttribute('data-scrolled')).toBe(false)
+  })
+
+  it('says of a change that a newer version of the app wrote that an update opens it', async () => {
+    await start({ kept: true, online: () => false })
+    await act(async () => engine!.says(space, { items: [{ page: id, kind: 'newer' }] }))
+    await settle(() => $('[data-slot="device-notice"]') !== null, 'the notice', 750)
+    expect($('[data-slot="device-notice"]')!.textContent).toContain(tk.why.newer)
+    await click(button(tk.notice.view)!)
+    await settle(() => $('[data-slot="device-changes"] li') !== null, 'the list')
+    // Its name and why, and no word for what was done to it.
+    expect([...$('[data-slot="device-changes"] li')!.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      '一页',
+      tk.why.newer,
+    ])
+    expect($('[data-slot="device-changes"]')!.textContent).not.toContain(tk.list.kinds.unreadable)
   })
 
   it('says nothing of two places or names, of which no second page was kept', async () => {
@@ -492,7 +566,7 @@ describe('signing out with changes in a kept space', () => {
   it('sends them first: the server has them, and the app is told that nothing is left', async () => {
     await signOut()
     await click(button(tk.signOut.view)!)
-    expect($('[data-slot="sign-out-texts"]')!.textContent).toContain('一页')
+    expect($('[data-slot="unsent-texts"]')!.textContent).toContain('一页')
     // Nothing that cannot be pressed: the question says why they cannot stay.
     expect(answer('keep')).toBeNull()
     expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.cannotStay)
@@ -513,6 +587,23 @@ describe('signing out with changes in a kept space', () => {
     expect(leaves()).toEqual([{ keep: false, changes: 'discard' }])
   })
 
+  it.each([
+    ['the number is an old one', 1],
+    ['the number says that there is nothing', 0],
+  ])('names every change that is there now, when %s', async (_, unsent) => {
+    await signOut({}, [{ page: id, path: '一页.md', kind: 'changed' }])
+    await click(answer('close'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    const items = [
+      { page: id, path: '一页.md', kind: 'changed' },
+      { page: 'UNKNOWN9X4K', path: '另一页.md', kind: 'new' },
+    ]
+    await act(async () => engine!.says(space, { copy: { unsent }, items }))
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.title(2))
+  })
+
   it('names a page without a title that no list has read by the first words the device has', async () => {
     let bare = ''
     const before = (fx: FixtureServer) => {
@@ -523,13 +614,50 @@ describe('signing out with changes in a kept space', () => {
       { page: bare, path: `2026-11-21-${bare.slice(-4).toLowerCase()}.md`, kind: 'changed' },
     ])
     await click(button(tk.signOut.view)!)
-    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.changed('买一把剪刀'))
+    expect($('[data-slot="unsent-texts"]')!.textContent).toBe(tk.signOut.change.changed('买一把剪刀'))
   })
 
   it('names a page without a title as the lists do', async () => {
     await signOut({}, [{ page: 'UNKNOWN9X4K', path: '2026-11-21-9x4k.md', kind: 'new' }])
     await click(button(tk.signOut.view)!)
-    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.new(t.editor.untitled))
+    expect($('[data-slot="unsent-texts"]')!.textContent).toBe(tk.signOut.change.new(t.editor.untitled))
+  })
+
+  it('names every change once they are looked at, also those of pages without a title', async () => {
+    const bare: string[] = []
+    const before = (fx: FixtureServer) => {
+      for (let i = 0; i < 12; i++)
+        bare.push((fx.on(space)('POST', '/pages', { folder: '', meta: {}, body: `第 ${i} 件事\n` }).body as Page).id)
+      engine!.keep(space)
+    }
+    await signOut({ before }, () => [
+      ...Array.from({ length: 40 }, (_, i) => ({ page: `UNKNOWN${100 + i}`, path: `题 ${i}.md`, kind: 'deleted' })),
+      ...bare.map((page) => ({ page, path: `2026-11-21-${page.slice(-4).toLowerCase()}.md`, kind: 'changed' })),
+    ])
+    const { change } = tk.signOut
+    await click(button(tk.signOut.view)!)
+    const lines = () => [...document.querySelectorAll('[data-slot="unsent-texts"] li')].map((x) => x.textContent!)
+    expect(lines()).toHaveLength(52)
+    expect(lines().slice(0, 40)).toEqual(Array.from({ length: 40 }, (_, i) => change.deleted(`题 ${i}`)))
+    await settle(() => !lines().includes(change.changed(t.editor.untitled)), 'the names', 750)
+    expect(lines().slice(40)).toEqual(bare.map((_, i) => change.changed(`第 ${i} 件事`)))
+  })
+
+  it('says that there are others, where the app counts more than it names', async () => {
+    await signOut(
+      {
+        before: () => {
+          engine!.keep(space)
+          engine!.says(space, { copy: { unsent: 3 } })
+        },
+      },
+      () => [{ page: 'A', path: 'A.md', kind: 'changed' }],
+    )
+    await click(button(tk.signOut.view)!)
+    const lines = [...document.querySelectorAll('[data-slot="unsent-texts"] li')].map((x) => x.textContent)
+    const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    // Of which space, as there may be several.
+    expect(lines).toEqual([tk.signOut.change.changed('A'), tk.signOut.otherChangesIn(name)])
   })
 
   it('has them saved as files by an app that can', async () => {
@@ -838,7 +966,7 @@ describe('signing out with texts that no list has', () => {
     await settle(() => answer('delete') !== null, 'the question', 750)
     const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
     await click(button(tk.signOut.view)!)
-    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.aside(2, name))
+    expect($('[data-slot="unsent-texts"]')!.textContent).toBe(tk.signOut.aside(2, name))
     expect(answer('send')!.disabled).toBe(true)
     await click(answer('export'))
     await settle(() => leaves().length === 1, 'signed out', 750)
@@ -861,7 +989,7 @@ describe('signing out with texts that no list has', () => {
     await press()
     await settle(() => answer('delete') !== null, 'the question', 750)
     await click(button(tk.signOut.view)!)
-    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.others)
+    expect($('[data-slot="unsent-texts"]')!.textContent).toBe(tk.signOut.others)
     expect(leaves()).toEqual([{ keep: false, changes: 'send' }])
     await click(answer('delete'))
     await settle(() => leaves().length === 2, 'signed out', 750)
@@ -906,7 +1034,7 @@ describe('“Keep on this device” in the space menu', () => {
     const trigger = () => $('[data-slot="space-capsule"], [data-slot="switcher"]')
     await settle(() => trigger() !== null, 'the switcher', 750)
     await click(trigger()!)
-    const row = () => $('[data-slot="space-menu"] [role="menuitemcheckbox"]')
+    const row = () => $('[data-menu="space"] [role="menuitemcheckbox"]')
     await settle(() => row() !== null, 'the row', 750)
     expect(row()!.getAttribute('aria-checked')).toBe('false')
     await click(row()!)
@@ -918,5 +1046,530 @@ describe('“Keep on this device” in the space menu', () => {
     await settle(() => row() === null, 'the menu gone', 750)
     await click(button(tk.remove.cancel)!)
     expect(sets()).toHaveLength(2)
+  })
+})
+
+describe('what is deleted is what was shown', () => {
+  afterEach(settleToasts)
+  const question = () => $('[data-slot="sign-out-question"]')
+  const answer = (which: string) =>
+    $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
+  const title = () => $('[data-slot="sign-out-question"] [data-slot="alert-dialog-title"]')?.textContent
+  const leaves = () => engine!.shell.calls.filter((c) => c.name === 'account.signOut').map((c) => c.payload)
+  const calls = ['account.signOut', 'account.signOut.keep']
+  const refuse = (code: string) => {
+    throw Object.assign(new Error(), { code })
+  }
+  const changed = (page: string) => ({ page, path: `${page}.md`, kind: 'changed' })
+  const seen = (...items: object[]) => ({ seen: `seen:${JSON.stringify(items)}` })
+  // `does`: what the app says to the nth sign-out.
+  const begin = async (says: Parameters<FakeEngine['says']>[1], does: (n: number) => void, more: string[] = []) => {
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => false,
+      shell: { calls: [...calls, ...more], answers: { 'account.signOut': () => does(leaves().length) } },
+    })
+    await act(async () => engine!.says(space, says))
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('delete') !== null, 'the question', 750)
+  }
+
+  it('is asked about with the newest list each time the app refuses', async () => {
+    const lists = [[changed('A')], [changed('A'), changed('B')], [changed('A'), changed('B'), changed('C')]]
+    await begin({ items: lists[0] }, (n) => {
+      if (n > 3) return
+      // Something was written while the app looked; the last time it only says no.
+      if (lists[n]) engine!.says(space, { items: lists[n] })
+      refuse('unsent')
+    })
+    expect(title()).toBe(tk.signOut.title(1))
+    expect(question()!.textContent).not.toContain(tk.signOut.changed)
+    for (const n of [1, 2, 3]) {
+      await click(answer('delete'))
+      await settle(() => leaves().length === n && answer('delete') !== null, 'the question again', 750)
+      expect(engine!.agreed.get(space)).toEqual(seen(...lists[n - 1]))
+      expect(title()).toBe(tk.signOut.title(Math.min(n + 1, 3)))
+      // (The last time it is the same list.)
+      expect(question()!.textContent!.includes(tk.signOut.changed)).toBe(n < 3)
+      expect(window.location.pathname).not.toBe('/login')
+    }
+    await click(answer('delete'))
+    await settle(() => window.location.pathname === '/login', 'signed out', 750)
+    expect(leaves()).toEqual(Array(4).fill({ keep: false, changes: 'discard' }))
+  })
+
+  it('is asked about again when the list is another one by the time of the answer', async () => {
+    await begin({ items: [changed('A')] }, () => undefined)
+    await act(async () => engine!.says(space, { items: [changed('B')] }))
+    await click(answer('delete'))
+    await settle(() => question()?.textContent?.includes(tk.signOut.changed) === true, 'the question again', 750)
+    expect(leaves()).toEqual([])
+    expect(engine!.agreed.size).toBe(0)
+  })
+
+  it('names the spaces that could not be looked at, and says so to the engine', async () => {
+    await begin({ unread: true }, () => undefined)
+    const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    expect(title()).toBe(tk.signOut.unchecked.title)
+    expect(question()!.textContent).toContain(tk.signOut.unchecked.help)
+    expect($('[data-slot="sign-out-unchecked"]')!.textContent).toBe(name)
+    expect(answer('send')).toBeNull()
+    await click(answer('delete'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(engine!.agreed.get(space)).toEqual({ unknown: true })
+    expect(leaves()).toEqual([{ keep: false, changes: 'discard' }])
+  })
+
+  it('counts them beside the changes that are known', async () => {
+    let other = ''
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => false,
+      shell: { calls },
+      before: (fx) => {
+        const second = structuredClone(fx.data.spaces[0])
+        other = second.info.id = 'SECOND0001'
+        second.info.name = '另一个空间'
+        fx.data.spaces.push(second)
+        engine!.keep(other)
+      },
+    })
+    await act(async () => {
+      engine!.says(space, { items: [changed('A')] })
+      engine!.says(other, { unread: true })
+    })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    expect(title()).toBe(tk.signOut.title(1))
+    expect($('[data-slot="sign-out-unchecked"]')).toBeNull()
+    await click(button(tk.signOut.unchecked.more(1))!)
+    expect($('[data-slot="sign-out-unchecked"]')).not.toBeNull()
+    await click(answer('delete'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(engine!.agreed.get(space)).toEqual(seen(changed('A')))
+    expect(engine!.agreed.get(other)).toEqual({ unknown: true })
+  })
+
+  it('agrees to no space that was not shown, and shows it once the app refuses', async () => {
+    let second = ''
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => false,
+      shell: { calls, answers: { 'account.signOut': () => void (leaves().length < 2 && refuse('unsent')) } },
+      before: (fx) => {
+        const other = structuredClone(fx.data.spaces[0])
+        second = other.info.id = 'SECOND0001'
+        other.info.name = '另一个空间'
+        fx.data.spaces.push(other)
+        engine!.keep(second)
+      },
+    })
+    await act(async () => {
+      engine!.says(space, { items: [changed('A')] })
+      // Its first copy is not whole: it has no list, and no number.
+      engine!.says(second, { unread: true, copy: { state: 'making', synced: undefined } })
+    })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    expect(question()!.textContent).not.toContain(tk.signOut.unchecked.more(1))
+    await click(answer('delete'))
+    await settle(() => question()?.textContent?.includes(tk.signOut.unchecked.more(1)) === true, 'the space', 750)
+    expect([...engine!.agreed.keys()]).toEqual([space])
+    await click(answer('delete'))
+    await settle(() => leaves().length === 2, 'signed out', 750)
+    expect(engine!.agreed.get(second)).toEqual({ unknown: true })
+  })
+
+  it('names a space that would be lost without a change in it', async () => {
+    await begin({ seen: 'the last copy' }, () => undefined)
+    const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="unsent-texts"]')!.textContent).toBe(name)
+    await click(answer('delete'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(engine!.agreed.get(space)).toEqual({ seen: 'the last copy' })
+  })
+
+  it.each([
+    ['gone', tk.signOut.allGone],
+    ['unshared', tk.signOut.allUnshared],
+  ] as const)('says before its changes that all of a space goes, which is %s', async (gone, words) => {
+    await begin({ items: ['A', 'B', 'C', 'D'].map(changed), gone, beside: 2 }, () => undefined)
+    const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="unsent-texts"] li')!.textContent).toBe(words(name))
+  })
+
+  it('names every space that goes as a whole, also after a round of sending', async () => {
+    const n = 5
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => false,
+      shell: { calls },
+      before: (fx) => {
+        for (let i = 0; i < n; i++) {
+          const other = structuredClone(fx.data.spaces[0])
+          other.info.id = `GONE00000${i}`
+          other.info.name = `空间${i}`
+          fx.data.spaces.push(other)
+          engine!.keep(other.info.id)
+        }
+      },
+    })
+    await act(async () => {
+      for (let i = 0; i < n; i++) engine!.says(`GONE00000${i}`, { gone: 'gone', seen: `all of ${i}` })
+      engine!.says(space, { items: ['A', 'B', 'C', 'D'].map(changed) })
+    })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    await click(button(tk.signOut.view)!)
+    const lines = () => [...document.querySelectorAll('[data-slot="unsent-texts"] li')].map((x) => x.textContent!)
+    const whole = () => lines().filter((x) => /空间\d/.test(x))
+    const check = () => {
+      expect(whole()).toHaveLength(n)
+      expect(
+        lines()
+          .slice(0, n)
+          .map((x) => /空间\d/.exec(x)?.[0]),
+      ).toEqual([0, 1, 2, 3, 4].map((i) => `空间${i}`))
+    }
+    check()
+    expect(lines()).toHaveLength(n + 4)
+    await click(answer('send'))
+    await settle(() => title() === t.unsent.signOut.leftTitle(n + 4), 'the question after sending', 1500)
+    check()
+    expect(lines()).toHaveLength(n + 3)
+    await click(button(t.unsent.signOut.all(n + 4))!)
+    expect(lines()).toHaveLength(n + 4)
+  })
+
+  it('counts all that is kept beside a space, also what was told of', async () => {
+    await begin({ beside: 2, seen: 'x' }, () => undefined)
+    const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="unsent-texts"]')!.textContent).toBe(tk.signOut.aside(2, name))
+  })
+
+  it('ends with a message when the last question does not help either', async () => {
+    await begin({ items: [changed('A')] }, () => refuse('unsent'), ['account.signOut.everything'])
+    engine!.dead = true
+    await click(answer('delete'))
+    await settle(() => question()?.textContent?.includes(tk.signOut.changed) === true, 'the question again', 750)
+    await click(answer('delete'))
+    await settle(() => title() === tk.signOut.broken.title, 'the last question', 750)
+    await click(answer('delete'))
+    await settle(() => question() === null, 'the question to go', 750)
+    expect(document.querySelector('[data-sonner-toast]')!.textContent).toBe(tk.signOut.unsent)
+    expect(window.location.pathname).not.toBe('/login')
+    expect(leaves()).toHaveLength(2)
+  })
+
+  it('asks about what is of no space in the list', async () => {
+    await start({ kept: true, path: () => '/me', online: () => false, shell: { calls } })
+    engine!.rest = { files: 2, seen: 'rest-1' }
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="unsent-texts"]')!.textContent).toBe(tk.signOut.others)
+    await click(answer('delete'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(engine!.agreed.get('')).toEqual({ seen: 'rest-1' })
+  })
+
+  it.each([
+    ['an app that knows it', ['account.signOut.everything'], { everything: true }],
+    ['another app', [], {}],
+  ])('is everything only after the question that says so, in %s', async (_, more, told) => {
+    await begin({ items: [changed('A')] }, (n) => void (n < 2 && refuse('unsent')), more)
+    engine!.dead = true
+    await click(answer('delete'))
+    // The list is another one: it cannot be read any more.
+    await settle(() => question()?.textContent?.includes(tk.signOut.changed) === true, 'the question again', 750)
+    await click(answer('delete'))
+    await settle(() => title() === tk.signOut.broken.title, 'the last question', 750)
+    expect(leaves()).toEqual([{ keep: false, changes: 'discard' }])
+    await click(answer('delete'))
+    await settle(() => window.location.pathname === '/login', 'signed out', 750)
+    expect(leaves()[1]).toEqual({ keep: false, changes: 'discard', ...told })
+  })
+
+  describe('and can be looked at before a space is removed from the device', () => {
+    // (A notice on the page may offer the same.)
+    const view = () => $('[data-question] button[aria-expanded]')
+    const lines = () => [...document.querySelectorAll('[data-slot="unsent-texts"] li')].map((x) => x.textContent!)
+    const words = () => $('[data-question] [data-slot="alert-dialog-description"]')?.textContent
+    async function remove(what: Parameters<FakeEngine['says']>[1], before?: (fx: FixtureServer) => void) {
+      let refusals = 0
+      await start({
+        kept: true,
+        path: () => `/s/${space}/`,
+        online: () => false,
+        shell: { answers: { 'copies.set': () => void (refusals++ < 3 && refuse('unsent')) } },
+        before,
+      })
+      await act(async () => engine!.says(space, what))
+      const trigger = () => $('[data-slot="space-capsule"], [data-slot="switcher"]')
+      await settle(() => trigger() !== null, 'the switcher', 750)
+      await click(trigger()!)
+      const row = () => $('[data-menu="space"] [role="menuitemcheckbox"]')
+      await settle(() => row()?.getAttribute('aria-checked') === 'true', 'the row', 750)
+      await click(row()!)
+      await settle(() => words() !== undefined, 'the question', 750)
+    }
+
+    it.each([1, 4, 300])('all of them at once (%i)', async (n) => {
+      await remove({ items: Array.from({ length: n }, (_, i) => ({ page: `P${i}`, path: `题 ${i}.md`, kind: 'new' })) })
+      expect(words()).toBe(tk.remove.text)
+      expect(lines()).toHaveLength(0)
+      expect(view()!.getAttribute('aria-expanded')).toBe('false')
+      await settle(() => document.activeElement === button(tk.remove.cancel), 'the focus')
+      await click(view()!)
+      expect(lines()).toEqual(Array.from({ length: n }, (_, i) => tk.signOut.change.new(`题 ${i}`)))
+      expect($('[data-slot="unsent-texts"]')!.getAttribute('aria-label')).toBe(tk.list.title)
+      expect($('[data-slot="unsent-texts"]')!.tabIndex).toBe(n > 1 ? 0 : -1)
+    })
+
+    it('with the words of pages without a title, and what is kept beside the space', async () => {
+      const bare: string[] = []
+      const before = (fx: FixtureServer) => {
+        for (let i = 0; i < 12; i++)
+          bare.push((fx.on(space)('POST', '/pages', { folder: '', meta: {}, body: `第 ${i} 件事\n` }).body as Page).id)
+        engine!.keep(space)
+        engine!.says(space, {
+          items: bare.map((page) => ({ page, path: `2026-11-21-${page.slice(-4).toLowerCase()}.md`, kind: 'changed' })),
+          beside: 2,
+        })
+      }
+      await remove({}, before)
+      await click(view()!)
+      const { change, aside } = tk.signOut
+      await settle(() => !lines().includes(change.changed(t.editor.untitled)), 'the names', 750)
+      const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+      const all = [aside(2, name), ...bare.map((_, i) => change.changed(`第 ${i} 件事`))]
+      expect(lines()).toEqual(all)
+      // Opened again, it has them at once.
+      const looks = () => engine!.asked.filter((x) => /\/pages\/[^/?]+$/.test(x.path)).length
+      const asked = looks()
+      await click(view()!)
+      await settle(() => lines().length === 0, 'folded', 750)
+      await click(view()!)
+      expect(lines()).toEqual(all)
+      expect(looks()).toBe(asked)
+    })
+
+    it('and says that there are others, where the app counts more than it names', async () => {
+      await remove({ items: [changed('A')], copy: { unsent: 3 } })
+      await click(view()!)
+      expect(lines()).toEqual([tk.signOut.change.changed('A'), tk.signOut.otherChanges])
+    })
+
+    it('and does not say what was done, where only that it is there is known', async () => {
+      const { change } = tk.signOut
+      await remove({ items: ['newer', 'unreadable', 'draft'].map((kind) => ({ kind, path: `${kind}.md` })) })
+      await click(view()!)
+      expect(lines()).toEqual([change.newer('newer'), change.unreadable('unreadable'), change.changed('draft')])
+    })
+
+    it('as they are when it is asked again', async () => {
+      await remove({ items: [changed('A')] })
+      await click(view()!)
+      expect(lines()).toHaveLength(1)
+      await act(async () => engine!.says(space, { items: [changed('A'), changed('B')] }))
+      // What the answer deletes is what was shown: the list stays as it was until it is asked again.
+      const { deviceCopies } = await import('@/lib/deviceCopies')
+      await settle(() => deviceCopies.get().changes.get(space)?.items.length === 2, 'the news', 750)
+      expect(lines()).toHaveLength(1)
+      await click(button(tk.remove.confirm)!)
+      await settle(() => words() === tk.remove.changed(tk.remove.text), 'the question again', 750)
+      expect(engine!.agreed.get(space)).toEqual(seen(changed('A')))
+      if (view()!.getAttribute('aria-expanded') === 'false') await click(view()!)
+      expect(lines()).toHaveLength(2)
+    })
+
+    it('with the words of now where the same page was changed again', async () => {
+      await remove({ items: [changed('A')] })
+      await click(view()!)
+      const again = async (what: Parameters<FakeEngine['says']>[1]) => {
+        await act(async () => engine!.says(space, what))
+        await click(button(tk.remove.confirm)!)
+        await settle(() => words() === tk.remove.changed(tk.remove.text), 'the question again', 750)
+        if (view()!.getAttribute('aria-expanded') === 'false') await click(view()!)
+      }
+      // (No list has read this page: its words are the device's.)
+      const page = engine!.device.on(space)('POST', '/pages', { folder: '', meta: {}, body: '买一把剪刀\n' })
+        .body as Page
+      const path = `2026-11-21-${page.id.slice(-4).toLowerCase()}.md`
+      await again({ items: [{ page: page.id, path, kind: 'changed' }], seen: 'before' })
+      const { change } = tk.signOut
+      await settle(() => lines()[0] === change.changed('买一把剪刀'), 'the words', 750)
+      engine!.device.data.spaces.find((s) => s.info.id === space)!.pages.find((p) => p.id === page.id)!.body =
+        '买一把锯子\n'
+      await again({ seen: 'after' })
+      await settle(() => lines()[0] === change.changed('买一把锯子'), 'the words of now', 750)
+    })
+
+    it('but not where nothing is known, or nothing can be named', async () => {
+      await remove({ items: [changed('A')], unread: true })
+      expect(words()).toBe(tk.remove.unknown)
+      expect(view()).toBeNull()
+      await act(async () => engine!.says(space, { unread: false, items: [], gone: 'gone', seen: 'all of it' }))
+      await click(button(tk.remove.confirm)!)
+      await settle(() => words() === tk.remove.changed(tk.remove.gone), 'the question again', 750)
+      expect(view()).toBeNull()
+    })
+  })
+
+  // What a newer version of the app made is whole, and an update opens it: no answer here deletes it.
+  describe('of a newer version of the app', () => {
+    const newer = tk.signOut.newer
+    const go = async (more: string[], does: (n: number) => void) => {
+      await start({
+        kept: true,
+        path: () => '/me',
+        online: () => false,
+        shell: { calls: [...calls, ...more], answers: { 'account.signOut': () => does(leaves().length) } },
+      })
+      engine!.dead = true
+      await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+      await click(button(t.userMenu.signOut)!)
+      await settle(() => title() === newer.title, 'the question', 750)
+      expect(question()!.textContent).toContain(apiErrorText('newer', {}))
+      expect(answer('delete')).toBeNull()
+      expect(answer('send')).toBeNull()
+    }
+
+    it('leaves it on the device and signs out, where the app can', async () => {
+      await go(['account.signOut.everything', 'account.signOut.leave'], (n) => void (n < 2 && refuse('newer')))
+      expect(question()!.textContent).toContain(newer.stays)
+      await click(answer('leave'))
+      await settle(() => window.location.pathname === '/login', 'signed out', 750)
+      expect(leaves()).toEqual([
+        { keep: false, changes: 'send' },
+        { keep: false, changes: 'leave' },
+      ])
+    })
+
+    it.each(['failed', 'unsent'])('never asks about deleting after it, also when the app answers %s', async (word) => {
+      await go(['account.signOut.everything', 'account.signOut.leave'], (n) => refuse(n < 2 ? 'newer' : word))
+      await click(answer('leave'))
+      await settle(() => document.querySelector('[data-sonner-toast]') !== null, 'that it failed', 750)
+      expect(question()).toBeNull()
+      expect(window.location.pathname).not.toBe('/login')
+      expect(leaves().map((x) => (x as { changes: string }).changes)).toEqual(['send', 'leave'])
+    })
+
+    it('leaves the person signed in, where the app cannot', async () => {
+      await go(['account.signOut.everything'], () => refuse('newer'))
+      expect(question()!.textContent).not.toContain(newer.stays)
+      expect(answer('leave')).toBeNull()
+      await click(answer('keep'))
+      await settle(() => question() === null, 'the question to go', 750)
+      expect(window.location.pathname).not.toBe('/login')
+      expect(leaves()).toHaveLength(1)
+      expect(document.querySelector('[data-sonner-toast]')).toBeNull()
+    })
+
+    // One change of it is enough, in an account that opens: the list with its button to delete is never shown.
+    it('is asked about at once for one change, without a list', async () => {
+      const items = [changed('A'), { page: 'B', kind: 'newer' }]
+      await start({
+        kept: true,
+        path: () => '/me',
+        online: () => false,
+        shell: { calls: [...calls, 'account.signOut.everything', 'account.signOut.leave'] },
+      })
+      await act(async () => engine!.says(space, { items }))
+      await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+      await click(button(t.userMenu.signOut)!)
+      await settle(() => question() !== null, 'the question', 750)
+      expect(title()).toBe(newer.title)
+      expect(question()!.textContent).toContain(apiErrorText('newer', {}))
+      expect(answer('delete')).toBeNull()
+      expect(answer('send')).toBeNull()
+      expect(leaves()).toEqual([])
+      await click(answer('leave'))
+      await settle(() => window.location.pathname === '/login', 'signed out', 750)
+      expect(leaves()).toEqual([{ keep: false, changes: 'leave' }])
+      expect(engine!.agreed.size).toBe(0)
+    })
+
+    it('is not of a space that is being removed', async () => {
+      await start({ kept: true, path: () => '/me', online: () => false, shell: { calls } })
+      await act(async () => engine!.says(space, { items: [{ page: 'B', kind: 'newer' }] }))
+      await act(async () => engine!.says(space, { copy: { state: 'removing' } }))
+      await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+      await click(button(t.userMenu.signOut)!)
+      await settle(() => question() !== null || leaves().length > 0, 'an answer', 750)
+      expect(title()).not.toBe(newer.title)
+    })
+
+    it('is asked about too when it comes while the list is there', async () => {
+      await begin({ items: [changed('A')] }, () => undefined, ['account.signOut.leave'])
+      await act(async () => engine!.says(space, { items: [changed('A'), { page: 'B', kind: 'newer' }] }))
+      await click(answer('delete'))
+      await settle(() => title() === newer.title, 'the question', 750)
+      expect(answer('delete')).toBeNull()
+      expect(leaves()).toEqual([])
+      expect(engine!.agreed.size).toBe(0)
+    })
+
+    it('is said also after the person had it deleted, and once only', async () => {
+      await begin({ items: [changed('A')] }, () => refuse('newer'), ['account.signOut.leave'])
+      await click(answer('delete'))
+      await settle(() => title() === newer.title, 'the question', 750)
+      expect(answer('delete')).toBeNull()
+      await click(answer('leave'))
+      await settle(() => question() === null, 'the question to go', 750)
+      expect(document.querySelector('[data-sonner-toast]')!.textContent).toBe(apiErrorText('newer', {}))
+      expect(leaves().map((x) => (x as { changes: string }).changes)).toEqual(['discard', 'leave'])
+    })
+  })
+
+  it('is so for a space that is removed from the device', async () => {
+    let refusals = 0
+    await start({
+      kept: true,
+      path: () => `/s/${space}/`,
+      online: () => false,
+      shell: { answers: { 'copies.set': () => void (refusals++ < 5 && refuse('unsent')) } },
+    })
+    const says = (what: Parameters<FakeEngine['says']>[1]) => act(async () => engine!.says(space, what))
+    const words = () => $('[data-question] [data-slot="alert-dialog-description"]')?.textContent
+    await says({ items: [changed('A')] })
+    const trigger = () => $('[data-slot="space-capsule"], [data-slot="switcher"]')
+    await settle(() => trigger() !== null, 'the switcher', 750)
+    await click(trigger()!)
+    const row = () => $('[data-menu="space"] [role="menuitemcheckbox"]')
+    await settle(() => row()?.getAttribute('aria-checked') === 'true', 'the row', 750)
+    await click(row()!)
+    await settle(() => words() === tk.remove.text, 'the question', 750)
+    await says({ items: [changed('A'), changed('B')] })
+    await click(button(tk.remove.confirm)!)
+    await settle(() => words() === tk.remove.changed(tk.remove.text), 'the question again', 750)
+    expect(engine!.agreed.get(space)).toEqual(seen(changed('A')))
+    await says({ items: [changed('A'), changed('B')], gone: 'gone', seen: 'all of it' })
+    await click(button(tk.remove.confirm)!)
+    await settle(() => words() === tk.remove.changed(tk.remove.gone), 'the question of all of it', 750)
+    expect(engine!.agreed.get(space)).toEqual(seen(changed('A'), changed('B')))
+    await says({ unread: true })
+    await click(button(tk.remove.confirmAll)!)
+    await settle(() => words() === tk.remove.changed(tk.remove.unknown), 'the last question', 750)
+    expect(engine!.agreed.get(space)).toEqual({ seen: 'all of it' })
+    await says({ unread: false, gone: undefined, items: [], beside: 2, seen: 'beside' })
+    await click(button(tk.remove.confirm)!)
+    await settle(() => words() === tk.remove.changed(tk.remove.beside), 'the question of what is beside it', 750)
+    await click(button(tk.remove.confirmAll)!)
+    await settle(() => sets().length === 6, 'the last word', 750)
+    expect(engine!.agreed.get(space)).toEqual({ seen: 'beside' })
+    expect(sets().at(-1)).toEqual({ space, keep: false, sure: true })
   })
 })

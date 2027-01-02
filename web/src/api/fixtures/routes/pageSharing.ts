@@ -38,13 +38,13 @@ import {
   hasOrganization,
 } from '../data/pageSharing.ts'
 import { blockedBy } from '../data/blocks.ts'
-import { isMember, numberOf, withSharing } from '../data/sharing.ts'
+import { isMember, linkGives, numberOf, withSharing } from '../data/sharing.ts'
 import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { membershipsOf, tenantOfSpace } from '../places.ts'
 import { pageTexts, refuseText } from '../data/words.ts'
 import { commitDraft, newVersion } from './drafts.ts'
-import { assetName, dropSame, pageOf, revOf, sameParsed, spaceOf, writePage } from './files.ts'
+import { assetName, dropSame, pageOf, refuseNewer, revOf, sameParsed, spaceOf, writePage } from './files.ts'
 import { addressOf, checkSlug, publicOf, pushing, putOnSite, serving, slugsOf, takeOffSite } from './publish.ts'
 
 const TEN_YEARS = 10 * 366 * 24 * 3600_000
@@ -285,9 +285,28 @@ function editable(c: Ctx) {
   const p = pageOf(s, c.params.id)
   const may = editingOf(c.data, s, p.id, reading)
   if (!may.edit) throw new Refusal(403, 'no_permission', 'You can only read this page.')
-  return { s, p, may, view: () => sharedPageOf(c.data, s, p, reading, c.now()) }
+  refuseNewer(p.meta)
+  const guest = reading === 'guest'
+  return { s, p, may, guest, view: () => sharedPageOf(c.data, s, p, reading, c.now()) }
+}
+// The page itself, its versions and its files are for people with an account.
+function withAccount(c: Ctx) {
+  const e = editable(c)
+  if (e.guest) throw new Refusal(403, 'no_permission', 'Without an account only the text can be changed.')
+  return e
 }
 type Editable = ReturnType<typeof editable>
+const placeOf = (c: Ctx) => `${c.params.space}/${c.params.id}`
+const question = (n: number) =>
+  new Refusal(403, 'captcha_required', 'Answer the picture question first.', {
+    captcha: {
+      required: true,
+      provider: 'image',
+      siteKey: '',
+      id: `q${n}`,
+      image: `data:image/svg+xml,${encodeURIComponent(PICTURE)}`,
+    },
+  })
 function typed(c: Ctx, { s, p, may }: Editable): { meta: PageMeta; body: string } {
   const { title, body } = c.body as { title?: string; body: string }
   if (title !== undefined && title !== (p.meta.title ?? '') && !may.title)
@@ -460,6 +479,11 @@ export const pageSharingRoutes: Route[] = [
       const o = openByLink(c.data, c.params.link, c.body.key, c.now())
       if (o === 'sign_in') throw new Refusal(401, 'sign_in_required', 'This page is for people with an account.')
       if (!o) throw new Refusal(404, 'not_found', NOTHING)
+      if (!o.page) {
+        const s = everySpace(c).find((x) => x.info.id === o.space)!
+        const write = withSharing(c.data, s, s.info).permissions.includes('write')
+        return { kind: 'space', space: o.space, page: '', access: write ? 'edit' : 'read', guest: false }
+      }
       return { kind: 'page', space: o.space, page: o.page, access: accessBy(c, o.space, o.page), guest: o.guest }
     },
   ],
@@ -468,6 +492,11 @@ export const pageSharingRoutes: Route[] = [
     '/api/shared',
     (c): SharedList => {
       const who = signedIn(c)
+      const whole = everySpace(c).flatMap((s) => {
+        const access = linkGives(c.data, s, c.now())
+        const at = s.sharing?.openers.find((o) => o.user === who)?.at ?? 0
+        return access === 'none' ? [] : [{ s, page: '', title: s.info.name, at, by: '' }]
+      })
       const rows = everySpace(c)
         .flatMap((s) =>
           Object.entries(s.pageSharing ?? {}).flatMap(([page, rec]) => {
@@ -480,17 +509,23 @@ export const pageSharingRoutes: Route[] = [
             return [{ s, page, title: typeof title === 'string' ? title : '', at: (named ?? o)!.at, by }]
           }),
         )
+        .concat(whole)
         .sort((a, b) => b.at - a.at)
       const { items, next } = paged(rows, c.query)
       return {
         items: items.map((x) => ({
-          kind: 'page',
+          kind: x.page ? 'page' : 'space',
           space: x.s.info.id,
           page: x.page,
           title: x.title,
           at: rfc3339(x.at),
-          access: accessBy(c, x.s.info.id, x.page),
+          access: x.page
+            ? accessBy(c, x.s.info.id, x.page)
+            : linkGives(c.data, x.s, c.now()) === 'edit'
+              ? 'edit'
+              : 'read',
           by: x.by,
+          ...(!x.page && x.s.info.icon ? { icon: x.s.info.icon } : {}),
         })),
         next,
         ...(c.query.get('cursor') ? {} : { invited: invitations(c) }),
@@ -502,6 +537,20 @@ export const pageSharingRoutes: Route[] = [
     '/api/shared/:space/:id',
     (c) => {
       const s = everySpace(c).find((x) => x.info.id === c.params.space)
+      const left = s?.orphans?.[c.params.id]
+      if (left && signedIn(c) && !s.pages.some((p) => p.id === c.params.id)) {
+        const { version, baseRev, meta, body } = left
+        throw new Refusal(404, 'not_found', 'No such page.', {
+          draft: {
+            version,
+            baseRev,
+            title: typeof meta.title === 'string' ? meta.title : '',
+            body,
+            updated: rfc3339(left.updated),
+            stale: true,
+          },
+        })
+      }
       const x = s && !readingOf(c.data, s, c.params.id, c.now()) && inviteOf(c.data, s, c.params.id, c.now())
       return x
         ? { invited: { by: nameOf(c, x.by), byId: idOf(c, x.by), email: x.email, access: x.access } }
@@ -532,10 +581,24 @@ export const pageSharingRoutes: Route[] = [
     },
   ],
   [
+    'POST',
+    '/api/shared/:space/:id/guest',
+    (c) => {
+      const e = editable(c)
+      if (!e.guest) throw new Refusal(404, 'not_found', NOTHING)
+      const { guests } = c.data
+      if (guests.refuses) throw new Refusal(429, 'guest_limit', 'Nobody more can edit.', { reason: guests.refuses })
+      const { captcha } = c.body as { captcha?: { answer?: string } }
+      if (guests.asks && captcha?.answer !== 'petal') throw question(c.data.counter++)
+      guests.places.push(placeOf(c))
+      return { storeAfter: 2 }
+    },
+  ],
+  [
     'PUT',
     '/api/shared/:space/:id',
     (c) => {
-      const e = editable(c)
+      const e = withAccount(c)
       const next = typed(c, e)
       if (c.body.baseRev !== revOf(e.p)) throw sharedConflict(e)
       writePage(c.now(), e.s, e.p, next.meta, next.body)
@@ -549,6 +612,10 @@ export const pageSharingRoutes: Route[] = [
     (c) => {
       const e = editable(c)
       const { s, p } = e
+      if (e.guest && !c.data.guests.places.includes(placeOf(c)))
+        throw c.data.guests.asks
+          ? question(c.data.counter++)
+          : new Refusal(429, 'guest_limit', 'Too many people edit.', { reason: 'page' })
       const before = s.drafts[p.id]
       if ((before?.version ?? '') !== (c.body.prev ?? '')) throw sharedConflict(e)
       const next = typed(c, e)
@@ -569,6 +636,13 @@ export const pageSharingRoutes: Route[] = [
     'DELETE',
     '/api/shared/:space/:id/draft',
     (c) => {
+      const gone = everySpace(c).find((x) => x.info.id === c.params.space)
+      const left = gone?.orphans?.[c.params.id]
+      if (left && signedIn(c)) {
+        if (c.query.get('version') !== left.version) throw new Refusal(404, 'not_found', 'No such draft.')
+        delete gone.orphans![c.params.id]
+        return reply(204)
+      }
       const e = editable(c)
       const { s, p } = e
       const [version, rev] = [c.query.get('version'), c.query.get('rev')]
@@ -583,7 +657,7 @@ export const pageSharingRoutes: Route[] = [
     'POST',
     '/api/shared/:space/:id/commit',
     (c) => {
-      const e = editable(c)
+      const e = withAccount(c)
       const { s, p } = e
       const d = s.drafts[p.id]
       if (!d || d.version !== c.body.version) throw sharedConflict(e)
@@ -600,7 +674,7 @@ export const pageSharingRoutes: Route[] = [
     'POST',
     '/api/shared/:space/:id/assets',
     (c) => {
-      const { s, p } = editable(c)
+      const { s, p } = withAccount(c)
       const bytes = c.raw ?? new Uint8Array()
       const given = c.query.get('name') ?? ''
       const types = attachmentTypesOf(c.data, tenantOfSpace(s))
@@ -619,7 +693,7 @@ export const pageSharingRoutes: Route[] = [
     '/api/shared/:space/:id/state',
     (c) => {
       const p = pageFor(c)
-      return 'redirect' in p ? p : { rev: p.rev, access: p.access, pollAfter: 30 }
+      return 'redirect' in p ? p : { rev: p.rev, access: p.access, pollAfter: 30, canExport: p.canExport }
     },
   ],
   [

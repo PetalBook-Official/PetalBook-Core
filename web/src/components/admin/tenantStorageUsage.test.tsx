@@ -2,7 +2,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/pressure'
 import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
@@ -49,7 +48,7 @@ describe("a tenant's usage and waits", () => {
           scene(d, tenant)
         },
       },
-      entries: () => [own ? '/admin/storage/waits' : `/admin/t/${tenant}/storage/waits`],
+      entries: () => [own ? '/admin/storage/usage' : `/admin/t/${tenant}/storage/usage`],
     })
     await settle(() => slot('tenant-storage-usage') !== null, 'the usage part')
   }
@@ -104,7 +103,7 @@ describe("a tenant's usage and waits", () => {
         expect(root.textContent, w).not.toContain(w)
       expect(m!.requests.some((r) => r.url === '/api/admin/storage/pressure')).toBe(false)
       expect(m!.requests.some((r) => r.url === `/api/admin/tenants/${tenant}/storage/usage`)).toBe(true)
-      expect(text()).toContain(tc.tabs.storage.usageWaits)
+      expect(text()).toContain(tp.usage.title)
       await m!.unmount()
       m = undefined
     }

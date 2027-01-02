@@ -1,3 +1,5 @@
+import { can } from '@/lib/access'
+import { settingPath } from './settings/places'
 import { CardRowsSkeleton, PanelSkeleton } from '@/components/skeletons'
 import { CopyButton } from '@/components/ui/copy-button'
 import {
@@ -31,7 +33,7 @@ import type { ProviderAddresses } from '@/api/types'
 import { adminApi, useAuthProviders, useProviderTemplates, useSyncedGroups, useTenantProviders } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { Link, useSearchParams } from 'react-router'
-import { keys } from '@/api/hooks'
+import { keys, useSession } from '@/api/hooks'
 import type {
   AuthProvider,
   ProviderClass,
@@ -945,6 +947,8 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
   const api = useProviderApi()
   const org = api.tenant !== null
   const changed = useChanged()
+  // An organization's setting is linked only for who has the tab it stands on.
+  const maySee = can(useSession().data?.user, 'tenant.settings.read') || !org
   const [f, setF] = useState<F>(() => (initial ? formOf(initial) : blank()))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -1066,10 +1070,18 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
         />
         <SwitchField label={tp.enabledLabel} checked={f.enabled} onCheckedChange={(on) => set({ enabled: on })} />
         <p className="text-xs text-muted-foreground" data-slot="registration-note">
-          {tp.registrationNote}{' '}
-          <Link to={adminPath('settings', undefined, api.tenant)} className="text-brand underline underline-offset-4">
-            {tp.registrationNoteLink}
-          </Link>
+          {tp.registrationNote}
+          {maySee && (
+            <>
+              {' '}
+              <Link
+                to={settingPath('registration.mode', (s, tab) => adminPath(s, tab, api.tenant), { org: !!api.tenant })}
+                className="text-brand underline underline-offset-4"
+              >
+                {tp.registrationNoteLink}
+              </Link>
+            </>
+          )}
         </p>
         {org ? (
           <p className="text-xs text-muted-foreground" data-slot="org-trust">

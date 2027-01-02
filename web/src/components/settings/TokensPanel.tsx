@@ -28,7 +28,9 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { shortcutText } from '@/components/editor/shortcuts'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/tokens'
-import { Feature } from '@/lib/features'
+import { ttp } from '@/i18n/thirdParty'
+import { Feature, useFeature } from '@/lib/features'
+import { isOn, useOrgPlace, usePresence } from '@/lib/known'
 import { readsOnly } from '@/lib/access'
 import GrantsSection from './GrantsSection'
 import { McpGuide } from './McpGuide'
@@ -38,6 +40,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { usePrivate } from '@/lib/privateEntry'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
 
@@ -48,13 +51,13 @@ export default function TokensPanel() {
   // person's own are still listed and can be revoked (those endpoints stay on).
   return (
     <div className={`flex w-full min-w-0 flex-col ${SECTION_STACK}`}>
-      <Feature name="features.tokens" fallback={<TokensBlock off />}>
+      <Feature name="thirdParty.access" fallback={<GrantsSection off />}>
+        <GrantsSection />
+      </Feature>
+      <Feature name="tokens.access" fallback={<TokensBlock off />}>
         <TokensBlock />
       </Feature>
       <McpGuide />
-      <Feature name="features.mcp" fallback={<GrantsSection off />}>
-        <GrantsSection />
-      </Feature>
     </div>
   )
 }
@@ -82,36 +85,50 @@ function TokensBlock({ off = false }: { off?: boolean }) {
     setBusy(false)
   }
 
+  // While none can be made, the section is there only for one who has a token.
+  const kept = usePresence('tokens.kept', list.data && list.data.tokens.length > 0, useOrgPlace(), list.error)
+  // With third-party apps off as well the page would be empty: it says why instead (only its address leads to it).
+  const appsOn = isOn(useFeature('thirdParty.access'))
+  if (off && !isOn(kept) && appsOn) return null
+
   return (
     <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
-      <div className="flex w-full min-w-0 flex-col gap-3">
-        <p className="text-sm text-muted-foreground">{off ? tk.off : tk.help}</p>
-        <Reveal open={!!fresh}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
-        <Reveal open={!off && making}>
-          {!off && making && (
-            <MakeForm
-              onCancel={() => setMaking(false)}
-              onMade={(c) => {
-                setMaking(false)
-                setFresh(c)
-                void qc.invalidateQueries({ queryKey: keys.tokens })
-              }}
-            />
-          )}
-        </Reveal>
-        {/* One closes as the other opens. */}
-        <Reveal open={!off && !making && !fresh}>
-          {!off && !making && !fresh && (
-            <div>
-              <Button type="button" variant="outline" onClick={() => setMaking(true)}>
-                <Plus aria-hidden="true" />
-                {tk.create}
-              </Button>
-            </div>
-          )}
-        </Reveal>
-      </div>
-      <SettingsSection title={tk.yours}>
+      <SettingsSection
+        title={tk.yours}
+        help={
+          <div className="grid gap-2">
+            {!off && <p>{tk.help}</p>}
+            <p>{tk.listedHelp}</p>
+          </div>
+        }
+        description={off ? tk.off : undefined}
+      >
+        <div className="flex w-full min-w-0 flex-col gap-3">
+          <Reveal open={!!fresh}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
+          <Reveal open={!off && making}>
+            {!off && making && (
+              <MakeForm
+                onCancel={() => setMaking(false)}
+                onMade={(c) => {
+                  setMaking(false)
+                  setFresh(c)
+                  void qc.invalidateQueries({ queryKey: keys.tokens })
+                }}
+              />
+            )}
+          </Reveal>
+          {/* One closes as the other opens. */}
+          <Reveal open={!off && !making && !fresh}>
+            {!off && !making && !fresh && (
+              <div>
+                <Button type="button" variant="outline" onClick={() => setMaking(true)}>
+                  <Plus aria-hidden="true" />
+                  {tk.create}
+                </Button>
+              </div>
+            )}
+          </Reveal>
+        </div>
         {list.isPending ? (
           <BoxRowsSkeleton />
         ) : list.isError ? (
@@ -123,7 +140,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
         ) : (
           <>
             {list.data.tokens.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tk.none}</p>}
-            <Rows className="w-full min-w-0 divide-y divide-border/60 rounded-lg border empty:hidden">
+            <Rows className="grid w-full min-w-0 auto-rows-fr grid-cols-[minmax(0,1fr)] rounded-lg border empty:hidden">
               {list.data.tokens.map((token) => (
                 <TokenItem
                   key={token.id}
@@ -177,8 +194,15 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
   const [access, setAccess] = useState<TokenAccess>('read')
   // The personal space is ticked to start with: the most common wish, and a safe one.
   const [picked, setPicked] = useState<Set<string> | null>(null)
-  const chosen = picked ?? new Set(mine.filter((s) => s.personal).map((s) => s.id))
+  // A space the person may not export is shown, and cannot be chosen.
+  const open = mine.filter((s) => s.canExport !== false)
+  const chosen = new Set(open.filter((s) => picked?.has(s.id) ?? s.personal).map((s) => s.id))
   const [days, setDays] = useState<number>(90)
+  // What the server said of what may be made here, once it refused (tokens.access, tokens.maxDays).
+  const [only, setOnly] = useState<{ read?: boolean; days?: number }>({})
+  const expiry: number[] = only.days
+    ? [...new Set([...EXPIRY_CHOICES.filter((n) => n > 0 && n < only.days!), only.days])]
+    : [...EXPIRY_CHOICES]
   const [busy, setBusy] = useState(false)
   const spaceList = useLongList(mine, (s) => s.name)
   const [error, setError] = useState('')
@@ -208,13 +232,31 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
         await api.createToken({
           name: name.trim(),
           access,
-          spaces: mine.filter((s) => chosen.has(s.id)).map((s) => s.id),
+          spaces: [...chosen],
           expiresInDays: days,
         }),
       )
       return
     } catch (err) {
-      setError(err instanceof ApiError ? (err.code === 'token_limit' ? tk.limit : err.message) : tk.createFailed)
+      let said = err instanceof ApiError ? (err.code === 'token_limit' ? tk.limit : err.message) : tk.createFailed
+      const refusal = err instanceof ApiError ? (err.body as { max?: string; maxDays?: number } | undefined) : undefined
+      if (refusal?.max === 'read') {
+        said = ttp.mine.readOnlyTokens
+        setAccess('read')
+        setOnly((o) => ({ ...o, read: true }))
+      } else if (refusal?.maxDays) {
+        said = ttp.mine.tokenDays(refusal.maxDays)
+        setDays(refusal.maxDays)
+        setOnly((o) => ({ ...o, days: refusal.maxDays }))
+      }
+      if (err instanceof ApiError && err.code === 'export_forbidden') {
+        // The rule changed since the list was read: name the space, and read the list again.
+        const id = (err.body as { space?: string } | undefined)?.space
+        const refused = mine.find((s) => s.id === id)
+        if (refused) said = tk.notExportable(refused.name)
+        void spaces.refetch()
+      }
+      setError(said)
       setTimeout(() => messageRef.current?.focus(), 0)
     }
     setBusy(false)
@@ -229,7 +271,6 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
     >
       <Field
         label={tk.name}
-        help={tk.nameHelp}
         error={problems.name}
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -247,13 +288,13 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           aria-describedby="token-access-help"
         >
           <option value="read">{tk.accessNames.read}</option>
-          {!readOnly && <option value="write">{tk.accessNames.write}</option>}
+          {!readOnly && !only.read && <option value="write">{tk.accessNames.write}</option>}
         </NativeSelect>
         <p id="token-access-help" className="text-xs text-muted-foreground">
           {readOnly ? tk.readOnlyAccount : tk.accessHelp}
         </p>
       </div>
-      <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby="token-spaces-help">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">{tk.spaces}</legend>
         {mine.length === 0 ? (
           <p className="text-sm text-muted-foreground">{tk.noSpaces}</p>
@@ -262,22 +303,32 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
             {spaceList.search && (
               <ListSearch value={spaceList.query} onChange={spaceList.setQuery} label={t.spaces.searchSpaces} />
             )}
-            <Rows className="grid max-h-60 min-w-0 gap-1.5 overflow-y-auto">
-              {spaceList.shown.map((s) => (
-                <li key={s.id} className="min-w-0">
-                  <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
-                    <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
-                    <span className="min-w-0 break-words">{s.name}</span>
-                  </label>
-                </li>
-              ))}
-            </Rows>
+            <ScrollDown both className="max-h-60 min-w-0">
+              <Rows className="grid min-w-0 gap-1.5">
+                {spaceList.shown.map((s) => (
+                  <li key={s.id} className="min-w-0">
+                    <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
+                      <Checkbox
+                        className={CHECK_LINE}
+                        checked={chosen.has(s.id)}
+                        disabled={s.canExport === false}
+                        onChange={() => toggle(s.id)}
+                      />
+                      <span className="min-w-0 break-words">
+                        {s.name}
+                        {s.canExport === false && (
+                          <span className="block text-xs text-muted-foreground">{tk.noExport}</span>
+                        )}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </Rows>
+            </ScrollDown>
             <ListEnd none={spaceList.none} next={0} onMore={spaceList.showMore} />
           </>
         )}
-        <p id="token-spaces-help" className="text-xs text-muted-foreground">
-          {tk.spacesHelp}
-        </p>
+        {mine.length > 0 && open.length === 0 && <p className="text-sm text-muted-foreground">{tk.noneExport}</p>}
         <Reveal open={!!problems.spaces}>
           <p className="text-xs text-destructive" role="alert">
             {problems.spaces}
@@ -290,17 +341,19 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           id="token-days"
           value={String(days)}
           onChange={(e) => setDays(Number(e.target.value))}
-          aria-describedby="token-days-help"
+          aria-describedby={days === 0 ? 'token-days-help' : undefined}
         >
-          {EXPIRY_CHOICES.map((n) => (
+          {expiry.map((n) => (
             <option key={n} value={n}>
               {n === 0 ? tk.never : tk.days(n)}
             </option>
           ))}
         </NativeSelect>
-        <p id="token-days-help" className="text-xs text-muted-foreground">
-          {days === 0 ? tk.neverHelp : tk.expiresHelp}
-        </p>
+        {days === 0 && (
+          <p id="token-days-help" className="text-xs text-muted-foreground">
+            {tk.neverHelp}
+          </p>
+        )}
       </div>
       <Reveal open={!!error}>
         <FormMessage focusRef={messageRef}>{error}</FormMessage>

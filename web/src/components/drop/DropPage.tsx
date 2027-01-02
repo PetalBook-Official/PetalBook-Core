@@ -53,6 +53,7 @@ import { tdr } from '@/i18n/drop'
 import { asLink, dragCarries, expiringNow, isShorter, pastedName } from './helpers'
 import { DropRow, type RowActions } from './DropRow'
 import { CARD_EDGE } from '@/lib/density'
+import { patiently } from '@/lib/patiently'
 import { Reveal, Rows } from '@/components/ui/motion'
 
 const EXPIRY: { days: DropExpiryDays; label: () => string }[] = [
@@ -166,20 +167,24 @@ export default function DropPage() {
             return void setSending((s) => s.filter((x) => x.key !== key))
           }
           try {
-            await upload.mutateAsync({
-              file: f,
-              name,
-              signal: ctl.signal,
-              // Only a change of the whole percent draws again, not every event of the browser.
-              onProgress: (loaded, total) =>
-                setSending((s) =>
-                  s.map((x) => {
-                    if (x.key !== key) return x
-                    const next = { ...x, loaded, total }
-                    return percent(next) === percent(x) && allSent(next) === allSent(x) ? x : next
-                  }),
-                ),
-            })
+            await patiently(
+              () =>
+                upload.mutateAsync({
+                  file: f,
+                  name,
+                  signal: ctl.signal,
+                  // Only a change of the whole percent draws again, not every event of the browser.
+                  onProgress: (loaded, total) =>
+                    setSending((s) =>
+                      s.map((x) => {
+                        if (x.key !== key) return x
+                        const next = { ...x, loaded, total }
+                        return percent(next) === percent(x) && allSent(next) === allSent(x) ? x : next
+                      }),
+                    ),
+                }),
+              { signal: ctl.signal, tries: Infinity },
+            )
           } catch (e) {
             // Calling it off is not a failure.
             if (!ctl.signal.aborted) toast.error(messageOf(e))
@@ -299,7 +304,7 @@ export default function DropPage() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <TopBar ownBack>
+      <TopBar>
         <BarTitle icon={PAGE_ICONS.drop} of={heading}>
           {tdr.title}
         </BarTitle>

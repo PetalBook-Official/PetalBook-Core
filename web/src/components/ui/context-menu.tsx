@@ -3,23 +3,39 @@ import { cn } from 'cn'
 import { useEdgeRoom } from './floatingGap'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot } from '@/lib/layers'
+import { pressing } from '@/lib/pickUp'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...useLayerRoot(props)} />
 }
 
-function ContextMenuTrigger({ ...props }: ContextMenuPrimitive.Trigger.Props) {
-  return <ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />
+// (On what can be picked up a long press does that first, and the menu comes when the finger is let go there: lib/pickUp.)
+function ContextMenuTrigger({ onTouchStart, ...props }: ContextMenuPrimitive.Trigger.Props) {
+  return (
+    <ContextMenuPrimitive.Trigger
+      data-slot="context-menu-trigger"
+      onTouchStart={(e) => {
+        onTouchStart?.(e)
+        if (pressing()) e.preventBaseUIHandler()
+      }}
+      {...props}
+    />
+  )
+}
+
+// (Asked for the edges only while it is open. What is closed is drawn anew too as a keyboard comes, and the answer costs a
+// layout of the page.)
+function Positioner(props: ContextMenuPrimitive.Positioner.Props) {
+  return <ContextMenuPrimitive.Positioner collisionPadding={useEdgeRoom()} {...props} />
 }
 
 function ContextMenuContent({ className, ref, ...props }: ContextMenuPrimitive.Popup.Props) {
   // (On a phone it begins to move once it is drawn, as the other menus do.)
   const popup = useLayerPart('popup', useSheetHeight(ref))
-  const edges = useEdgeRoom()
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Positioner collisionPadding={edges} className="isolate z-50 outline-none">
+      <Positioner className="isolate z-50 outline-none">
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
           ref={popup}
@@ -29,7 +45,7 @@ function ContextMenuContent({ className, ref, ...props }: ContextMenuPrimitive.P
           )}
           {...props}
         />
-      </ContextMenuPrimitive.Positioner>
+      </Positioner>
     </ContextMenuPrimitive.Portal>
   )
 }

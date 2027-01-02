@@ -295,6 +295,7 @@ func TestGoneAndRemovedByHand(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	o.isHeld(t)
+	o.d.svc.AgreeNow(t, o.id)
 	if err := o.d.svc.Unkeep(t.Context(), o.id, true); err != nil {
 		t.Fatal(err)
 	}

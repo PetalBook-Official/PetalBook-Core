@@ -6,7 +6,7 @@ import { click, installDomShims, settle } from '@/testing/harness'
 import { bootApp } from '@/testing/shellApp'
 import type { PetalbookShell } from '@/lib/shell'
 
-// The desktop app's own updates, in the whole app with a stand-in shell (docs/design/apps.md §7.9).
+// An app's own updates, in the whole app with a stand-in shell (docs/design/apps.md §7.9).
 
 const CALLS = ['update.state', 'update.check', 'update.download', 'update.restart']
 const state = (more: object = {}) => ({
@@ -63,13 +63,50 @@ describe('where updates are shown', () => {
     ['an app without the event', { calls: CALLS, events: [] }],
     // The app lists all four (PetalBook-Desktop): without one there would be a button that does nothing.
     ['an app without the download call', shell(ready(), { calls: CALLS.filter((c) => c !== 'update.download') })],
-    ["a phone's app", { ...shell(ready()), platform: 'ios' as const }],
+    ["a phone's app from a store", { platform: 'android' as const, calls: ['update.store'], events: [] }],
     ['a build with no updater', shell(ready({ mode: 'off' }))],
   ])('not in %s', async (_name, options) => {
     await boot({ shell: options })
     await act(async () => new Promise((r) => setTimeout(r, 50)))
     expect(card()).toBeNull()
     expect($('[data-slot="update-dot"]')).toBeNull()
+  })
+})
+
+// The build of the Android app that comes from the website has the calls of the desktop's, and `update.store` too: it is
+// the calls that decide, not the platform.
+describe("in a phone's app that updates itself", () => {
+  const phone = (answer: object) => shell(answer, { platform: 'android' as const, calls: [...CALLS, 'update.store'] })
+
+  it('has its card on "Me" and its dot, and restarts', async () => {
+    await boot({ shell: phone(ready()), phone: true, path: '/me' })
+    await settle(() => card() !== null, 'the card')
+    expect($('[data-nav="me"] [data-slot="update-dot"]')).not.toBeNull()
+    await click($('[data-slot="update-restart"]'))
+    await settle(() => made('update.restart') === 1, 'the restart')
+  })
+
+  it('has its state in Settings, About, with the download page for a version got by hand', async () => {
+    await boot({ shell: phone(state({ problem: 'failed' })), phone: true, path: '/settings/about' })
+    await settle(() => about() !== null, 'the updates')
+    expect(about()!.querySelector('a')!.getAttribute('href')).toBe('https://petalbook.app/download/')
+    expect(made('update.store')).toBe(0)
+  })
+
+  it('says nothing of a window, a browser or a computer', async () => {
+    const { updateEn } = await import('@/i18n/update/en-US')
+    const { updateZhCN } = await import('@/i18n/update/zh-CN')
+    for (const words of [updateEn, updateZhCN]) {
+      const all = Object.values(words).flatMap((v) =>
+        typeof v === 'function'
+          ? [(v as (...a: string[]) => string)('x', 'y')]
+          : typeof v === 'string'
+            ? [v]
+            : Object.values(v),
+      )
+      for (const text of all)
+        expect(text).not.toMatch(/window|browser|desktop|computer|disk|窗口|浏览器|桌面|电脑|磁盘/i)
+    }
   })
 })
 
@@ -388,7 +425,7 @@ describe('Settings, About', () => {
   it.each(['offline', 'refused', 'space', 'failed'] as const)('says why it failed: %s', async (problem) => {
     await open(state({ problem }))
     expect(about()!.textContent).toContain(tup.problems[problem])
-    expect(about()!.querySelector('a[href^="https://github.com/"]')!.textContent).toBe(tup.manual)
+    expect(about()!.querySelector('a[href="https://petalbook.app/download/"]')!.textContent).toBe(tup.manual)
   })
 
   it('says that the installation does not update itself, and how to get the version', async () => {

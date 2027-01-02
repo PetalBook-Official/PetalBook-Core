@@ -65,7 +65,7 @@ export function seedSharedPage(space: SpaceData, now: number, [ana, ben, cyd]: [
     { author: ana, ago: 3 * 24 * 60, body: v1 },
     { author: ben, ago: 2 * 24 * 60, body: v2 },
     { author: cyd, ago: 26 * 60, body: v3 },
-    { author: ana, ago: 25, body: v4 },
+    { author: ana, ago: 25, body: v4, via: 'mcp' },
   ])
   space.pages.push(page)
   return page

@@ -28,7 +28,7 @@ import { adminPath } from '@/lib/urls'
 import { usePhone } from '@/lib/usePhone'
 import { PANEL } from './Panel'
 import { RowActionsMenu } from './RowActionsMenu'
-import { groupOfKey } from './settings/categories'
+import { settingPath } from './settings/places'
 import { usageCsv } from './usage/csv'
 import { UsageChart } from './usage/UsageChart'
 import { UsageDrawer } from './usage/UsageDrawer'
@@ -116,7 +116,7 @@ export function UsageOverviewPanel() {
           variant="outline"
           className="mt-2"
           nativeButton={false}
-          render={<Link to={`${adminPath('settings', groupOfKey('usage.overview'))}?category=usage`} />}
+          render={<Link to={settingPath('usage.overview', adminPath)} />}
         >
           {tov.off.link}
         </Button>

@@ -23,6 +23,7 @@ import { torg } from '@/i18n/orgs'
 import { tps } from '@/i18n/pageSharing'
 import type { MembershipRemovalPlan } from '@/api/types'
 import { Reveal } from '@/components/ui/motion'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Taking a person out of an organization (docs/api.md, "Joining, leaving, and creating organizations"): the person
 // leaving it (user null), or an administrator removing a member. It reads the plan (what is recycled, handed on or
@@ -199,14 +200,15 @@ function Opened({ plan, self }: { plan: MembershipRemovalPlan; self: boolean }) 
   return (
     <section className="grid min-w-0 gap-1" data-slot="plan-opened">
       <h4 className="font-medium">{words.title(self, count)}</h4>
-      <ul className="grid max-h-32 gap-0.5 overflow-y-auto">
+      <ScrollDown as="ul" className="grid max-h-32 gap-0.5">
         {pages.map((x) => (
-          <li key={`${x.space}/${x.page}`} className="truncate" title={x.title}>
-            {x.title || words.hidden} <span className="text-muted-foreground">· {x.spaceName}</span>
+          <li key={`${x.space}/${x.page}`} className="truncate" title={x.title || x.spaceName}>
+            {x.page ? x.title || words.hidden : words.space}{' '}
+            <span className="text-muted-foreground">· {x.spaceName}</span>
           </li>
         ))}
         {count > pages.length && <li className="text-muted-foreground">{words.more(count - pages.length)}</li>}
-      </ul>
+      </ScrollDown>
       <p className="text-xs text-muted-foreground">{words.text(self)}</p>
     </section>
   )

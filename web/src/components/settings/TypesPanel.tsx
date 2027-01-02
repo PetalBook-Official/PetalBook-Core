@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from 'lucide-react'
+import { Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { errorMessage, useBindFolder, useDeleteType, useSaveType, useTypes } from '@/api/hooks'
 import type { FieldKind, FolderBinding, PageType, SettingsNotice, SettingsVersion, TypeInput } from '@/api/types'
@@ -30,6 +30,7 @@ import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { inPlace } from '@/lib/place'
 import { t } from '@/i18n'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { SortHandle, SortKeys, SortLive, useSortable } from '@/components/ui/sortable'
 
 // The page types of the space: what fields the pages of a kind have. Everyone
 // who can read the space sees them; making, changing and deleting them, and
@@ -61,7 +62,12 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
       <Reveal open={notices.length > 0}>
         <NoticesSection notices={notices} />
       </Reveal>
-      <SettingsSection title={tp.types.title} description={canManage ? tp.types.help : tp.types.helpReadOnly}>
+      <SettingsSection
+        title={tp.types.title}
+        // Who may only look is told why in view.
+        description={canManage ? undefined : tp.types.helpReadOnly}
+        help={canManage ? tp.types.help : undefined}
+      >
         <Reveal open={list.length === 0 && open !== 'new'}>
           <SettingsNote>
             <span data-slot="types-empty" className="grid gap-2">
@@ -205,13 +211,13 @@ function BindingsSection({
   const bind = useBindFolder()
   const title = (name: string) => types.find((x) => x.name === name)?.title || name
   return (
-    <SettingsSection title={tp.bindings.title} description={tp.bindings.help}>
+    <SettingsSection title={tp.bindings.title} help={tp.bindings.help}>
       {bindings.length === 0 && (
         <div className="pb-fade">
           <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
         </div>
       )}
-      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+      <Rows className="rounded-lg border empty:hidden">
         {bindings.map((b) => (
           <li
             key={b.folder}
@@ -409,19 +415,22 @@ function TypeEditor({
   })
   const invalid = (isNew && (name.trim() === '' || nameProblem !== null)) || fieldProblems.some((p) => p !== null)
 
+  const nameOf = (f: FieldDraft, i: number) => f.title.trim() || f.key || String(i + 1)
+  const sorting = useSortable({
+    ids: fields.map((f) => String(f.id)),
+    handle: true,
+    nameOf: (id) => {
+      const i = fields.findIndex((f) => String(f.id) === id)
+      return i < 0 ? '' : nameOf(fields[i]!, i)
+    },
+    onChange: (seq) =>
+      setFields((list) => [...list].sort((a, b) => seq.indexOf(String(a.id)) - seq.indexOf(String(b.id)))),
+  })
+
   if (!canManage && type) return <TypeView type={type} />
 
   const patch = (i: number, change: Partial<FieldDraft>) =>
     setFields((list) => list.map((f, j) => (j === i ? { ...f, ...change } : f)))
-  const move = (i: number, by: -1 | 1) =>
-    setFields((list) => {
-      const to = i + by
-      if (to < 0 || to >= list.length) return list
-      const next = [...list]
-      ;[next[i], next[to]] = [next[to], next[i]]
-      return next
-    })
-
   const submit = async () => {
     if (invalid || save.isPending) return
     setError('')
@@ -493,88 +502,71 @@ function TypeEditor({
       <div className="grid gap-2">
         <h4 className="text-xs font-medium text-muted-foreground">{tp.types.fields}</h4>
         {fields.length === 0 && <p className="text-xs text-muted-foreground">{tp.types.noFields}</p>}
-        <Rows className="grid gap-2 empty:hidden">
+        <Rows className="grid gap-2 empty:hidden" still={sorting.still}>
           {fields.map((f, i) => {
-            const label = f.title.trim() || f.key || String(i + 1)
+            const label = nameOf(f, i)
             const problem = fieldProblems[i]
             return (
               <li
                 key={f.id}
                 data-field={f.key}
-                className={`flex flex-col gap-2 rounded-lg border bg-muted/20 p-2.5 ${CARD_EDGE}`}
+                {...sorting.itemProps(String(f.id))}
+                className={`relative flex flex-col gap-2 rounded-lg border bg-muted/20 p-2.5 ${CARD_EDGE}`}
               >
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_auto] items-start gap-2 @max-xl:grid-cols-2">
-                  <Input
-                    aria-label={tp.types.fieldKey(label)}
-                    value={f.key}
-                    readOnly={f.existing}
-                    placeholder={tp.types.fieldKeyPlaceholder}
-                    autoComplete="off"
-                    className={f.existing ? 'font-mono text-muted-foreground' : 'font-mono'}
-                    onChange={(e) => patch(i, { key: e.target.value })}
-                    aria-invalid={
-                      problem === 'empty'
-                        ? undefined
-                        : problem && problem !== 'noOptions' && problem !== 'dupOptions'
-                          ? true
-                          : undefined
-                    }
-                  />
-                  <Input
-                    aria-label={tp.types.fieldTitle(label)}
-                    value={f.title}
-                    placeholder={tp.types.fieldTitlePlaceholder}
-                    autoComplete="off"
-                    onChange={(e) => patch(i, { title: e.target.value })}
-                  />
-                  {f.kind === 'other' ? (
-                    <div className="flex h-8 items-center text-xs text-muted-foreground" title={tp.types.otherHelp}>
-                      {tp.kinds.other}
-                    </div>
-                  ) : (
-                    <NativeSelect
-                      aria-label={tp.types.fieldKind(label)}
-                      value={f.kind}
-                      onChange={(e) => patch(i, { kind: e.target.value as FieldKind })}
-                    >
-                      {FIELD_KINDS.map((k) => (
-                        <option key={k} value={k}>
-                          {tp.kinds[k]}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  )}
-                  <div className="flex items-center gap-0.5 @max-xl:col-span-2 @max-xl:justify-end">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tp.types.moveUp(label)}
-                      disabled={i === 0}
-                      onClick={() => move(i, -1)}
-                    >
-                      <ArrowUp />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tp.types.moveDown(label)}
-                      disabled={i === fields.length - 1}
-                      onClick={() => move(i, 1)}
-                    >
-                      <ArrowDown />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tp.types.removeField(label)}
-                      onClick={() => setFields((list) => list.filter((_, j) => j !== i))}
-                    >
-                      <Trash2 />
-                    </Button>
+                <SortKeys sorting={sorting} id={String(f.id)} />
+                <div className="flex items-start gap-2">
+                  <SortHandle sorting={sorting} id={String(f.id)} />
+                  <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem] items-start gap-2 @max-xl:grid-cols-2">
+                    <Input
+                      aria-label={tp.types.fieldKey(label)}
+                      value={f.key}
+                      readOnly={f.existing}
+                      placeholder={tp.types.fieldKeyPlaceholder}
+                      autoComplete="off"
+                      className={f.existing ? 'font-mono text-muted-foreground' : 'font-mono'}
+                      onChange={(e) => patch(i, { key: e.target.value })}
+                      aria-invalid={
+                        problem === 'empty'
+                          ? undefined
+                          : problem && problem !== 'noOptions' && problem !== 'dupOptions'
+                            ? true
+                            : undefined
+                      }
+                    />
+                    <Input
+                      aria-label={tp.types.fieldTitle(label)}
+                      value={f.title}
+                      placeholder={tp.types.fieldTitlePlaceholder}
+                      autoComplete="off"
+                      onChange={(e) => patch(i, { title: e.target.value })}
+                    />
+                    {f.kind === 'other' ? (
+                      <div className="flex h-8 items-center text-xs text-muted-foreground" title={tp.types.otherHelp}>
+                        {tp.kinds.other}
+                      </div>
+                    ) : (
+                      <NativeSelect
+                        aria-label={tp.types.fieldKind(label)}
+                        value={f.kind}
+                        onChange={(e) => patch(i, { kind: e.target.value as FieldKind })}
+                      >
+                        {FIELD_KINDS.map((k) => (
+                          <option key={k} value={k}>
+                            {tp.kinds[k]}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    )}
                   </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={tp.types.removeField(label)}
+                    onClick={() => setFields((list) => list.filter((_, j) => j !== i))}
+                  >
+                    <Trash2 />
+                  </Button>
                 </div>
                 <Reveal open={picks(f.kind)}>
                   <div className="grid gap-1">
@@ -610,6 +602,7 @@ function TypeEditor({
             )
           })}
         </Rows>
+        <SortLive sorting={sorting} />
         <div>
           <Button
             type="button"
@@ -662,7 +655,7 @@ function TypeView({ type }: { type: PageType }) {
       {type.fields.length === 0 ? (
         <p className="text-xs text-muted-foreground">{tp.types.noFields}</p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
+        <ul className="rounded-lg border">
           {type.fields.map((f) => (
             <li key={f.key} data-field={f.key} className={`grid gap-0.5 px-3 py-2 text-sm ${CARD_EDGE}`}>
               <span className="flex flex-wrap items-baseline justify-between gap-2">

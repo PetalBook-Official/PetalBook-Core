@@ -38,6 +38,7 @@ export const pressureEn = {
   used: {
     clones: 'Spaces',
     indexes: 'Indexes',
+    attachments: 'Attachments',
     attachmentCache: 'Attachment cache',
     recycle: 'Recycle bin',
     exports: 'Exports',
@@ -94,6 +95,7 @@ export const pressureEn = {
       cap: 'Enter a capacity of at least 16 MB.',
     },
   },
+  activity: 'Reclaiming and waits',
   recent: { title: 'Recently reclaimed', empty: 'Nothing has been reclaimed yet.' },
   next: { title: 'Next in line', empty: 'There are no candidates now.' },
   steps: {
@@ -136,8 +138,6 @@ export const pressureEn = {
   },
   advanced: {
     title: 'Advanced',
-    show: 'Show advanced settings',
-    hide: 'Hide advanced settings',
     help: 'The presets set the bands and the days. A value you set manually overrides its preset; reset it to follow the preset again.',
     preset: 'Preset',
     presets: { conservative: 'Conservative', balanced: 'Balanced', aggressive: 'Aggressive' },

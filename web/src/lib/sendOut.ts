@@ -2,11 +2,17 @@
 // no shell. A shell without `share.open` sends nothing, and its web view's `navigator.share` is not used.
 
 import { fileUrl } from '@/api/client'
+import type { SpaceInfo } from '@/api/types'
+import { t } from '@/i18n'
+import { tso } from '@/i18n/sendOut'
 import { collectDefinitions } from '@/markdown/fromMdast'
 import { parser } from '@/markdown/processors'
 import type { MdNode } from '@/markdown/types'
+import { formatBytes } from './bytes'
 import { resolveAddress } from './fileAddress'
+import { readableText } from './readableText'
 import { inShell, openShareSheet, opensShareSheet, type ShareFailure, type ShareOut } from './shell'
+import { viewAsId } from './viewAs'
 
 export const TEXT_MAX = 50_000
 export const FILES_MAX = 20
@@ -31,6 +37,57 @@ export function fileName(title: string, extension: string): string {
   return `${name.trim() || 'page'}.${extension}`
 }
 export const sendable = (url: string) => url.length <= URL_MAX
+
+// Whether no page of the space may leave as a copy (docs/design/apps.md §7.11): the organization does not let the
+// person export from it, or it is read in a view as another person, which the server exports nothing in. It closes the
+// files, printing and PDF, and sending text and attachments; a link gives no copy and stays.
+export const noCopies = (space: Pick<SpaceInfo, 'canExport'> | undefined): boolean =>
+  viewAsId() !== null || space?.canExport === false
+export const noCopiesWords = () => (viewAsId() !== null ? tso.noExportViewing : tso.noExport)
+
+const whyNot = (failure: ShareFailure): string =>
+  failure === 'offline' || failure === 'gone' || failure === 'disk_full'
+    ? tso.why[failure]
+    : failure === 'too_large'
+      ? tso.why.too_large(formatBytes(FILES_BYTES_MAX))
+      : ''
+
+// "It could not be sent", and why where that is known.
+export const failureWords = (failed: string, failure: ShareFailure) =>
+  whyNot(failure) ? t.fmt.labeled(failed, whyNot(failure)) : failed
+
+export const rectOf = (el: Element): ShareOut['at'] => {
+  const { x, y, width, height } = el.getBoundingClientRect()
+  return { x, y, width, height }
+}
+
+// The text to send, or why there is none to send.
+export function textToSend(title: string, markdown: string): { text: string } | { problem: string } {
+  const text = readableText(title, markdown)
+  return text.length > TEXT_MAX ? { problem: tso.tooLong } : { text }
+}
+
+// How much room a character takes: a full-width one twice that of another.
+const widthOf = (c: string) => (c.codePointAt(0)! >= 0x2e80 ? 2 : 1)
+const wide = (chars: string[]) => chars.reduce((n, c) => n + widthOf(c), 0)
+// As many of `chars` as `room` takes.
+function fitting(chars: string[], room: number): number {
+  let n = 0
+  while (n < chars.length && (room -= widthOf(chars[n]!)) >= 0) n++
+  return n
+}
+
+// A file's name as a list shows it, on two lines of a narrow phone at most: a long one loses its middle and keeps its
+// end and its extension.
+export function cutName(name: string, room = 72): string {
+  const all = Array.from(name)
+  if (wide(all) <= room) return name
+  const ext = extension(name)
+  const stem = Array.from(name.slice(0, name.length - ext.length))
+  const tail = stem.slice(stem.length - fitting([...stem].reverse(), 10))
+  const head = stem.slice(0, fitting(stem, room - wide(Array.from(ext)) - wide(tail) - 1))
+  return `${head.join('').trimEnd()}…${tail.join('')}${ext}`
+}
 
 // Null once it is sent or the sheet is open, and where the person closed it. Called from the press itself: a browser
 // opens its sheet for nothing else, so nothing is waited for before.

@@ -1,6 +1,7 @@
 import { ApiError } from '@/api/client'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { tgu } from '@/i18n/guests'
 import { tk } from '@/i18n/kept'
 import { tps } from '@/i18n/pageSharing'
 import { tu } from '@/i18n/usage'
@@ -35,6 +36,13 @@ export interface SaveLook {
 // way is no alarm: a server that answers has it after the next pause.
 export function textLost(snapshot: SaveSnapshot, draftSafe: boolean, kept: boolean): boolean {
   return !kept && !draftSafe && snapshot.state === 'error'
+}
+
+// The refusal of a full space as somebody with only a link or a page gets it: with no quota and no number.
+function fullForOutsider(e: ApiError): boolean {
+  const code = e.code as string
+  if (code === 'space_full') return !!e.serverMessage && !/\d/.test(e.serverMessage)
+  return code === 'quota_exceeded' && !!e.body && !(e.body as { quota?: string }).quota
 }
 
 export function saveLook({
@@ -147,6 +155,12 @@ export function saveLook({
       if (snapshot.again === 'offline') return off(draftSafe ? s.noNetworkDrafted : s.noNetwork)
       // The budget of who edits a shared page: its time is known, and longer than that of a fault.
       if (e instanceof ApiError && e.code === 'link_limit') return failed('warning', tps.editing.limit, 'retry')
+      // Without an account: no place to edit, for now.
+      if (e instanceof ApiError && e.code === 'guest_limit') {
+        const full = (e.body as { reason?: string } | undefined)?.reason === 'full'
+        return failed('warning', full ? tgu.page.limit.full : tgu.page.limit.place, 'retry')
+      }
+      if (e instanceof ApiError && e.code === 'captcha_required') return failed('warning', tgu.page.resume, 'retry')
       if (snapshot.again) return failed('warning', draftSafe ? s.waitingDrafted : s.waiting, 'retry')
       const code = e instanceof ApiError ? e.code : ''
       // A 5xx is an answer: the network is there, whatever failed behind it.
@@ -159,13 +173,18 @@ export function saveLook({
         return failed('warning', e.serverMessage ? t.fmt.note(hint, e.serverMessage) : hint, 'retry')
       }
       if (e instanceof ApiError && e.status === 401) return failed('destructive', s.signInAgain, 'retry')
+      // Full, to somebody who has only a link or one page.
+      if (e instanceof ApiError && fullForOutsider(e))
+        return failed('warning', kept ? t.editor.save.fullKept(e.message) : e.message)
       // The space is read only over a quota: a version is refused, the text stays as a draft.
       if (code === 'quota_exceeded') return failed('warning', draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept)
       // On a page that is shared: what cannot be stored from outside.
       if (code === 'share_reference') return failed('destructive', tps.editing.reference, 'retry')
+      if (code === 'guest_content') return failed('destructive', tgu.page.content, 'retry')
       const big = fileTooLargeText(e)
       if (big) return failed('destructive', big, 'retry')
       // One that another try does not change: it is not sent again by itself, and no sentence may say it is.
+      if (code === 'newer') return failed('warning', t.fmt.note(draftSafe ? s.failedDrafted : s.newerKept, e!.message))
       if (fault) return failed('warning', draftSafe ? s.failedDrafted : s.faultKept, 'retry')
       const text = draftSafe ? s.failedDrafted : s.failed
       return failed('destructive', e?.message ? t.fmt.note(text, e.message) : text, 'retry')

@@ -1,5 +1,6 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { NativeSelect } from './native-select'
+import { whenSized } from '@/lib/sized'
 
 export interface SegmentedOption {
   value: string
@@ -16,7 +17,15 @@ export interface SegmentedOption {
 // One highlight under the chosen of `count` choices, moved by transform from choice to choice: they are equal in width
 // (one fraction each, gap-0.5 in a p-0.5 track), so its place is the index. Nothing but the transform moves; it stays still for
 // reduced motion. The choices are `relative`, to lie over it.
-export function SegmentedIndicator({ at, count }: { at: number; count: number }) {
+export function SegmentedIndicator({
+  at,
+  count,
+  ground = 'bg-background',
+}: {
+  at: number
+  count: number
+  ground?: string
+}) {
   return (
     <div
       aria-hidden="true"
@@ -26,7 +35,7 @@ export function SegmentedIndicator({ at, count }: { at: number; count: number })
         width: `calc((100% - 0.25rem - ${(count - 1) * 0.125}rem) / ${count})`,
         transform: `translateX(calc(${Math.max(at, 0)} * (100% + 0.125rem)))`,
       }}
-      className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-background shadow-sm transition-[transform,opacity] duration-base ease-move motion-reduce:transition-none ${at >= 0 ? '' : 'opacity-0'}`}
+      className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full ${ground} shadow-sm transition-[transform,opacity] duration-base ease-move motion-reduce:transition-none ${at >= 0 ? '' : 'opacity-0'}`}
     />
   )
 }
@@ -54,9 +63,7 @@ function useFits(count: number, words: string) {
       setFits(now)
     }
     measure()
-    const watch = new ResizeObserver(measure)
-    watch.observe(el)
-    watch.observe(place)
+    const stop = whenSized([el, place], measure)
     // Words measured before their font was there may be narrower in it.
     const again = () => {
       tooNarrow.current = 0
@@ -64,7 +71,7 @@ function useFits(count: number, words: string) {
     }
     document.fonts?.addEventListener?.('loadingdone', again)
     return () => {
-      watch.disconnect()
+      stop()
       document.fonts?.removeEventListener?.('loadingdone', again)
     }
   }, [count, words, fits])

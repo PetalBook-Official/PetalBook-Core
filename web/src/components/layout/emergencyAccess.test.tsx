@@ -177,10 +177,9 @@ describe('emergency access', () => {
     const bar = document.querySelector('[data-slot="emergency-banner"]')!
     expect(bar.textContent).toContain('Globex')
     expect(bar.textContent).toContain(t.emergency.more)
-    // On a phone the bar has no room for the sentence: the hour it ends at is said on its own, and the way out is a
-    // button with a name.
-    expect(bar.querySelector('[data-slot="emergency-until"]')?.textContent).toMatch(/\d{1,2}:\d{2}/)
-    expect(bar.querySelector('button')?.getAttribute('aria-label')).toBe(t.emergency.leave)
+    // The hour it ends at is in the sentence, and the way out is a word.
+    expect(bar.textContent).toMatch(/\d{1,2}:\d{2}/)
+    expect(bar.querySelector('button')?.textContent).toBe(t.emergency.leave)
     // The tab is in the administration, and nothing of the organization's content was asked.
     await settle(() => window.location.pathname === '/o/globex/admin', 'the administration, in its address')
     expect(text()).not.toContain('Globex 公告')
@@ -192,6 +191,10 @@ describe('emergency access', () => {
     expect(
       fx.requests.slice(settled).filter((r) => r.url.startsWith('/api/spaces') || r.url.startsWith('/api/notif')),
     ).toEqual([])
+    // The members are there to manage; an account is not made on the emergency proof, which the server refuses.
+    await click([...document.querySelectorAll('a')].find((a) => a.textContent === tc.sections.users))
+    await settle(() => document.querySelector('[data-member]') !== null, 'the members')
+    expect(button(tc.users.create)).toBeFalsy()
     // Leaving goes home, which asks nothing.
     await click(button(t.emergency.leave))
     await settle(() => document.querySelector('[data-slot="emergency-banner"]') === null, 'the bar going')

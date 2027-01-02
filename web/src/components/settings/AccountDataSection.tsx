@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dialog'
 import { formatBytes } from '@/lib/bytes'
 import { exportErrorText, tmx } from '@/i18n/myExports'
-import { SettingsSection } from './SettingsParts'
+import { SettingsLine, SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
 
@@ -170,35 +170,32 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
   // In the settings a copy is asked for on purpose, in a dialog that says what it holds.
   return (
     <div data-slot="account-data">
-      <SettingsSection title={a.copyTitle} id="account-data-heading" description={a.copyHelp}>
-        <div className="flex flex-col gap-3 text-sm">
-          <Reveal open={!!last}>
-            {last && (
-              <ul className="@container" aria-label={tmx.accountData}>
-                <MyExportRow item={last} busy={removing} onRemove={remove} />
-              </ul>
-            )}
-          </Reveal>
-          <Reveal open={last?.state === 'ready' && !held}>
-            <p className="text-xs text-muted-foreground" data-slot="account-data-ready-note">
-              {a.readyNote}
-            </p>
-          </Reveal>
-          {notes}
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              busy={start.isPending && a.starting}
-              onClick={() => setAsking(true)}
-              data-account-data-open
-            >
-              {a.open}
-            </Button>
+      <SettingsLine
+        title={a.copyTitle}
+        help={a.copyHelp}
+        headingId="account-data-heading"
+        value={a.open}
+        disabled={busy}
+        onPress={() => setAsking(true)}
+        buttonProps={{ 'data-account-data-open': '', 'aria-busy': start.isPending || undefined }}
+        below={
+          <div className="flex flex-col gap-3 px-3 pb-2 text-sm empty:hidden">
+            <Reveal open={!!last}>
+              {last && (
+                <ul className="@container" aria-label={tmx.accountData}>
+                  <MyExportRow item={last} busy={removing} onRemove={remove} />
+                </ul>
+              )}
+            </Reveal>
+            <Reveal open={last?.state === 'ready' && !held}>
+              <p className="text-xs text-muted-foreground" data-slot="account-data-ready-note">
+                {a.readyNote}
+              </p>
+            </Reveal>
+            {notes}
           </div>
-        </div>
-      </SettingsSection>
+        }
+      />
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="account-data-dialog">
           <DialogHeader>

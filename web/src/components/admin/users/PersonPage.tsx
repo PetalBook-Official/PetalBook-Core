@@ -7,7 +7,7 @@ import { useUserRow } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { can, isAdminAccount } from '@/lib/access'
-import { useAcrossSite, useAdminPaths } from '../TenantScope'
+import { useAcrossSite, useAccountActs, useAdminPaths } from '../TenantScope'
 import { ErrorState } from '@/components/common'
 import { AdminPageSkeleton } from '@/components/skeletons'
 import { FormNotice } from '@/components/auth/Field'
@@ -29,30 +29,30 @@ import { PersonSecurity } from './PersonSecurity'
 import { PersonSessions } from './PersonSessions'
 import { PersonSpaces } from './PersonSpaces'
 import { PersonUsage } from './PersonUsage'
-import { SubjectRoles } from '../roles/SubjectRoles'
-import { useRolesAccess } from '../roles/useRolesAccess'
 import { useConsoleFeature } from '../useConsoleFeature'
 import { useUserChange } from './useUserChange'
 import { ViewAsDialog } from './ViewAsDialog'
 
-export const PERSON_TABS = ['profile', 'security', 'sessions', 'spaces', 'roles', 'usage', 'audit'] as const
+export const PERSON_TABS = ['profile', 'security', 'sessions', 'spaces', 'usage', 'audit'] as const
 export type PersonTab = (typeof PERSON_TABS)[number]
+// What the server answers to whoever acts across the whole site alone.
+const SITE_TABS: readonly PersonTab[] = ['security', 'sessions']
 const isTab = (v: unknown): v is PersonTab => PERSON_TABS.some((x) => x === v)
 
 // One person, on a page of their own (their audit rows are long: not a dialog): who they are, how they sign in, where
-// they are signed in, where they belong, what they hold, and what the log says about them. The sessions are for the
-// administrators of the whole server only.
+// they are signed in, where they belong, what they hold, and what the log says about them. The account is the site's
+// administrators' to act on: an administrator of the default organization alone reads here what the server tells them,
+// and changes nothing.
 export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   const { path: adminPath, userPath: adminUserPath } = useAdminPaths()
   const inBar = useBackInBar()
   const session = useSession()
   const me = session.data?.user
   const site = useAcrossSite()
+  const acts = useAccountActs()
   // The log is the console's tenant's only while the site gives it (features.tenantAudit); the whole site's console
   // always has it.
   const auditOff = !isOn(useConsoleFeature('features.tenantAudit').shown) && !site
-  // The organization's custom roles, a tab of a person while roles are on and the person may read them.
-  const roles = useRolesAccess()
   const row = useUserRow(id)
   const { change, apply, busy, error, messageRef } = useUserChange()
   const [deleting, setDeleting] = useState(false)
@@ -64,12 +64,10 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   // Until the signed-in person is known the page waits: nobody is taken for a site administrator (the Sessions tab
   // would flash), and a link to that tab is not sent away before it is known.
   if (session.isPending) return <AdminPageSkeleton tabs detail actions />
-  const tabs = PERSON_TABS.filter(
-    (x) => (x !== 'sessions' || site) && (x !== 'audit' || !auditOff) && (x !== 'roles' || roles.available),
-  )
+  const tabs = PERSON_TABS.filter((x) => (!SITE_TABS.includes(x) || site) && (x !== 'audit' || !auditOff))
   if (tab !== undefined && !isTab(tab)) return <Navigate to={adminUserPath(id)} replace />
   const active: PersonTab = tab && tabs.includes(tab) ? tab : 'profile'
-  if (tab === 'sessions' && !site) return <Navigate to={adminUserPath(id)} replace />
+  if (tab !== undefined && SITE_TABS.includes(tab) && !site) return <Navigate to={adminUserPath(id)} replace />
 
   const back = !inBar && (
     <Link
@@ -130,7 +128,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
             {/* Opens the app as this person sees it, read only and audited, in a tab of its own. Not oneself, and
                 only for a holder of the key; the server also refuses an account that holds site permissions to an
                 administrator who may not change those. */}
-            {!self && can(me, 'tenant.users.viewAs') && (
+            {!self && acts.viewAs && (
               <Button
                 type="button"
                 variant="outline"
@@ -142,7 +140,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
                 {tc.person.viewAs}
               </Button>
             )}
-            {!self && (
+            {!self && acts.change && (
               <Button
                 type="button"
                 variant="outline"
@@ -171,15 +169,14 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
                   <Copy />
                   {tc.users.copyUsername}
                 </DropdownMenuItem>
-                {/* Their personal space and the spaces they own, as a zip (it may wait for a second administrator). The page
-                    is the site administrators' (an organization's console has none), so no admin-view check is asked. */}
+                {/* Their personal space and the spaces they own, as a zip (it may wait for a second administrator). */}
                 {can(me, 'tenant.data.export') && (
                   <DropdownMenuItem className="min-h-10" onClick={() => setExporting(true)}>
                     <Download />
                     {tc.person.export}
                   </DropdownMenuItem>
                 )}
-                {!self && (
+                {!self && acts.remove && (
                   <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setDeleting(true)}>
                     <Trash2 />
                     {tc.users.delete}
@@ -194,9 +191,6 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
         {active === 'security' && <PersonSecurity u={u} busy={busy === u.id} send={(p) => apply(u, p)} site={site} />}
         {active === 'sessions' && <PersonSessions u={u} />}
         {active === 'spaces' && <PersonSpaces u={u} />}
-        {active === 'roles' && (
-          <SubjectRoles tenant={roles.tenant} kind="user" id={u.id} name={u.name} canManage={roles.canManage} />
-        )}
         {active === 'usage' && <PersonUsage u={u} />}
         {active === 'audit' && <PersonAudit u={u} />}
         {viewingAs && <ViewAsDialog user={u.id} name={u.name} onClose={() => setViewingAs(false)} />}

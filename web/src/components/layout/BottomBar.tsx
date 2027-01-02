@@ -1,4 +1,5 @@
 import { UpdateDot } from '@/components/update/UpdateDot'
+import { useAskAtBell } from '@/components/notifications/useAskAtBell'
 import { useUpdateWaits } from '@/lib/appUpdate'
 import { tup } from '@/i18n/update'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
@@ -44,6 +45,7 @@ export function BottomBar() {
   const { active, searching, unread, canCreate, creating, setCreating, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
   const doc = useOnDocument(mobile)
+  const updateReady = useUpdateWaits()
   const choices = <NewMenu open={creating} onOpenChange={setCreating} />
   if (byShell)
     return (
@@ -53,6 +55,7 @@ export function BottomBar() {
           searching={searching}
           unread={unread}
           canCreate={canCreate}
+          updateReady={updateReady}
           press={press}
           mobile={mobile}
           editing={keyboard}
@@ -106,7 +109,7 @@ function useBar(mobile: boolean) {
   const { pathname, state, key } = useLocation()
   const navigate = useNavigate()
   const session = useSession().data
-  const { id: space, spaces, resolving } = useActiveSpace()
+  const { id: space, spaces, resolving, failed } = useActiveSpace()
   const { current: tenant } = useTenant()
   const urls = useUrls()
   const canCreate = canWriteIn(spaces.find((s) => s.id === space))
@@ -120,6 +123,7 @@ function useBar(mobile: boolean) {
     setCreateOn(open ? place : null)
   }
   const search = useSearchDialog()
+  const ask = useAskAtBell()
   const viewing = viewAsId() !== null
   // The person's own notifications: none without an account, nor in a view as another person (as for the bell).
   const signedIn = !!session?.user && session.mode === 'accounts'
@@ -156,6 +160,8 @@ function useBar(mobile: boolean) {
     }
     later.current = null
     if (id !== 'new') setCreating(false)
+    // The phone's bell (components/notifications/useAskAtBell).
+    if (id === 'notifications') ask()
     if (id === 'search') {
       if (!search.isOpen && !leaveSettings(id)) search.open()
     } else if (id === 'new') {
@@ -166,7 +172,8 @@ function useBar(mobile: boolean) {
         const closed = performance.now() - closedByEntry.current < CLICK_MS
         closedByEntry.current = -Infinity
         if (!closed) setCreating(!creating)
-      } else if (!resolving) say(spaces.length === 0 ? tnav.noSpace : tnav.readOnly)
+        // (A list that could not be read is not known to be empty.)
+      } else if (!resolving) say(spaces.length === 0 ? (failed?.message ?? tnav.noSpace) : tnav.readOnly)
     } else if (id === 'notifications' && viewing) say(tnav.notInView)
     else if (id === 'notifications' && !signedIn) say(tnav.needAccount)
     else {
@@ -369,6 +376,7 @@ function ShellBar({
   searching,
   unread,
   canCreate,
+  updateReady,
   press,
   mobile,
   editing,
@@ -378,6 +386,7 @@ function ShellBar({
   searching: boolean
   unread: number
   canCreate: boolean
+  updateReady: boolean
   press: (id: NavId) => void
   mobile: boolean
   // The keyboard is up, or the editor's own bar is at the bottom without one.
@@ -400,9 +409,16 @@ function ShellBar({
   // (Before the page is put back where it was, which useNavPlaces does in the component around this one.)
   useLayoutEffect(() => keepBarRoom(room), [room])
   useLayoutEffect(() => () => keepBarRoom(false), [])
-  useEffect(() => setNavBar({ active, visible, unread, canCreate, room }), [active, visible, unread, canCreate, room])
+  useEffect(
+    () => setNavBar({ active, visible, unread, canCreate, room, updateReady }),
+    [active, visible, unread, canCreate, room, updateReady],
+  )
   // The pages around signing in have no bar.
-  useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false }), [])
+  useEffect(
+    () => () =>
+      setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false, updateReady: false }),
+    [],
+  )
   const latest = useRef(press)
   useEffect(() => {
     latest.current = press

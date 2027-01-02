@@ -9,7 +9,7 @@ import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { useSignOut } from '@/components/layout/useSignOut'
 import { SessionList } from '@/components/sessions/SessionList'
-import { sessionName, SessionRow } from '@/components/sessions/SessionRow'
+import { sessionName } from '@/components/sessions/SessionRow'
 import { PanelSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -21,12 +21,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
-import { absoluteTime } from '@/lib/time'
-import { SettingsSection } from './SettingsParts'
+import { absoluteTime, relativeTime } from '@/lib/time'
+import { SettingsBlock, SettingsLine, SettingsSection } from './SettingsParts'
 
 const words = tcl.devices
 
@@ -63,14 +62,15 @@ export function SignedInDevices() {
       void qc.invalidateQueries({ queryKey: key })
     },
   })
-  const sessions = list.data?.sessions ?? []
+  // This device first.
+  const sessions = [...(list.data?.sessions ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current))
   const others = sessions.filter((s) => !s.current).length
   const nameOf = (s: AccountSession) => sessionName(s, words.unknown)
   return (
     <SettingsSection
       title={words.title}
       id="devices-title"
-      description={words.help}
+      help={words.help}
       icon={<MonitorSmartphone className="size-4" />}
     >
       {list.isPending ? (
@@ -82,27 +82,46 @@ export function SignedInDevices() {
           onRetry={() => void list.refetch()}
         />
       ) : (
-        <SessionList
-          items={sessions}
-          textOf={(s) => `${nameOf(s)} ${s.userAgent}`}
-          slot="devices"
-          className="rounded-lg border"
-          render={(s) => (
-            <SessionRow
-              key={s.id}
-              id={s.id}
-              name={nameOf(s)}
-              badges={s.current && <Badge>{words.current}</Badge>}
-              detail={`${words.signedIn} ${absoluteTime(s.created)} · ${words.lastUsed} ${absoluteTime(s.lastUsed)}`}
-              endLabel={words.end}
-              endFor={words.endFor(nameOf(s))}
-              onEnd={() => {
-                setError('')
-                setEnding(s)
-              }}
-            />
-          )}
-        />
+        <SettingsBlock>
+          <SessionList
+            items={sessions}
+            textOf={(s) => `${nameOf(s)} ${s.userAgent}`}
+            slot="devices"
+            // (The list's own spacing is for a box of the administration.)
+            className="min-w-0"
+            render={(s) => (
+              <li key={s.id} data-session={s.id}>
+                <SettingsLine
+                  wide="title"
+                  title={nameOf(s)}
+                  value={s.current ? words.current : relativeTime(s.lastUsed)}
+                  panel={
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        {words.signedIn} {absoluteTime(s.created)}
+                        <br />
+                        {words.lastUsed} {absoluteTime(s.lastUsed)}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="self-start"
+                        aria-label={words.endFor(nameOf(s))}
+                        onClick={() => {
+                          setError('')
+                          setEnding(s)
+                        }}
+                      >
+                        <LogOut aria-hidden="true" />
+                        {words.end}
+                      </Button>
+                    </>
+                  }
+                />
+              </li>
+            )}
+          />
+        </SettingsBlock>
       )}
       {others > 0 && (
         <Button
@@ -127,6 +146,12 @@ export function SignedInDevices() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {asked === 'others' ? words.endOthersHelp(others) : asked?.current ? words.endThisHelp : words.endHelp}
+              {/* The exact times, which the row gives only roughly. */}
+              {asked && asked !== 'others' && (
+                <span className="mt-2 block">
+                  {words.signedIn} {absoluteTime(asked.created)} · {words.lastUsed} {absoluteTime(asked.lastUsed)}
+                </span>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

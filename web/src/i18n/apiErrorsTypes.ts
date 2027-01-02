@@ -33,12 +33,24 @@ export interface ErrorParams {
   notified?: string
   // How long to wait before asking again (Retry-After), as a phrase.
   wait?: string
+  // The most pages one change may cover (409 link_pages_limit).
+  max?: string
   // The seconds a restore is estimated to need (a restoring answer).
   eta?: string
   // The day something may be done again (409 username_change_limit).
   date?: string
   // The time something may be done again (409 move_cooldown).
   when?: string
+  // Why the server said no, where a code has several cases (409 remote_required).
+  reason?: string
+  // What a refusal is about where it is not the whole space: "assets" (409 remote_required).
+  about?: string
+  // How many files are over the limit (409 attachments_too_large).
+  count?: string
+  // Some of those files are only in old versions ("1").
+  inHistory?: string
+  // Another repository is at the address of the one meant.
+  replaced?: string
 }
 
 export type ErrorText = string | ((p: ErrorParams) => string)

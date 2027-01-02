@@ -8,6 +8,7 @@ import type { ConsentRec } from '@/api/fixtures/data/model'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
 import { oa } from '@/i18n/oauth'
+import { ttp } from '@/i18n/thirdParty'
 import ConsentPage from './ConsentPage'
 
 // The page an MCP client sends the person to, against the fixture server.
@@ -59,6 +60,7 @@ function startAuthorization(fx: FixtureServer, start: Start = {}): string {
       name: x.info.name,
       permissions: x.info.permissions,
       personal: x.info.personal,
+      canExport: x.info.canExport !== false,
     })),
     user: { id: fx.data.auth.users[0].id, name: MOCK_ADMIN.name },
   }
@@ -69,6 +71,20 @@ function startAuthorization(fx: FixtureServer, start: Start = {}): string {
 const answers = (to: string) => m!.fx.reply('POST', '/api/oauth/consent', { redirect: to })
 const ALLOWED = 'http://localhost:7777/callback?code=c0de&state=st4te&iss=https%3A%2F%2Fnotes.example.com'
 const DENIED = 'http://localhost:7777/callback?error=access_denied&state=st4te'
+
+// The policy of the site, as the server would hold it.
+const policy = (values: Record<string, unknown>, more?: (d: FixtureData) => void) => (d: FixtureData) => {
+  for (const [key, value] of Object.entries(values))
+    d.admin.settings.find((s) => s.key === key)!.site.value = value as never
+  more?.(d)
+}
+const openUnder = async (data: (d: FixtureData) => void) => {
+  m = await mount(routes, {
+    entries: (server) => [`/oauth/consent?req=${startAuthorization(server)}`],
+    signIn: true,
+    fixtures: { mode: 'accounts', data },
+  })
+}
 
 const open = async (start: Start = {}, entry?: string) => {
   m = await mount(routes, {
@@ -264,5 +280,92 @@ describe('the consent page', () => {
       expect(boxes().some((b) => b.checked)).toBe(true)
       expect(names().join()).not.toContain('Acme')
     })
+  })
+
+  it('shows a space the person may not export as not to be chosen, and says so when none is left', async () => {
+    m = await mount(routes, {
+      entries: (server) => {
+        const req = startAuthorization(server)
+        for (const s of server.data.auth.consents[req].spaces) s.canExport = false
+        return [`/oauth/consent?req=${req}`]
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+    })
+    await settle(() => boxes().length > 0, 'the page')
+    expect(boxes().every((b) => b.disabled && !b.checked)).toBe(true)
+    expect(text()).toContain(oa.consent.noExport)
+    expect(text()).toContain(oa.consent.noneExport)
+    expect(button(oa.consent.allow)!.disabled).toBe(true)
+  })
+
+  it('leaves a space that may not be exported out of what it sends, and names one refused since', async () => {
+    let kept = ''
+    let other = ''
+    m = await mount(routes, {
+      entries: (server) => {
+        const req = startAuthorization(server)
+        const spaces = server.data.auth.consents[req].spaces
+        kept = spaces[0].name
+        spaces.push({ ...spaces[0], id: 'closed', name: 'Closed', canExport: false })
+        other = spaces[0].id
+        return [`/oauth/consent?req=${req}`]
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+    })
+    await settle(() => boxes().length === 2, 'the page')
+    expect(boxes().map((b) => [b.disabled, b.checked])).toEqual([
+      [false, true],
+      [true, false],
+    ])
+    expect(text()).toContain(oa.consent.noExport)
+    expect(text()).not.toContain(oa.consent.noneExport)
+    m.fx.fail('POST', '/api/oauth/consent', 403, { code: 'export_forbidden', space: other })
+    await click(button(oa.consent.allow))
+    await settle(() => text().includes(oa.consent.notExportable(kept)), 'the refusal')
+    expect(decisions()[0].spaces).toEqual([other])
+    expect(leave).not.toHaveBeenCalled()
+  })
+
+  it('shows writing as not to be chosen, with the reason, and sends reading', async () => {
+    await openUnder(policy({ 'thirdParty.access': 'read', 'thirdParty.maxDays': 30 }))
+    await settle(() => boxes().length > 0, 'the page')
+    const write = document.querySelector<HTMLOptionElement>('#consent-access option[value="write"]')!
+    expect(write.disabled).toBe(true)
+    expect(text()).toContain(ttp.consent.reasons.third_party_read)
+    expect(text()).toContain(ttp.consent.lasts(30))
+    answers(ALLOWED)
+    await click(button(oa.consent.allow))
+    await settle(() => leave.mock.calls.length === 1, 'the way out')
+    expect(decisions()[0].access).toBe('read')
+  })
+
+  it('shows a space that takes no third-party apps, with the reason', async () => {
+    await openUnder((d) => void (d.area.spaceThirdParty[d.spaces[0]!.info.id] = 'off'))
+    await settle(() => boxes().length > 0, 'the page')
+    expect(boxes()[0]!.disabled).toBe(true)
+    expect(text()).toContain(ttp.consent.reasons.third_party_off)
+    expect(text()).toContain(ttp.consent.nothing)
+    expect(button(oa.consent.allow)!.disabled).toBe(true)
+  })
+
+  it('says in one sentence that an app is not allowed, and offers only the way back', async () => {
+    await openUnder(policy({ 'thirdParty.apps': { mode: 'listed', allow: [], block: [] } }))
+    await settle(() => text().includes(ttp.consent.notAllowed), 'the sentence')
+    // The heading says it too: it asks nothing.
+    const name = document.querySelector('h1')!.textContent!
+    expect(name).not.toContain('?')
+    expect(name).toBe(ttp.consent.cannot('Notes helper'))
+    expect(document.querySelector('h1')!.nextElementSibling!.textContent).toBe(ttp.consent.notAllowed)
+    expect(text().split(ttp.consent.notAllowed)).toHaveLength(2)
+    expect(boxes()).toHaveLength(0)
+    expect(document.querySelectorAll('select')).toHaveLength(0)
+    expect(button(oa.consent.allow)).toBeNull()
+    answers(DENIED)
+    await click(button(ttp.consent.back))
+    await settle(() => leave.mock.calls.length === 1, 'the way out')
+    expect(leave).toHaveBeenCalledWith(DENIED)
+    expect(decisions()[0]).toMatchObject({ approve: false })
   })
 })

@@ -4,25 +4,46 @@ export const storageZhCN: StorageMessages = {
   admin: {
     section: '存储',
     title: '存储',
-    intro:
-      '服务器磁盘的使用规则：空间是否必须跟随远端仓库、没有远端的空间的大小上限、闲置空间的副本何时清除。不在远端的内容永远不会被删除。',
+    intro: '不在远端的内容永远不会被删除。',
     loadFailed: '无法读取存储设置',
+    where: '存放位置',
+    unset: '未填写',
     save: '保存存储规则',
     saveFailed: '无法保存',
     git: (version, partial) =>
       `Git ${version}。${partial ? '支持部分克隆。' : '版本低于 2.44，不支持部分克隆；闲置空间的副本仍可清除。'}`,
     remotes: {
-      title: '远端仓库',
-      help: '跟随远端仓库的空间，其页面在远端另有一份，因此服务器可以清除本机的副本。',
-      require: '要求有远端',
-      requireOptions: { none: '不要求', any: '允许的主机上的任何仓库', provider: (name: string) => `仅限 ${name}` },
-      requireHelp: '选择仅限某个平台时，空间必须通过连接同步到该平台；须先在下方的「连接」中配置该平台。',
-      scope: '适用于',
-      scopeOptions: { new: '从现在起新建的空间', all: '所有空间' },
-      scopeHelp: '已有的空间设有宽限期，期满后才受此要求约束。',
+      title: '笔记和附件存放在哪里',
+      help: '站点强制时以站点为准，其次是组织的设置，否则由用户选择。',
+      require: '平台',
+      requireOptions: { any: '允许的主机上的任何仓库', provider: (name: string) => `仅限 ${name}` },
+      requireHelp:
+        '哪些仓库符合要求。选择仅限某个平台时，空间必须通过连接同步到该平台；须先在下方的「连接」中配置该平台。',
+      scope: '存放要求',
+      scopeOptions: {
+        off: '统一存放',
+        suggest: '推荐使用自己的仓库',
+        new: '新空间使用自己的仓库',
+        all: '所有空间使用自己的仓库',
+      },
+      scopeHelp: {
+        off: '空间由服务器统一存放；需要时仍可自行连接仓库。',
+        suggest: '先推荐连接自己的仓库，也可以跳过。',
+        new: '从现在起新建的空间须使用自己的仓库，已有空间保持原样。',
+        all: '已有空间也须在宽限期内改用自己的仓库。',
+      },
       graceDays: '宽限期（天）',
-      graceHelp: '要求生效后，已有空间连接远端的期限。超过期限后空间变为只读，不会删除任何内容。',
+      graceHelp: '被要求的空间连接仓库的期限。超过期限后空间变为只读，不会删除任何内容。',
       since: (when) => `当前的要求自 ${when} 起生效。`,
+      grace: '宽限期',
+      days: (n) => `${n} 天`,
+      unit: '天',
+      requireAny: '不限',
+      existing: '现有空间',
+      inGraceShort: (n) => `${n} 个在宽限期内`,
+      overdueShort: (n) => `${n} 个已过期限`,
+      exemptShort: (n) => `${n} 个例外`,
+      and: '，',
       affected: (inGrace, overdue, exempt) => `${inGrace} 个在宽限期内，${overdue} 个已过期限，${exempt} 个例外。`,
       overdueWarning: (n) => `按当前设置，将有 ${n} 个空间变为只读。`,
     },
@@ -30,12 +51,16 @@ export const storageZhCN: StorageMessages = {
       title: '允许的主机',
       help: '允许空间的远端仓库所在的主机，每行一个；* 表示任何主机。',
       label: '主机',
+      any: '任何主机',
+      more: (host, n) => `${host} 等 ${n} 个`,
       fromFlag: '服务器启动时指定了 --remote-host，以该参数为准。移除该参数后才能在此设置。',
       invalid: '至少填写一个主机名，不要包含协议和路径。',
     },
     local: {
       title: '没有远端的空间',
       help: '仅存在于本服务器上的空间，其页面没有其他副本，因此不会被清除，只能限制大小。',
+      max: '最大尺寸',
+      none: '不限制',
       maxBytes: '最大尺寸（MiB）',
       maxHelp: '上传或导入导致此类空间超出该上限时会被拒绝；保存文字不会被拒绝。留空表示不限制，最小值为 1 MiB。',
       invalid: '请填写整数 MiB（至少 1），或留空。',
@@ -48,7 +73,7 @@ export const storageZhCN: StorageMessages = {
     },
     assets: {
       title: '附件仓库',
-      help: '附件存放在名为 <名字>-assets 的第二个仓库中，使空间自己的仓库保持较小。存放位置（默认或强制）在「设置」的 storage.assets 中设置。',
+      help: '附件存放在名为 <名字>-assets 的第二个仓库中，使空间自己的仓库保持较小。存放位置（默认或强制）在「存储与同步 → 设置」的「附件放在哪里」中设置。',
       ownExemptTitle: '放在自己存储上的空间不受此限制',
       ownExemptHelp:
         '开启（默认）：所有者把空间放在自己的存储位置上时，不受站点对附件位置的规则约束，由所有者自行决定。关闭：站点的默认值或锁定对这些空间同样有效。站点可以对每个组织分别允许、限制或锁定。',
@@ -57,8 +82,10 @@ export const storageZhCN: StorageMessages = {
     errors: {
       failed: '无法保存设置。',
       codes: {
-        provider_not_configured: '服务器尚未配置该平台，不能要求使用它。请先在下方的「连接」中配置。',
-        conflict: '当前无法修改此设置。',
+        provider_not_configured:
+          '尚未配置任何平台，或所选平台尚未配置，不能要求使用自己的仓库。请先在下方的「连接」中配置。',
+        conflict:
+          '存储位置的设置没有保留可放自己仓库的位置，不能要求使用自己的仓库。请先在「存储与同步 → 设置」中放开。',
       },
     },
   },
@@ -86,6 +113,7 @@ export const storageZhCN: StorageMessages = {
     lastUsed: (when) => `最近使用 ${when}`,
     neverUsed: '从未使用',
     sizes: (clone, index) => `克隆 ${clone}，索引 ${index}`,
+    assetsOnDisk: '附件保存在 PetalBook 服务器上',
     assetsIn: (cached) => `附件存放在独立仓库中，已缓存 ${cached}`,
     pinned: '常驻',
     exempt: '例外',
@@ -154,11 +182,22 @@ export const storageZhCN: StorageMessages = {
   assets: {
     title: '附件',
     // Where they are, in the row of the settings.
-    where: { space: '随笔记存放', repository: '单独的仓库', bucket: '站点的存储桶' },
+    where: {
+      space: '随笔记存放',
+      repository: '单独的仓库',
+      bucket: '站点的存储桶',
+      disk: 'PetalBook 服务器',
+      other: '单独存放',
+    },
+    removed: '可恢复的附件',
+    removedSize: (files: number, size: string) => `${files} 个，${size}`,
+    notCounted: '不计入用量',
     moving: '正在迁移',
     unread: '无法读取',
     progressLabel: '附件迁移进度',
-    onServer: '空间存放在本服务器时，附件随笔记存放。连接自己的仓库后，可以将附件单独存放。',
+    onServer: '将空间连接到自己的仓库后，可以将附件存放在单独的仓库中。',
+    introDisk:
+      '此空间的附件保存在 PetalBook 服务器上。连接第二个 Git 仓库后，附件将自动迁移至该仓库。迁移期间空间可正常使用，页面中的链接不变。',
     intro:
       '将此空间的附件存放在第二个 Git 仓库中。空间自己的仓库只保存文字，因此保持较小；附件在被打开时才取回，并存入有大小上限的缓存。页面中的链接不变。',
     address: '仓库地址',
@@ -169,7 +208,7 @@ export const storageZhCN: StorageMessages = {
     connectFailed: '无法连接附件仓库',
     disconnect: '断开',
     disconnectTitle: '断开附件仓库？',
-    disconnectHelp: '只有尚无附件存入该仓库时才能断开。空间继续将附件存放在自己的仓库中。',
+    disconnectHelp: '仅当附件仓库中尚无附件，或附件均已迁回时，才能断开。断开后，附件仍保存在当前位置。',
     disconnected: '已断开。',
     disconnectFailed: '无法断开',
     state: { ok: '可连接', offline: '无法连接', rewritten: '历史被改写', error: '需要处理' },
@@ -178,6 +217,8 @@ export const storageZhCN: StorageMessages = {
     move: '迁移现有附件',
     moveHelp:
       '将 assets/ 中的文件复制到附件仓库，确认全部复制完成后，再从空间的仓库中移除 assets/（历史记录中仍保留）。迁移期间空间可正常使用。',
+    moveHelpDisk:
+      '将附件从 PetalBook 服务器复制到附件仓库，确认全部复制完成后，再从服务器上移除。迁移期间空间可正常使用。',
     moveStart: '迁移附件',
     moveStarted: '正在迁移附件。',
     moveFailed: '无法开始迁移',
@@ -185,28 +226,31 @@ export const storageZhCN: StorageMessages = {
     progress: (done, total) => `${done} / ${total} 个文件`,
     states: {
       copying: '正在复制到附件仓库',
-      switching: '正在从空间的仓库中移出附件',
+      switching: '正在切换到附件仓库',
       done: '迁移完成',
       failed: '迁移失败',
     },
     statesBack: {
-      copying: '正在复制到空间的仓库',
-      switching: '正在切换到空间的仓库',
+      copying: '正在复制到 PetalBook 服务器',
+      switching: '正在切换到 PetalBook 服务器',
       done: '已迁回',
       failed: '迁回失败',
     },
-    moveBack: '将附件迁回空间',
+    // Waiting for the platform or the network; it goes on by itself.
+    waiting: (when: string) => `暂时无法访问仓库，将于 ${when} 自动继续`,
+    waitingSoon: '暂时无法访问仓库，稍后自动继续',
+    moveBack: '将附件迁回 PetalBook 服务器',
     moveBackHelp:
-      '将附件仓库中的文件复制到空间仓库的 assets/ 中，之后空间从该处读取附件。附件仓库保持连接且内容不变，直到你将其断开。迁移期间空间可正常使用。',
+      '将附件仓库中的文件复制到 PetalBook 服务器，之后空间从服务器读取附件。附件仓库保持连接且内容不变，直到将其断开。迁移期间空间可正常使用。',
     moveBackStart: '迁回附件',
-    moveBackStarted: '正在将附件迁回空间。',
+    moveBackStarted: '正在迁回附件。',
     moveBackFailed: '无法开始迁回',
     // Counted apart from the moves of the space itself.
     cooldown: (when: string) => `附件近期已迁移过，请在 ${when} 之后再行迁移。`,
-    moveBackTitle: '将附件迁回空间？',
-    moveBackConfirmHelp: '空间的仓库将增大相当于附件的大小，与迁出之前一样。附件仓库中不会删除任何内容。',
-    moveBackNothing: '附件仓库中没有可迁回的附件。',
-    moveBackDone: '附件已迁回空间。现在可以断开附件仓库。',
+    moveBackTitle: '将附件迁回 PetalBook 服务器？',
+    moveBackConfirmHelp: '附件将占用服务器的存储空间，并计入用量。附件仓库中不会删除任何内容。',
+    moveBackNothing: '没有可迁回的附件。',
+    moveBackDone: '附件已迁回 PetalBook 服务器。现在可以断开附件仓库。',
     moveBackCancel: '取消',
     retry: '重试',
     large: {
@@ -250,6 +294,8 @@ export const storageZhCN: StorageMessages = {
         done: '已迁回',
         failed: '迁回失败',
       },
+      back: '将附件迁回空间',
+      backTitle: '将附件迁回空间？',
       backHelp:
         '将存储桶中的文件复制到空间仓库的 assets/ 中，之后空间从该处读取附件。存储桶内容保持不变。迁移期间空间可正常使用。',
       backConfirmHelp: '空间的仓库将增大相当于附件的大小，与迁出之前一样。存储桶中不会删除任何内容。',
@@ -258,16 +304,13 @@ export const storageZhCN: StorageMessages = {
     },
   },
   notice: {
-    graceTitle: '此空间需要连接远端仓库',
-    graceHelp: (when) =>
-      `服务器要求每个空间跟随一个远端仓库。此空间的期限为 ${when}，之后将变为只读（不会删除任何内容）。`,
-    overdueTitle: '此空间当前为只读',
-    overdueHelp: (when) =>
-      `它应当在 ${when} 前连接远端仓库。当前可以阅读和搜索，草稿也照常保存；连接远端仓库后即可再次修改。`,
-    providerHelp: (name: string) => `要同步到 ${name}。`,
-    connect: '连接远端',
+    grace: (day) => `${day}前连接仓库，否则只读。`,
+    overdue: '已只读，连接仓库后可修改。',
+    // For who may not connect it.
+    graceAsk: (day) => `请所有者在 ${day}前连接仓库，否则只读。`,
+    overdueAsk: '已只读，请联系所有者连接仓库。',
+    connect: '连接',
     dismiss: '收起',
-    personalConnect: '请先连接你的账号，再为你的笔记创建私有存放位置。',
   },
   // The space a member opens while it is archived or being restored.
   restoring: {

@@ -68,7 +68,7 @@ it('no answer does not count as yes', () => {
 it('finds each way it was written', () => {
   const wrong = [
     'const siteEmail = open.data?.pages[0]?.emailAllowed ?? true',
-    "const tokensOn = data?.features['features.tokens'] !== false",
+    "const tokensOn = data?.features['tokens.access'] !== false",
     'const canServer = !modes || modes.allowed.includes(x)',
     'const invite = members.data?.adding ?? { mail: true, registration: true }',
   ]

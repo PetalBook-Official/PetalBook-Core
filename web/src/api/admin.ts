@@ -23,13 +23,12 @@ import { HOME_TENANT, keepMadeFor, runInTenant } from '@/lib/currentTenant'
 import {
   dailyOf,
   K,
-  machineOf,
   securityOf,
   storageOf,
   storageWrites,
+  type StorageStep,
   pressureSettingsOf,
   pressureWrites,
-  type SettingStep,
 } from './settingsFold'
 import type {
   ReportChange,
@@ -39,6 +38,7 @@ import type {
   ReportList,
   ReportsClose,
   ReportState,
+  SessionInfo,
   SessionUser,
   FeedbackDetail,
   FeedbackList,
@@ -58,6 +58,9 @@ import type {
   AdminSpace,
   CacheState,
   PutAdminStorage,
+  PutStorageRules,
+  StoragePreview,
+  StoragePreviewParams,
   StoragePressure,
   TenantStorageUsage,
   TermsCounts,
@@ -139,6 +142,7 @@ import type {
   LinesFormat,
   Role,
   ServerStatus,
+  ServerWork,
   SpaceSize,
   User,
   UsersPage,
@@ -151,8 +155,6 @@ import type {
   ProviderTestResult,
   PersonMemberships,
   PersonSession,
-  AdminGrantList,
-  AdminTokenList,
   AdminGitHub,
   ClearedRule,
   Plan,
@@ -322,6 +324,7 @@ export const adminApi = {
     if (params.owner) q.set('owner', params.owner)
     if (params.remote) q.set('remote', params.remote)
     if (params.deadline) q.set('deadline', params.deadline)
+    if (params.missing) q.set('missing', params.missing)
     if (params.pinned) q.set('pinned', '1')
     if (params.exempt) q.set('exempt', '1')
     if (params.idleDays) q.set('idleDays', String(params.idleDays))
@@ -330,6 +333,19 @@ export const adminApi = {
   },
   // The site's storage policy (docs/api.md, "Server storage").
   adminStorage: (signal?: AbortSignal) => request<AdminStorageBody>('/admin/storage', { signal }),
+  // The levels and days of notes and attachments, all or nothing; a refusal names its `key`.
+  putStorageRules: (input: PutStorageRules) =>
+    request<AdminStorageBody>('/admin/storage/rules', { method: 'PUT', body: input }),
+  // What a change of the policy would do, without making it (site administrators).
+  storagePreview: (p: StoragePreviewParams, signal?: AbortSignal) => {
+    const q = new URLSearchParams({ level: p.level })
+    if (p.require) q.set('require', p.require)
+    if (p.graceDays !== undefined) q.set('graceDays', String(p.graceDays))
+    if (p.assetsSeparate !== undefined) q.set('assetsSeparate', String(p.assetsSeparate))
+    if (p.assetsLevel) q.set('assetsLevel', p.assetsLevel)
+    if (p.assetsGraceDays !== undefined) q.set('assetsGraceDays', String(p.assetsGraceDays))
+    return request<{ preview: StoragePreview }>(`/admin/storage?${q}`, { signal })
+  },
   // The pressure controller's state: site administrators only, computed once a minute by the server.
   storagePressure: (signal?: AbortSignal) => request<StoragePressure>('/admin/storage/pressure', { signal }),
   // A tenant's own storage usage and waits (docs/api.md, "Waits people see"): its administrators and site administrators.
@@ -426,6 +442,7 @@ export const adminApi = {
   adminDeleteSpace: (id: string, reason = '') =>
     request<RecycleItem>(`/admin/spaces/${enc(id)}`, { method: 'DELETE', body: reason ? { reason } : {} }),
   adminStatus: (signal?: AbortSignal) => request<ServerStatus>('/admin/status', { signal }),
+  serverWork: (signal?: AbortSignal) => request<ServerWork>('/admin/status/work', { signal }),
   dashboard: (signal?: AbortSignal) => request<Dashboard>('/admin/dashboard', { signal }),
 
   // --- usage (3.3): people by bytes, in the caller's scope; a site administrator may narrow to one tenant ---
@@ -641,7 +658,7 @@ export const adminApi = {
   // `notify`: for legal.version only, mails everyone the layer applies to a link-free notice once.
   putSiteSetting: (
     key: string,
-    input: { value?: unknown; lower?: SettingLower | null; confirm?: string; notify?: boolean },
+    input: { value?: unknown; base?: unknown; lower?: SettingLower | null; confirm?: string; notify?: boolean },
   ) => request<SiteSetting>(`/admin/settings/${enc(key)}`, { method: 'PUT', body: input }),
   // How many of the layer the request acts in have agreed to its terms version (docs/api.md, "Agreeing again to
   // changed terms"): the site's layer for the console across the site, the organization's in an organization's.
@@ -653,6 +670,8 @@ export const adminApi = {
     key: string,
     input: {
       value?: unknown
+      // thirdParty.apps: the document of the layer the value was made from.
+      base?: unknown
       lower?: SettingLower | null
       siteLock?: boolean
       siteRule?: RuleWrite | null
@@ -816,24 +835,6 @@ export const adminApi = {
     const q = new URLSearchParams({ from: range.from, to: range.to, format: range.format })
     return `${API_BASE}/admin/tenants/${enc(tenant)}/usage/export?${q.toString()}`
   },
-
-  // --- machine access: API tokens ---
-  adminTokens: (params: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) => {
-    const q = new URLSearchParams()
-    if (params.cursor) q.set('cursor', params.cursor)
-    if (params.limit) q.set('limit', String(params.limit))
-    const qs = q.toString()
-    return request<AdminTokenList>(`/admin/tokens${qs ? `?${qs}` : ''}`, { signal })
-  },
-  adminRevokeToken: (id: string) => request<void>(`/admin/tokens/${enc(id)}`, { method: 'DELETE' }),
-  adminGrants: (params: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) => {
-    const q = new URLSearchParams()
-    if (params.cursor) q.set('cursor', params.cursor)
-    if (params.limit) q.set('limit', String(params.limit))
-    const qs = q.toString()
-    return request<AdminGrantList>(`/admin/grants${qs ? `?${qs}` : ''}`, { signal })
-  },
-  adminRevokeGrant: (id: string) => request<void>(`/admin/grants/${enc(id)}`, { method: 'DELETE' }),
 
   // --- the daily text of the whole server ---
   daily: (signal?: AbortSignal) => request<AdminDailyBody>('/admin/daily', { signal }),
@@ -1386,6 +1387,7 @@ export function usePutSetting() {
       tenant?: string
       key: string
       value?: unknown
+      base?: unknown
       lower?: SettingLower | null
       siteLock?: boolean
       siteRule?: RuleWrite | null
@@ -1403,6 +1405,8 @@ export function usePutSetting() {
     onSuccess: (_answer, { tenant, key }) =>
       Promise.all([
         ...(key.startsWith('sharing.') ? sharingChanged(qc, tenant) : []),
+        // The provisioning page reads its switch from its own route.
+        ...(key === 'features.scim' && tenant ? [qc.invalidateQueries({ queryKey: keys.scim(tenant) })] : []),
         qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
         // A quota rule moves the totals the tenant shows, and what it is over.
         qc.invalidateQueries({ queryKey: keys.tenants }),
@@ -1804,9 +1808,15 @@ export const CREDENTIALS = 'captcha.credentials'
 export const failedKey = (e: unknown): string | undefined =>
   typeof e === 'object' && e !== null ? failedAt.get(e) : undefined
 
-// One step of a write: a setting, or (on the security page) the captcha's credentials.
-export type SecurityStep = SettingStep | { credentials: CaptchaCredentials }
+// One step of a write: a setting, the storage rules, or (on the security page) the captcha's credentials.
+export type SecurityStep = StorageStep | { credentials: CaptchaCredentials }
 const isCredentials = (s: SecurityStep): s is { credentials: CaptchaCredentials } => 'credentials' in s
+
+// The key a refusal of the storage rules names.
+const refusedKey = (e: unknown): string | undefined => {
+  const key = e instanceof ApiError ? (e.body as { key?: unknown } | undefined)?.key : undefined
+  return typeof key === 'string' ? key : undefined
+}
 
 // The steps, one after the other: the first one the server refuses stops the rest, and its error is the answer. What
 // was written before it stays written. Whatever happens, the pages read again.
@@ -1816,9 +1826,11 @@ export async function writeSettingSteps(steps: SecurityStep[]): Promise<void> {
   for (const step of steps) {
     try {
       if (isCredentials(step)) await madeFor(() => adminApi.putSecurity(step.credentials))
+      else if ('rules' in step) await madeFor(() => adminApi.putStorageRules(step.rules))
       else await madeFor(() => adminApi.putSiteSetting(step.key, { value: step.value }))
     } catch (e) {
-      if (typeof e === 'object' && e !== null) failedAt.set(e, isCredentials(step) ? CREDENTIALS : step.key)
+      const key = isCredentials(step) ? CREDENTIALS : 'rules' in step ? refusedKey(e) : step.key
+      if (typeof e === 'object' && e !== null && key) failedAt.set(e, key)
       throw e
     }
   }
@@ -1868,6 +1880,26 @@ export function useAdminStatus(enabled = true, staleTime = 5_000) {
   })
 }
 
+// The queues and the work of the server, read again every ten seconds while the page is visible. A server from before it
+// answers 404: that is no error, there is nothing to show.
+export function useServerWork() {
+  return useQuery({
+    queryKey: keys.serverWork,
+    queryFn: ({ signal }) =>
+      adminApi.serverWork(signal).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      }),
+    staleTime: 5_000,
+    // Nor is it asked again of a server that says this person may not see it.
+    refetchInterval: (q) =>
+      q.state.data === null || (q.state.error instanceof ApiError && [401, 403].includes(q.state.error.status))
+        ? false
+        : 10_000,
+    refetchIntervalInBackground: false,
+  })
+}
+
 // What an administrator does to a space changes the administration's list, and
 // what the members see of it (the space list: a marker, a new owner, gone).
 function useAdminSpaceChanged() {
@@ -1908,6 +1940,13 @@ export function useTransferSpace() {
   const changed = useAdminSpaceChanged()
   return useMutation({
     mutationFn: ({ id, userId }: { id: string; userId: string }) => adminApi.adminTransferSpace(id, userId),
+    onSuccess: (_r, { id }) => changed(id),
+  })
+}
+export function useTakeOverSpace() {
+  const changed = useAdminSpaceChanged()
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => adminApi.adminTakeOverSpace(id, reason),
     onSuccess: (_r, { id }) => changed(id),
   })
 }
@@ -2321,47 +2360,6 @@ export function auditQuery(f: Partial<AuditFilters>): URLSearchParams {
   return q
 }
 
-// --- machine access ------------------------------------------------------------------
-
-// Whether API tokens and MCP are on for the site (features.tokens, features.mcp); a tenant may switch them off for itself.
-export function useMachineAccess(enabled = true) {
-  return useQuery({
-    queryKey: keys.siteSettings,
-    queryFn: ({ signal }) => adminApi.siteSettings(signal),
-    enabled,
-    staleTime: 10_000,
-    select: (d) => machineOf(d.settings),
-  })
-}
-
-export const ADMIN_TOKENS_PAGE = 50
-
-// Every person's tokens, a cursor page at a time.
-export function useAdminTokens(enabled = true) {
-  return useInfiniteQuery({
-    queryKey: keys.adminTokens,
-    initialPageParam: '',
-    queryFn: ({ pageParam, signal }) =>
-      adminApi.adminTokens({ cursor: pageParam || undefined, limit: ADMIN_TOKENS_PAGE }, signal),
-    getNextPageParam: (last) => last.next || undefined,
-    enabled,
-    staleTime: 15_000,
-  })
-}
-
-// Every person's OAuth grants, a cursor page at a time.
-export function useAdminGrants(enabled = true) {
-  return useInfiniteQuery({
-    queryKey: keys.adminGrants,
-    initialPageParam: '',
-    queryFn: ({ pageParam, signal }) =>
-      adminApi.adminGrants({ cursor: pageParam || undefined, limit: ADMIN_TOKENS_PAGE }, signal),
-    getNextPageParam: (last) => last.next || undefined,
-    enabled,
-    staleTime: 15_000,
-  })
-}
-
 // --- the hosts of GitLab and Gitea ---------------------------------------------------
 
 // Every provider the server has, with its counts; the cards of the hosts are made from it.
@@ -2510,6 +2508,17 @@ export function useOrgGitHubProviders(enabled = true) {
 
 // --- server storage (docs/api.md, "Server storage") ---
 
+// Asked only while there is something to show (`params`), and afresh each time: what a change does is only true now.
+export function useStoragePreview(params: StoragePreviewParams | null) {
+  return useQuery({
+    queryKey: [...keys.adminStorage, 'preview', JSON.stringify(params)],
+    queryFn: async ({ signal }) => (await adminApi.storagePreview(params!, signal)).preview,
+    enabled: params !== null,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
 // What is measured and derived (the summary, what the requirement asks of spaces); a tenant administrator reads it too.
 export function useAdminStorage(enabled = true) {
   return useQuery({
@@ -2657,20 +2666,27 @@ export const consoleScopesQuery = {
 const isElsewhere = (user: SessionUser | null | undefined): boolean =>
   user?.tenants?.some((x) => x.id !== user.current && x.state === 'active') ?? true
 
-// Whether the person has a console: they administer something in their own tenant (known from the session), or the
-// server lists a place they administer, which it is asked only of who is in another tenant as well (a member of one may
-// administer another through a role; it refuses who administers nothing, and nobody holds a role where they are no
-// member). `pending` while that is asked; `retry` and `error` where it could not be read (asked for
-// again, the failure stays until there is an answer).
+// In a session of an app nothing leads to the administration (docs/design/apps.md §6.5), and none is known of while
+// there is no session yet. The session alone says it.
+export const noConsoleIn = (session: SessionInfo | undefined): boolean => !session || session.client === 'app'
+export const useNoConsole = (): boolean => noConsoleIn(useSession().data)
+
+// Whether the person has a console: never where there is none (noConsoleIn). Else they administer something in their
+// own tenant (known from the session), or the server lists a place they administer, which it is asked only of who is in
+// another tenant as well (a member of one may administer another through a role; it refuses who administers nothing, and
+// nobody holds a role where they are no member). `pending` while that is asked; `retry` and `error` where it could not be
+// read (asked for again, the failure stays until there is an answer).
 export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void; error?: unknown } {
   const session = useSession().data
+  const none = noConsoleIn(session)
   const own = administers(session?.user)
   const elsewhere = isElsewhere(session?.user)
   const q = useQuery({
     ...consoleScopesQuery,
-    enabled: session?.mode === 'accounts' && !!session.user && !own && elsewhere,
+    enabled: !none && session?.mode === 'accounts' && !!session.user && !own && elsewhere,
   })
   const failed = !own && q.data === undefined && q.errorUpdateCount > 0
+  if (none) return { open: false, pending: false }
   return {
     open: own || (q.data?.length ?? 0) > 0,
     pending: !own && !failed && q.isPending && q.fetchStatus !== 'idle',

@@ -10,7 +10,7 @@ import { tg } from '@/i18n/groups'
 import { tgd } from '@/i18n/guide'
 import { tsec } from '@/i18n/security'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { pressSave } from '@/testing/settingsPage'
+import { pressSave, revealSetting } from '@/testing/settingsPage'
 import { addProvider, addTenant, ownRule, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -100,7 +100,9 @@ describe("an organization's own single sign-on", () => {
     // a note says so and leads to the settings.
     const note = form.querySelector<HTMLElement>('[data-slot="registration-note"]')!
     expect(note.textContent).toContain(tp.registrationNote)
-    expect(note.querySelector('a')!.getAttribute('href')).toBe(`/admin/t/${tenant}/settings`)
+    expect(note.querySelector('a')!.getAttribute('href')).toBe(
+      `/admin/t/${tenant}/users/settings?setting=registration.mode`,
+    )
     const field = (label: string) =>
       [...form.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))!.control as HTMLInputElement
     await type(field(tp.slug), 'acme-sso')
@@ -185,13 +187,13 @@ describe("an organization's own single sign-on", () => {
 
   it('switching features.ownSso off while a tenant has providers shows them and asks for the count first', async () => {
     await open(
-      () => '/admin/settings',
+      () => '/admin/tenants/settings',
       (d, id) => {
         orgProvider(d, id, 'acme-sso', 'Acme SSO')
       },
     )
     const row = () => document.querySelector<HTMLElement>('[data-slot="setting-row"][data-key="features.ownSso"]')
-    await settle(() => row() !== null, 'the row')
+    await revealSetting('features.ownSso')
     await click(row()!.querySelector<HTMLButtonElement>('[role="switch"]')!)
     await pressSave()
     await settle(() => dialog()?.querySelector('[data-slot="plan-line"]') != null, 'the preview')

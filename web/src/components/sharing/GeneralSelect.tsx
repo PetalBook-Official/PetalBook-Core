@@ -16,7 +16,7 @@ import {
 import { Reveal, Swap } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
-import { LEVELS, startAt, STEPS, stepOf } from './general'
+import { LEVELS, startAt, STEPS, stepOf, type Step } from './general'
 
 export interface Choice {
   value: string
@@ -126,6 +126,7 @@ export function GeneralSelect({
   org,
   why,
   hideRefused = false,
+  steps = STEPS,
   onChange,
   busy = false,
   describedBy,
@@ -137,6 +138,8 @@ export function GeneralSelect({
   why: (g: GeneralAccess) => string | undefined
   // Leaves out what cannot be chosen, in place of saying why.
   hideRefused?: boolean
+  // The steps there are here: a space without an organization has no such step.
+  steps?: readonly Step[]
   onChange: (g: GeneralAccess) => void
   busy?: boolean
   describedBy?: string
@@ -147,16 +150,17 @@ export function GeneralSelect({
   const start = (who: GeneralAccess['who']) => (who === value.who ? value : startAt(who, value, can))
   const shown = (c: Choice) => !hideRefused || c.why === undefined
   const step = stepOf(value.who)
-  const who: Choice[] = STEPS.map((s) => ({
+  const who: Choice[] = steps.map((s) => ({
     value: s.who,
     icon: s.icon,
     name: s.name(org),
-    about: s.about,
+    about: s.about(org),
     why: why(startAt(s.who, value, can)),
   }))
   const what: Choice[] = step.levels.map((access) => ({
     value: access,
     ...LEVELS[access],
+    ...(step.levelAbout && { about: step.levelAbout(access) }),
     why: why({ who: value.who, access }),
   }))
   const both = what.length > 0
@@ -198,7 +202,7 @@ export function GeneralSelect({
         </Reveal>
       </div>
       <Swap on={value.who}>
-        <span className="block text-xs break-words text-muted-foreground">{step.about}</span>
+        <span className="block text-xs break-words text-muted-foreground">{step.about(org)}</span>
       </Swap>
     </div>
   )

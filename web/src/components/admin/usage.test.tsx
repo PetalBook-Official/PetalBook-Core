@@ -10,7 +10,7 @@ import { tt } from '@/i18n/tenants'
 import { tu } from '@/i18n/usage'
 import { click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
 import { addPerson, addTenant, asTenantAdmin, measured, setting, tenancyOn } from '@/testing/adminScene'
-import { saveBar, savePage } from '@/testing/settingsPage'
+import { saveBar, savePage, openLine } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's Usage page, the limits on a user, and the usage of a tenant, against the fixture server. Which people are over a limit, and what a tenant uses, are what the server
@@ -82,6 +82,7 @@ describe('the Usage page', () => {
     expect(people()[1].textContent).toContain('名 amy')
     expect(personRow('名 cat').textContent).toContain(tu.neverMeasured)
     expect(personRow('名 bob').textContent).not.toContain(tu.neverMeasured)
+    expect(personRow('名 bob').querySelector('[data-slot="person-measured"]')).not.toBeNull()
     // The default limit on spaces is shown against each count; disk and pages have none.
     expect(personRow('名 bob').querySelector('[data-quota="spaces"]')!.textContent).toContain('1 / 3')
     expect(personRow('名 bob').querySelector('[data-quota="bytes"]')!.textContent).not.toContain('/')
@@ -237,6 +238,13 @@ describe('the Usage page', () => {
     await settle(() => people().length > 0, 'the people')
     expect(document.querySelector('[data-slot="tenant-usage"]')).toBeNull()
     expect(document.querySelector('#usage-tenant')).toBeNull()
+    // A person's own limits are the site's administrators' to change.
+    expect(document.querySelectorAll('[data-slot="people-usage"] button')).toHaveLength(0)
+    expect(text()).toContain(tu.admin.peopleHelp)
+    expect(text()).not.toContain(tu.admin.peopleHelpEdit)
+    // Nor when each was measured: the server leaves it out.
+    expect(document.querySelector('[data-slot="person-measured"]')).toBeNull()
+    expect(text()).not.toContain(tu.neverMeasured)
   })
 })
 
@@ -283,13 +291,8 @@ describe('limits on a user, and the usage of a tenant', () => {
     expect(users.users.find((u) => u.username === 'amy')!.quota.bytes).toBe(exact)
   })
 
-  it('says what a refusal means: only a site administrator goes above the tenant', async () => {
-    await open('users', (d) => {
-      const amy = addPerson(d, 'amy')
-      asTenantAdmin(d)
-      return `/admin/user/${amy.id}`
-    })
-    // The server refuses a limit above the tenant's to a tenant administrator.
+  it('says what a refusal means', async () => {
+    await open('users', (d) => `/admin/user/${addPerson(d, 'amy').id}`)
     m!.fx.fail('PATCH', '/api/users/:id', 403, { code: 'forbidden' })
     await settle(() => document.querySelector('[data-slot="own-limits"]') !== null, 'the limits form')
     await type(document.querySelectorAll<HTMLInputElement>('[data-slot="own-limits"] input')[0], '9')
@@ -367,24 +370,37 @@ describe('the quotas on the Settings page', () => {
     ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
   ]
 
+  const line = (key: string) => rows(key)[0]!
+  const ready = () => settle(() => rows('quota.spacesPerPerson').length === 1, 'the quota rows')
+
   it('has the three limits on the site layer and the tenant layer, named in words', async () => {
-    // An organization is picked: the default organization (the administrator's own) has no layer of its own.
-    await open('settings/limits?tenant=01TNOURSXX', (d) => void addTenant(d, 'ours', 'Ours'))
-    await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
-    for (const key of ['quota.spacesPerPerson', 'quota.bytesPerPerson', 'quota.pagesPerPerson']) {
-      expect(rows(key)).toHaveLength(2)
-      expect(rows(key)[0].textContent).toContain((tt.settings.names as Record<string, string>)[key])
+    const keys = ['quota.spacesPerPerson', 'quota.bytesPerPerson', 'quota.pagesPerPerson']
+    const named = () => {
+      for (const key of keys) {
+        expect(rows(key)).toHaveLength(1)
+        expect(line(key).textContent).toContain((tt.settings.names as Record<string, string>)[key])
+      }
     }
+    // An organization is picked: the default organization (the administrator's own) has no layer of its own.
+    await open('tenants/01TNOURSXX/settings?group=users', (d) => void addTenant(d, 'ours', 'Ours'))
+    await ready()
+    named()
+    await m!.unmount()
+    await open('users/settings', (d) => void addTenant(d, 'ours', 'Ours'))
+    await ready()
+    named()
     // The site's value of the number of spaces is the default 3; disk and pages are not limited.
-    expect(rows('quota.spacesPerPerson')[0].querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('3')
-    expect(
-      rows('quota.bytesPerPerson')[0].querySelector<HTMLInputElement>('[data-slot="size-input"] input')!.value,
-    ).toBe('')
+    await openLine('site:quota.spacesPerPerson')
+    const picked = (key: string) =>
+      line(key).querySelector('[role="radio"][aria-checked="true"]')!.getAttribute('data-value')
+    expect(picked('quota.spacesPerPerson')).toBe('3')
+    await openLine('site:quota.bytesPerPerson')
+    expect(picked('quota.bytesPerPerson')).toBe('null')
   })
 
   it('--max-spaces makes the site value of the number of spaces read only, and says so', async () => {
     await open(
-      'settings/limits?tenant=01TNOURSXX',
+      'users/settings',
       (d) => void addTenant(d, 'ours', 'Ours'),
       (d) => {
         const s = setting(d, 'quota.spacesPerPerson')
@@ -392,8 +408,9 @@ describe('the quotas on the Settings page', () => {
         s.site.fromFlag = true
       },
     )
-    await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
-    const site = rows('quota.spacesPerPerson')[0]
+    await ready()
+    await openLine('site:quota.spacesPerPerson')
+    const site = line('quota.spacesPerPerson')
     expect(site.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('7')
     expect(site.querySelector<HTMLInputElement>('input[type="number"]')!.disabled).toBe(true)
     expect(site.textContent).toContain(tt.settings.fromFlag)

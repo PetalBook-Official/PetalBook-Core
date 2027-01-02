@@ -11,13 +11,14 @@
 // paragraph of its own, which splits the text where it goes: the editor shows a
 // picture as a block, and in Markdown it is one only alone in its paragraph.
 //
+// However a file was chosen (either picker, a paste, a drop), a picture goes in as a picture and any other as a link.
 // What counts as an image is what a browser can show (PNG, JPEG, GIF, WebP,
 // AVIF, SVG, BMP, ICO). A TIFF photo is a file: a link, not a broken picture.
 // A HEIC photo put in as a picture is made a JPEG (docs/api.md, "Which types
 // may be attached").
 
 import { Extension, type Editor } from '@tiptap/core'
-import { Fragment, type ResolvedPos } from '@tiptap/pm/model'
+import { Fragment, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ApiError } from '@/api/client'
@@ -42,7 +43,9 @@ import { allowedByRefusal } from '@/lib/refusedTypes'
 import { allows, extOf } from '@/lib/fileTypes'
 import { typeWords } from '@/lib/typeWords'
 import { t } from '@/i18n'
+import { docToMarkdown, type DocJSON } from '@/markdown'
 import { clipboardMeansFiles, escapeLabel, imageMarkdown, isImageFile, isImagePath, stemOf } from '@/lib/imageFiles'
+import { patiently } from '@/lib/patiently'
 
 // Refusals whose text names the file, or is about no single one: said as they are.
 const SAID_WHOLE = new Set(['temporarily_unavailable', 'file_type_not_allowed', 'file_content_mismatch'])
@@ -65,6 +68,8 @@ export interface PageFilesOptions {
   // The server refused a type that the rule here let through: it takes these.
   onTypesRefused?: (allowed: string[]) => void
   upload: (file: Blob, name: string) => Promise<UploadedAsset>
+  // Where nobody may add a file: what is said instead.
+  noFiles?: string
   // The "upload originals" preference, read for every file.
   getOriginal: () => boolean
   // `error` is what refused the upload, for a message that offers more than text (a link for a site administrator).
@@ -77,12 +82,6 @@ export interface PageFilesOptions {
   afterInsert?: (markdown: string) => void
   codec?: ImageCodec
 }
-
-// How the toolbar and the drop say what to make of a file:
-//   auto   a displayable image is an image, anything else a link (paste, drop)
-//   image  the same: the image button
-//   file   always a link, and never recompressed: "attach file"
-export type UploadMode = 'auto' | 'image' | 'file'
 
 interface Pending {
   id: number
@@ -126,10 +125,11 @@ function placeholder(name: string): HTMLElement {
 export function uploadFiles(
   editor: Editor,
   files: File[],
-  opts: { mode?: UploadMode; pos?: number; replaceSelection?: boolean } = {},
+  opts: { pos?: number; replaceSelection?: boolean } = {},
 ): void {
   const st = store(editor)
   const o = st.options
+  if (o.noFiles) return o.notify(o.noFiles)
   if (!o.pageId) {
     o.notify(t.files.noPage)
     return
@@ -141,7 +141,7 @@ export function uploadFiles(
   const accepted: File[] = []
   const refused: { name: string; sent: string }[] = []
   for (const f of files) {
-    const sent = sentName(f, { asPicture: opts.mode !== 'file', original, rule })
+    const sent = sentName(f, { original, rule })
     if (!allows(rule, extOf(sent))) refused.push({ name: f.name, sent })
     else if (max !== undefined && f.size > max)
       o.notify(t.files.tooLarge(f.name, formatBytes(f.size), formatBytes(max)))
@@ -167,11 +167,10 @@ export function uploadFiles(
   const items: Pending[] = accepted.map((f, i) => ({ id: base + i + 1, pos: at, name: f.name, seq: base + i + 1 }))
   editor.view.dispatch(tr.setMeta(key, { add: items }))
 
-  const mode = opts.mode ?? 'auto'
-  st.tail = st.tail.then(() => runBatch(editor, accepted, items, mode))
+  st.tail = st.tail.then(() => runBatch(editor, accepted, items))
 }
 
-async function runBatch(editor: Editor, files: File[], items: Pending[], mode: UploadMode) {
+async function runBatch(editor: Editor, files: File[], items: Pending[]) {
   const o = store(editor).options
   let inserted = false
   for (let i = 0; i < files.length; i++) {
@@ -180,7 +179,7 @@ async function runBatch(editor: Editor, files: File[], items: Pending[], mode: U
     const rule = o.getTypes?.()
     const original = o.getOriginal()
     // A HEIC picture kept as it is goes in as a link; every other one is made a JPEG.
-    const asImage = mode !== 'file' && (isHeic(file) ? heicIsConverted(original, rule) : isImageFile(file))
+    const asImage = isHeic(file) ? heicIsConverted(original, rule) : isImageFile(file)
     try {
       // Only a picture inserted as a picture is made smaller, or a JPEG.
       const prepared = asImage
@@ -192,7 +191,10 @@ async function runBatch(editor: Editor, files: File[], items: Pending[], mode: U
         o.notify(t.files.types.heic)
         continue
       }
-      const asset = await o.upload(prepared.blob, prepared.name)
+      const asset = await patiently(() => {
+        if (editor.isDestroyed) throw new DOMException('The page was closed.', 'AbortError')
+        return o.upload(prepared.blob, prepared.name)
+      })
       if (editor.isDestroyed) return
       insertUploaded(editor, items[i].id, asset, file.name, asImage, inserted)
       inserted = true
@@ -228,21 +230,13 @@ function insertUploaded(
   const tr = state.tr
   const $pos = tr.doc.resolve(Math.min(item.pos, tr.doc.content.size))
   const meta: UploadsMeta = { remove: id }
-  if (!$pos.parent.inlineContent) {
-    tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
-  } else if (asImage && ownParagraph($pos)) {
-    // Below the text before the cursor and above the text after it; the files
-    // of the batch still on their way follow the picture.
-    let at: number
-    if ($pos.parentOffset === $pos.parent.content.size) at = $pos.after()
-    else if ($pos.parentOffset === 0) at = $pos.before()
-    else {
-      tr.split($pos.pos)
-      at = $pos.pos + 1
-    }
-    tr.insert(at, schema.nodes.paragraph.create(null, node))
+  if (asImage && $pos.parent.inlineContent && ownParagraph($pos)) {
+    // The files of the batch still on their way follow the picture.
+    const after = putAlone(tr, $pos, node)
     const rest = (key.getState(state) ?? []).filter((p) => p.id !== id && p.pos === item.pos).map((p) => p.id)
-    meta.move = { ids: rest, to: at + 1 + node.nodeSize }
+    meta.move = { ids: rest, to: after }
+  } else if (!$pos.parent.inlineContent) {
+    tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
   } else {
     // Files of one batch go on separate lines, not run together.
     tr.insert($pos.pos, afterAnother ? Fragment.from([schema.nodes.hardBreak.create(), node]) : node)
@@ -250,6 +244,41 @@ function insertUploaded(
   editor.view.dispatch(tr.setMeta(key, meta))
   ;(editor.storage as unknown as { pageFiles?: Store }).pageFiles?.options.afterInsert?.(
     asImage ? imageMarkdown(originalName, asset.path) : linkMarkdown(originalName, asset.path),
+  )
+}
+
+// A picture in a paragraph of its own: below the text before `$pos` and above the text after it. Answers where the
+// picture's paragraph ends.
+function putAlone(tr: Transaction, $pos: ResolvedPos, node: PMNode): number {
+  let at: number
+  if ($pos.parentOffset === $pos.parent.content.size) at = $pos.after()
+  else if ($pos.parentOffset === 0) at = $pos.before()
+  else {
+    tr.split($pos.pos)
+    at = $pos.pos + 1
+  }
+  tr.insert(at, $pos.parent.type.schema.nodes.paragraph.create(null, node))
+  return at + 1 + node.nodeSize
+}
+
+// A picture that is somewhere already, by its address: put at the cursor (after a selection), where an uploaded one
+// would go. It needs no upload, so it works where none is allowed.
+export function insertPicture(editor: Editor, src: string, alt: string): void {
+  if (editor.isDestroyed || !editor.isEditable) return
+  const options = store(editor)?.options
+  options?.beforeInsert?.()
+  const { state } = editor
+  const { schema } = state
+  const node = schema.nodes.image.create({ src, alt: alt || null })
+  const tr = state.tr
+  let $pos = state.selection.$to
+  if ($pos.parent.type.spec.code) $pos = tr.doc.resolve($pos.after())
+  if (!$pos.parent.inlineContent) tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
+  else if (ownParagraph($pos)) putAlone(tr, $pos, node)
+  else tr.insert($pos.pos, node)
+  editor.view.dispatch(tr.scrollIntoView())
+  options?.afterInsert?.(
+    docToMarkdown({ type: 'doc', content: [{ type: 'paragraph', content: [node.toJSON() as DocJSON] }] }).trim(),
   )
 }
 

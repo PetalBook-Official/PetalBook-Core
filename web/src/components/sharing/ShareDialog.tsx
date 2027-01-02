@@ -1,16 +1,25 @@
 // The Share dialog of a space, in three parts: the people with access, general access (who else may open it,
-// and what they may do), and the address to copy. Adding people, and each question before something becomes wider or is
-// taken away, is a second step of the same dialog. The dialog of a page (PageShareDialog) has the same frame.
+// and what they may do), and the address to copy. Open to anyone with its link, the space has the link's rows too: its
+// end date, replacing it, and who opened it. Adding people, that list, and each question before something becomes wider
+// or is taken away, is a second step of the same dialog. The dialog of a page (PageShareDialog) has the same frame.
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
-import { useRemoveGroup, useRemoveMember, useWithdrawAddress } from '@/api/hooks'
+import {
+  useBlockSpaceOpener,
+  useRemoveGroup,
+  useRemoveMember,
+  useRenewSpaceLink,
+  useSetSpaceLinkEnds,
+  useSpaceOpeners,
+  useWithdrawAddress,
+} from '@/api/hooks'
 import { peopleApi, PickRefusal, usePickRunner } from '@/api/people'
 import { invitedIds, useInvitesTo } from '@/api/spaceInvites'
 import { tbl } from '@/i18n/blocking'
-import type { SpaceInfo } from '@/api/types'
+import type { PageOpener, SpaceInfo, SpaceSharing } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { InviteNotes } from '@/components/people/InviteNotes'
 import { ADDING_UNSAID, inviteRole } from '@/components/people/inviteRules'
@@ -23,18 +32,25 @@ import type { SettingsState } from '@/components/settings/useSettings'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { Steps } from '@/components/ui/motion'
+import { Reveal, Steps } from '@/components/ui/motion'
+import { failureText } from '@/lib/failure'
+import { isLinkStep } from '@/lib/pageAddress'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
+import { canSendOut, failureWords, rectOf, sendable, sendOut } from '@/lib/sendOut'
 import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
+import { tps } from '@/i18n/pageSharing'
 import { tp } from '@/i18n/people'
+import { tso } from '@/i18n/sendOut'
 import { tsh } from '@/i18n/sharing'
-import type { Question } from './general'
+import { andEveryone, type Question } from './general'
 import { GeneralAccessField, useGeneralControl, type GeneralControl } from './GeneralAccess'
+import { LinkRows, Opened, OpenedRow, ended } from './LinkParts'
 import { PeopleList, useListView, useSpaceMembers, type Holder, type ListView } from './People'
+import { LayerFoot } from '@/components/ui/layerHead'
 
 export function ShareDialog({
   open,
@@ -72,15 +88,28 @@ function Body({
   const removal = useRemoval(space, people)
   const [adding, setAdding] = useState(false)
   const view = useListView()
+  const link = useSpaceLink(space, control)
   // Back on the first step the focus returns to where the second was opened from (`data-return`).
   const back = useRef('')
-  const step = adding ? 'add' : removal.asking ? 'remove' : control.asking ? 'confirm' : 'main'
+  const step = adding
+    ? 'add'
+    : removal.asking
+      ? 'remove'
+      : control.asking
+        ? 'confirm'
+        : link.asked
+          ? 'link'
+          : link.blocking
+            ? 'block'
+            : link.listed
+              ? 'opened'
+              : 'main'
   // From the answer that lists the people: whether the space stays open to who is taken out.
   const stays = useSpaceMembers(space).data?.general
     ? (control.query.data?.organization?.name ?? tsh.theOrganization)
     : undefined
   return (
-    <Steps step={step} depth={step === 'main' ? 0 : 1} className="flex min-w-0 flex-col gap-4">
+    <Steps step={step} depth={step === 'main' ? 0 : step === 'block' ? 2 : 1} className="flex min-w-0 flex-col gap-4">
       {step === 'add' ? (
         <AddPeople key="add" space={space} onBack={() => setAdding(false)} />
       ) : step === 'remove' ? (
@@ -102,6 +131,27 @@ function Body({
           onBack={control.cancel}
           onConfirm={control.confirm}
         />
+      ) : step === 'link' ? (
+        <Ask
+          key="link"
+          question={link.asked!.question}
+          destructive={link.asked!.destructive}
+          onBack={link.drop}
+          onConfirm={link.confirm}
+        />
+      ) : step === 'block' ? (
+        <Ask
+          key="block"
+          question={{ title: tps.blockTitle(link.blocking!.name), text: tsh.blockText, confirm: tps.block }}
+          destructive
+          onBack={() => link.setBlocking(null)}
+          onConfirm={() => {
+            link.setBlock(link.blocking!, true)
+            link.setBlocking(null)
+          }}
+        />
+      ) : step === 'opened' ? (
+        <SpaceOpened key="opened" space={space.id} link={link} unblocks={!!control.query.data?.canLink} />
       ) : (
         <Main
           key="main"
@@ -115,6 +165,21 @@ function Body({
           copy={copy}
           back={back}
           people={people}
+          link={{
+            ...link,
+            renew: () => {
+              back.current = 'page-renew'
+              link.renew()
+            },
+            ends: (ends) => {
+              back.current = 'page-ends'
+              link.ends(ends)
+            },
+            list: () => {
+              back.current = 'page-opened'
+              link.list()
+            },
+          }}
           leaving={removal.leaving}
           view={view}
           onAdd={() => {
@@ -132,6 +197,98 @@ function Body({
     </Steps>
   )
 }
+
+// The link of the space: what its rows do, and the questions that stand before some of it.
+function useSpaceLink(space: SpaceInfo, control: GeneralControl) {
+  const setEnds = useSetSpaceLinkEnds(space.id)
+  const renew = useRenewSpaceLink(space.id)
+  const block = useBlockSpaceOpener(space.id)
+  const notice = useLastingNotice()
+  const [asked, setAsked] = useState<{ question: Question; run: () => void; destructive?: boolean } | null>(null)
+  const [listed, setListed] = useState(false)
+  const [blocking, setBlocking] = useState<PageOpener | null>(null)
+  const v = control.query.data
+  const org = v?.organization?.name
+  const attempt = async (call: () => Promise<unknown>, done: string, failed: string) => {
+    notice.say('')
+    try {
+      await call()
+      toast.success(done)
+    } catch (e) {
+      notice.say(t.fmt.labeled(failed, failureText(e)))
+    }
+  }
+  const saveEnds = (ends: string | null) => void attempt(() => setEnds.mutateAsync(ends), tps.endsSet, tps.endsFailed)
+  return {
+    notice,
+    busy: setEnds.isPending || renew.isPending,
+    asked,
+    drop: () => setAsked(null),
+    confirm: () => {
+      setAsked(null)
+      asked?.run()
+    },
+    listed,
+    list: () => {
+      notice.say('')
+      setListed(true)
+    },
+    unlist: () => setListed(false),
+    blocking,
+    setBlocking,
+    setBlock: (person: PageOpener, on: boolean) =>
+      void attempt(
+        () => block.mutateAsync({ user: person.id, block: on }),
+        on ? tps.blockedNow(person.name) : tps.unblocked(person.name),
+        tps.blockFailed,
+      ),
+    renew: () => {
+      if (!v?.link) return
+      const r = tps.ask.renew
+      setAsked({
+        question: { title: r.title, text: r.text(v.link.opened), confirm: r.confirm },
+        destructive: true,
+        run: () => void attempt(() => renew.mutateAsync(undefined), tps.renewed, tps.renewFailed),
+      })
+    },
+    ends: (ends: string | null) => {
+      if (!v?.link) return
+      // A link that has ended opens again with another end: more people can read the space.
+      if (!ended(v.link.ends)) return saveEnds(ends)
+      const text = v.general.access === 'edit' ? tsh.linkEditText(space.name) : tsh.linkText(space.name)
+      setAsked({
+        question: {
+          title: tps.ask.revive.title,
+          text: andEveryone(text, org),
+          confirm: tps.ask.revive.confirm,
+        },
+        run: () => saveEnds(ends),
+      })
+    },
+  }
+}
+
+type SpaceLink = ReturnType<typeof useSpaceLink>
+
+// Who opened the link, a step of its own; read only while it is there.
+function SpaceOpened({ space, link, unblocks }: { space: string; link: SpaceLink; unblocks: boolean }) {
+  return (
+    <Opened
+      list={useSpaceOpeners(space)}
+      unblocks={unblocks}
+      named={NOBODY}
+      onBlock={link.setBlocking}
+      onUnblock={(p) => link.setBlock(p, false)}
+      onBack={link.unlist}
+      notice={
+        <FormNotice attempt={link.notice.attempt} stale={link.notice.stale}>
+          {link.notice.text}
+        </FormNotice>
+      }
+    />
+  )
+}
+const NOBODY: ReadonlySet<string> = new Set()
 
 // Taking someone out: asked first, then the list is shown again at once, with their row on its way out.
 function useRemoval(space: SpaceInfo, notice: Notice) {
@@ -292,10 +449,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         {notice.text}
       </FormNotice>
       {/* In reach however many are found and chosen. */}
-      <div
-        data-slot="share-dialog-footer"
-        className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under) dialog-foot"
-      >
+      <LayerFoot data-slot="share-dialog-footer" className="dialog-foot">
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
@@ -308,7 +462,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
               ? tp.addSelected(selected.size)
               : tp.addPeople}
         </Button>
-      </div>
+      </LayerFoot>
     </div>
   )
 }
@@ -318,12 +472,14 @@ function Main({
   copy,
   back,
   people,
+  link,
   leaving,
   view,
   onAdd,
   onRemove,
   onClose,
 }: {
+  link: SpaceLink
   control: GeneralControl
   copy: RefObject<HTMLButtonElement | null>
   back: RefObject<string>
@@ -336,6 +492,7 @@ function Main({
 }) {
   const { space } = control
   const manage = can(space, 'members') && !space.personal
+  const v = control.query.data
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!back.current) return
@@ -387,56 +544,110 @@ function Main({
             </h3>
             <GeneralAccessField control={control} label={tsh.general} />
           </section>
+          <SpaceLinkRows v={v} link={link} />
         </>
       )}
-      <SpaceFooter button={copy} onClose={onClose} />
+      <SpaceFooter v={v} title={space.name} button={copy} onClose={onClose} />
     </div>
   )
 }
 
-// The address of the space's home, at the address other people reach (lib/publicAddress).
-function SpaceFooter({ button, onClose }: { button: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
-  const origin = usePublicOrigin()
-  const [path] = useState(() => window.location.pathname)
-  return <Footer url={origin === null ? null : origin + path} button={button} onClose={onClose} />
+// The rows of the space's link, where it has one and the caller may see them.
+function SpaceLinkRows({ v, link }: { v: SpaceSharing | undefined; link: SpaceLink }) {
+  const there = !!v && isLinkStep(v.general.who) && !!v.link
+  const may = !!v && (!!v.canLink || v.narrowOnly)
+  return (
+    <>
+      <Reveal open={there}>
+        {there && (
+          <LinkRows
+            ends={v.link!.ends}
+            canChange={may}
+            canRenew={!!v.canLink}
+            busy={link.busy}
+            onEnds={link.ends}
+            onRenew={link.renew}
+          />
+        )}
+      </Reveal>
+      <Reveal open={there && may}>
+        <OpenedRow opened={v?.link?.opened ?? 0} onClick={link.list} />
+      </Reveal>
+      <FormNotice attempt={link.notice.attempt} stale={link.notice.stale}>
+        {link.notice.text}
+      </FormNotice>
+    </>
+  )
 }
 
-// Always in view at the bottom edge. Where there is no address to give, there is no link.
+// The link of the space where general access has one (nothing for who may not see it); else the address of the space's
+// home, at the address other people reach (lib/publicAddress).
+function SpaceFooter({
+  v,
+  title,
+  button,
+  onClose,
+}: {
+  v: SpaceSharing | undefined
+  title: string
+  button: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
+  const origin = usePublicOrigin()
+  const [path] = useState(() => window.location.pathname)
+  const linked = !!v && isLinkStep(v.general.who) && !!v.link
+  const url = linked ? v.link!.url || null : origin === null ? null : origin + path
+  return <Footer url={url} title={title} off={linked && ended(v.link!.ends)} button={button} onClose={onClose} />
+}
+
+// Always in view at the bottom edge. Where there is no address to give, there is no link. Where there is a sheet to send
+// it with, "Send link" takes the place of "Done" (the dialog is closed by its corner).
 export function Footer({
   url,
+  title,
+  off = false,
   button,
   onClose,
 }: {
   url: string | null
+  // What the sheet calls the link.
+  title?: string
+  // The address opens nothing now (a link that has ended).
+  off?: boolean
   button: RefObject<HTMLButtonElement | null>
   onClose: () => void
 }) {
   const [copied, setCopied] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [problem, setProblem] = useState('')
   useEffect(() => {
     if (!copied) return
     const later = setTimeout(() => setCopied(false), 2000)
     return () => clearTimeout(later)
   }, [copied])
   const copy = () => {
-    setFailed(false)
+    setProblem('')
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(url ?? ''))
       .then(
         () => setCopied(true),
-        () => setFailed(true),
+        () => setProblem(tsh.copyFailed),
       )
+  }
+  const sends = url !== null && sendable(url) && canSendOut()
+  // Called from the press itself: a browser opens its sheet for nothing else.
+  const send = (at: HTMLElement) => {
+    setProblem('')
+    void sendOut({ title, url: url!, at: rectOf(at) }).then(
+      (failure) => failure && setProblem(failureWords(tso.failed, failure)),
+    )
   }
   const Icon = copied ? Check : Copy
   return (
-    <div
-      data-slot="share-dialog-footer"
-      className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under)"
-    >
-      <FormNotice className="mb-3">{failed ? tsh.copyFailed : ''}</FormNotice>
+    <LayerFoot data-slot="share-dialog-footer" className="mt-auto grid min-w-0">
+      <FormNotice className="mb-3">{problem}</FormNotice>
       <div className="dialog-foot">
         {url !== null && (
-          <Button ref={button} type="button" variant="outline" className="mr-auto" onClick={copy}>
+          <Button ref={button} type="button" variant="outline" className="mr-auto" disabled={off} onClick={copy}>
             <Icon key={String(copied)} aria-hidden="true" className="pb-fade" />
             {/* Both sets of words take the room of the longer: the button keeps its width. */}
             <span className="grid text-center *:[grid-area:1/1]">
@@ -445,13 +656,19 @@ export function Footer({
             </span>
           </Button>
         )}
-        <Button ref={url === null ? button : undefined} type="button" onClick={onClose}>
-          {tsh.done}
-        </Button>
+        {sends ? (
+          <Button type="button" disabled={off} onClick={(e) => send(e.currentTarget)}>
+            {tso.sendLink}
+          </Button>
+        ) : (
+          <Button ref={url === null ? button : undefined} type="button" onClick={onClose}>
+            {tsh.done}
+          </Button>
+        )}
       </div>
       <span role="status" className="sr-only">
         {copied ? tsh.linkCopied : ''}
       </span>
-    </div>
+    </LayerFoot>
   )
 }

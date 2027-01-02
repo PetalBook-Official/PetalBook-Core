@@ -1,7 +1,7 @@
 // A page that no longer exists on the server may still have a local draft: text
 // typed and never saved. Offer to keep it as a new page.
 
-import type { CreatePageInput, Page, PageMeta } from '@/api/types'
+import type { CreatePageInput, Page, PageDraft, PageMeta } from '@/api/types'
 import type { DocJSON } from '@/markdown'
 import { browserStorage, clearHeld, type KeyValueStorage, type StoredDraft } from './draftStore'
 import { cleanFields } from './saveController'
@@ -23,6 +23,13 @@ export function draftToCreateInput(draft: StoredDraft, toMarkdown: (doc: DocJSON
     meta,
     body: draft.bodyText ?? (draft.bodyJson ? toMarkdown(draft.bodyJson) : (draft.under ?? '')),
   }
+}
+
+// The same of a draft the server kept of a page that is gone.
+export function serverDraftToCreateInput(draft: PageDraft): CreatePageInput {
+  const meta: PageMeta = {}
+  for (const [k, v] of Object.entries(draft.meta)) if (k !== 'id' && k !== 'created') meta[k] = v
+  return { folder: '', meta, body: draft.body }
 }
 
 // The draft is removed only after the new page exists, so a failed attempt

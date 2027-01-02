@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { dropTemplateDraft, TEMPLATE_KEYS, readTemplateDraft, writeTemplateDraft } from '@/lib/templateDrafts'
 import { Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
@@ -76,8 +76,19 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
 
   return (
     <div className={`flex flex-col ${SECTION_STACK}`}>
-      <SettingsSection title={tt.settings.title} description={canManage ? tt.settings.help : tt.settings.helpReadOnly}>
-        {canManage && <p className="text-xs text-muted-foreground">{tt.settings.variablesHelp}</p>}
+      <SettingsSection
+        title={tt.settings.title}
+        // Who may only look is told why in view.
+        description={canManage ? undefined : tt.settings.helpReadOnly}
+        help={
+          canManage ? (
+            <div className="grid gap-2">
+              <p>{tt.settings.help}</p>
+              <p>{tt.settings.variablesHelp}</p>
+            </div>
+          ) : undefined
+        }
+      >
         <Reveal open={list.length === 0 && open !== 'new'}>
           <SettingsNote>{tt.settings.none}</SettingsNote>
         </Reveal>
@@ -666,6 +677,9 @@ function DefaultsSection({
   const tree = useTree()
   const [folder, setPickedFolder] = useState('')
   const [template, setPickedTemplate] = useState('')
+  // The row that sets a folder's default is put away until asked for.
+  const [adding, setAdding] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
   const folders = Object.entries(defaults.folders).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   // The root has no default: only a folder can.
   const choices = (tree.data?.folders ?? []).map((f) => f.path).filter((p) => p !== '')
@@ -674,7 +688,7 @@ function DefaultsSection({
   const fail = (e: unknown) => toast.error(templateMessage(e, errorMessage(e, tt.defaults.failed)))
 
   return (
-    <SettingsSection title={tt.defaults.title} description={tt.defaults.help}>
+    <SettingsSection title={tt.defaults.title} help={tt.defaults.help}>
       <div className="grid gap-1.5">
         <Label htmlFor="template-quick">{tt.defaults.quick}</Label>
         <NativeSelect
@@ -695,12 +709,12 @@ function DefaultsSection({
             </option>
           ))}
         </NativeSelect>
-        <p className="text-xs text-muted-foreground">{tt.defaults.quickHelp}</p>
       </div>
       {folders.length === 0 ? (
-        <SettingsNote>{tt.defaults.noFolders}</SettingsNote>
+        // With no template there is nothing to set, and nothing to say about it.
+        templates.length > 0 && <SettingsNote>{tt.defaults.noFolders}</SettingsNote>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
+        <ul className="rounded-lg border">
           {folders.map(([path, name]) => (
             <li
               key={path}
@@ -734,54 +748,75 @@ function DefaultsSection({
           ))}
         </ul>
       )}
-      {canManage && (
-        <form
-          className="grid items-start gap-2 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (folder === '' || template === '') return
-            void setFolder.mutateAsync({ folder, template }).then(() => {
-              toast.success(tt.defaults.saved)
-              setPickedFolder('')
-              setPickedTemplate('')
-            }, fail)
-          }}
-        >
-          <NativeSelect
-            aria-label={tt.defaults.folder}
-            value={folder}
-            onChange={(e) => setPickedFolder(e.target.value)}
-          >
-            <option value="">{tt.defaults.pickFolder}</option>
-            {choices.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </NativeSelect>
-          <NativeSelect
-            aria-label={tt.defaults.template}
-            value={template}
-            disabled={templates.length === 0}
-            onChange={(e) => setPickedTemplate(e.target.value)}
-          >
-            <option value="">{templates.length === 0 ? tt.defaults.noTemplates : tt.defaults.pickTemplate}</option>
-            {templates.map((x) => (
-              <option key={x.name} value={x.name}>
-                {templateLabel(x)}
-              </option>
-            ))}
-          </NativeSelect>
-          <Button
-            type="submit"
-            variant="outline"
-            className="justify-self-end"
-            busy={setFolder.isPending && !!setFolder.variables.template && tt.defaults.setFolder}
-            disabled={folder === '' || template === '' || setFolder.isPending}
-          >
-            {tt.defaults.setFolder}
-          </Button>
-        </form>
+      {canManage && templates.length > 0 && (
+        <>
+          <div className="pb-fade">
+            <Button
+              ref={opener}
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={adding}
+              onClick={() => setAdding((a) => !a)}
+            >
+              <Plus aria-hidden="true" />
+              {tt.defaults.addFolder}
+            </Button>
+          </div>
+          <Reveal open={adding}>
+            {adding && (
+              <form
+                className="grid items-start gap-2 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (folder === '' || template === '') return
+                  void setFolder.mutateAsync({ folder, template }).then(() => {
+                    toast.success(tt.defaults.saved)
+                    setPickedFolder('')
+                    setPickedTemplate('')
+                    setAdding(false)
+                    // The row and its button are going away.
+                    opener.current?.focus()
+                  }, fail)
+                }}
+              >
+                <NativeSelect
+                  aria-label={tt.defaults.folder}
+                  value={folder}
+                  onChange={(e) => setPickedFolder(e.target.value)}
+                >
+                  <option value="">{tt.defaults.pickFolder}</option>
+                  {choices.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <NativeSelect
+                  aria-label={tt.defaults.template}
+                  value={template}
+                  onChange={(e) => setPickedTemplate(e.target.value)}
+                >
+                  <option value="">{tt.defaults.pickTemplate}</option>
+                  {templates.map((x) => (
+                    <option key={x.name} value={x.name}>
+                      {templateLabel(x)}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="justify-self-end"
+                  busy={setFolder.isPending && !!setFolder.variables.template && tt.defaults.setFolder}
+                  disabled={folder === '' || template === '' || setFolder.isPending}
+                >
+                  {tt.defaults.setFolder}
+                </Button>
+              </form>
+            )}
+          </Reveal>
+        </>
       )}
     </SettingsSection>
   )

@@ -1,4 +1,6 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { alertAttributes } from '@/markdown/alerts'
+import { isDefinitions, isEmptyLink } from '@/markdown/kept'
 import { CODE_GAP, markdownToDoc, type DocJSON } from '@/markdown'
 import { addressToUrl, linkOpening } from '@/lib/fileAddress'
 import { pressedFile } from '@/lib/openFile'
@@ -197,7 +199,11 @@ function render(node: Node, ctx: Ctx, key: number, next?: Node): ReactNode {
       )
     }
     case 'blockquote':
-      return <blockquote key={key}>{kids(node, ctx)}</blockquote>
+      return (
+        <blockquote key={key} {...alertAttributes(node.attrs?.alert)}>
+          {kids(node, ctx)}
+        </blockquote>
+      )
     case 'codeBlock':
       return <CodeBlock key={key} node={node} />
     case 'horizontalRule':
@@ -227,12 +233,16 @@ function render(node: Node, ctx: Ctx, key: number, next?: Node): ReactNode {
       )
     }
     case 'rawBlock':
+      // Markdown shows nothing of a definition.
+      if (isDefinitions(String(node.attrs?.value ?? ''))) return null
       return (
         <pre key={key} data-raw-block="">
           {String(node.attrs?.value ?? '')}
         </pre>
       )
     case 'rawInline':
+      // Nor anything of a link with no text.
+      if (isEmptyLink(String(node.attrs?.value ?? ''))) return null
       return linked(node, ctx, key, <code data-raw-inline="">{String(node.attrs?.value ?? '')}</code>)
     case 'mathInline': {
       const display = node.attrs?.display === true

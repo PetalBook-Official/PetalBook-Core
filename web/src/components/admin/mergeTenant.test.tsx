@@ -7,6 +7,7 @@ import type { TenantMergePlan } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tg } from '@/i18n/manage'
 import { tt } from '@/i18n/tenants'
+import { tm } from '@/i18n/moves'
 import { tmv } from '@/i18n/tenantMoves'
 import { tenantMovesEn } from '@/i18n/tenantMoves/en-US'
 import { tenantMovesZhCN } from '@/i18n/tenantMoves/zh-CN'
@@ -113,6 +114,53 @@ describe('Merge into…', () => {
     expect(proceed().disabled).toBe(true)
   })
 
+  it('names the spaces whose attachments cannot come along, and does not go on', async () => {
+    await open()
+    const at = { place: 'repository' as const, message: '' }
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({
+        blockers: [
+          { ...at, space: 'S1', name: '手册', reason: 'attachments_not_allowed', files: 3, bytes: 2048 },
+          { ...at, space: 'S2', name: 'Films', reason: 'attachments_unreachable', files: null, bytes: null },
+        ],
+        blockerCount: 5,
+      }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    const text = plan()!.querySelector('[data-slot="merge-blockers"]')!.textContent!
+    expect(text).toContain(tmv.merge.blockers(5))
+    expect(text).toContain(
+      tmv.merge.blocker('手册', tm.failures.attachments_not_allowed, tmv.merge.blockerFiles(3, '2 KB')),
+    )
+    expect(text).toContain(tmv.merge.blocker('Films', tm.failures.attachments_unreachable, ''))
+    expect(text).toContain(tmv.merge.blockersMore(3))
+    expect(text).toContain(tmv.merge.blockersHelp)
+    expect(text).not.toContain(tmv.merge.blockersOwn)
+    expect(proceed().disabled).toBe(true)
+  })
+
+  it('names the spaces that would leave a repository of their own', async () => {
+    await open()
+    const at = { place: 'space' as const, files: null, bytes: null, message: '' }
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({ blockers: [{ ...at, space: 'S1', name: '手册', reason: 'one_way' }], blockerCount: 1 }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    const text = plan()!.querySelector('[data-slot="merge-blockers"]')!.textContent!
+    expect(text).toContain(tmv.merge.blocker('手册', tm.blockers.one_way, ''))
+    expect(text).toContain(tmv.merge.blockersOwn)
+    expect(text).not.toContain(tmv.merge.blockersHelp)
+    expect(proceed().disabled).toBe(true)
+  })
+
   it('is not offered to a tenant administrator', async () => {
     m = await mount(routes, {
       signIn: true,
@@ -174,10 +222,11 @@ describe('Merge into…', () => {
 
   it('names the settings as the settings page does, under its categories and in their order', async () => {
     const { names, groups } = tt.settings
-    const keys = ['audit.signins', 'features.mcp', 'features.scim', 'signin.lockout.scope']
+    const keys = ['audit.signins', 'thirdParty.access', 'features.scim', 'signin.lockout.scope']
     await planWith(keys)
     expect(settings()).toEqual([
-      [groups.features, [names['features.mcp'], names['features.scim']]],
+      [groups.features, [names['features.scim']]],
+      [groups.thirdParty, [names['thirdParty.access']]],
       [groups.signin, [names['signin.lockout.scope']]],
       [groups.audit, [names['audit.signins']]],
     ])

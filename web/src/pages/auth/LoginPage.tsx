@@ -12,7 +12,7 @@ import { ForgotPage, RegisterPage } from './mailChunks'
 import { Mail, RectangleEllipsis } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError, providerStartUrl, watchSignedIn } from '@/api/client'
+import { api, ApiError, providerStartUrl, signedInMark, watchSignedIn } from '@/api/client'
 import { applyOtherPerson, applySignIn, keys, useAuthProviders, useSession } from '@/api/hooks'
 import type {
   AuthProviders,
@@ -29,6 +29,7 @@ import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
 import { Agreement } from '@/components/auth/Agreement'
 import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
+import { useSharedWaiting } from '@/components/auth/useSharedWaiting'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
 import { goingFrame, useGoing } from '@/components/auth/going'
@@ -55,6 +56,7 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { safeReturn } from '@/lib/auth'
+import { waysBeforeAnswer } from '@/lib/beforeAnswer'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
 import { DeviceLink, DeviceStep, EntryAway, useDeviceStep } from './DeviceEntry'
@@ -77,6 +79,7 @@ import {
 } from '@/lib/lastAccount'
 import { lang, t } from '@/i18n'
 import { ts } from '@/i18n/signin'
+import { tsi } from '@/i18n/sharedIn'
 import { tm } from '@/i18n/mail'
 import { canUsePasskeys, nativeOf } from '@/lib/shell'
 import { useAuthTenant } from './authTenant'
@@ -143,38 +146,54 @@ export default function LoginPage() {
     )
   const ret = safeReturn(params.get('return'))
   const signedIn = session.data?.mode === 'accounts' && !!session.data.user
-  const needsProviders = session.data?.mode === 'accounts' && !session.data.setup && !signedIn
   // `?tenant={slug}`, or the organization whose host this is: the page of one organization, with its providers, mode and
   // captcha.
   const tenant = useAuthTenant()
-  const providers = useAuthProviders(needsProviders, tenant)
+  // The ways in as they are known without an answer (lib/beforeAnswer). With them the form is there before the session
+  // is, and while the server cannot be reached, for somebody who is signed in nowhere here. (On an organization's own
+  // host the session says its name, which stands above the form: it is waited for.)
+  const before = waysBeforeAnswer(tenant, session.data?.host?.slug, session.data === undefined && tenant === undefined)
+  const early =
+    !!before &&
+    !before.hosted &&
+    session.data === undefined &&
+    (session.error === null || unanswered(session.error)) &&
+    (before.fromPage || (!signedInMark() && !lastAccount()))
+  const needsProviders = session.data?.mode === 'accounts' && !session.data.setup && !signedIn
+  const providers = useAuthProviders(needsProviders || early, tenant)
+  // A refusal is said as it is; only a silent server leaves what was known.
+  const known = providers.error === null || unanswered(providers.error) ? before : null
+  const answer = providers.data ?? known?.answer
   // An app with nobody signed in offers the pages of this device also while the server cannot be reached. What was
   // tried once stays on the page while it is asked again, until the form can take its place.
   const place = useDevicePlace()
   const lost = (q: { data: unknown; error: unknown; errorUpdateCount: number }) =>
     q.data === undefined && q.errorUpdateCount > 0 && (q.error === null || unanswered(q.error))
   const local = place.nobody ? place.local : undefined
-  if (local && lost(session)) return <EntryAway local={local} onRetry={() => session.refetch()} />
-  if (local && needsProviders && lost(providers)) return <EntryAway local={local} onRetry={() => providers.refetch()} />
+  if (local && !early && lost(session)) return <EntryAway local={local} onRetry={() => session.refetch()} />
+  if (local && needsProviders && !known && lost(providers))
+    return <EntryAway local={local} onRetry={() => providers.refetch()} />
 
-  if (session.isPending) return <AuthFallback />
-  // Which page a failure gets is not known before the shell has answered.
-  if (place.nobody && place.pending && (session.isError || providers.isError)) return <AuthFallback />
-  if (session.isError)
-    return (
-      <ErrorState
-        place="screen"
-        message={session.error.message}
-        onRetry={() => void session.refetch()}
-        error={session.error}
-        elsewhere={<OpenDevicePages place={place} />}
-      />
-    )
+  if (!early) {
+    if (session.isPending) return <AuthFallback />
+    // Which page a failure gets is not known before the shell has answered.
+    if (place.nobody && place.pending && (session.isError || providers.isError)) return <AuthFallback />
+    if (session.isError)
+      return (
+        <ErrorState
+          place="screen"
+          message={session.error.message}
+          onRetry={() => void session.refetch()}
+          error={session.error}
+          elsewhere={<OpenDevicePages place={place} />}
+        />
+      )
+  }
   const s = session.data
   // Nothing to sign in to, or already signed in, or nobody exists yet.
-  if (s.mode === 'single') return <Navigate to="/" replace />
-  if (s.setup) return <Navigate to="/setup" replace />
-  if (s.user) {
+  if (s?.mode === 'single') return <Navigate to="/" replace />
+  if (s?.setup) return <Navigate to="/setup" replace />
+  if (s?.user) {
     // A sign-in that began on an organization's own host comes back here with its address: the session goes there.
     const back = hostReturn(params.get('return'), s.user.tenants)
     if (back) return <HostReturn back={back} />
@@ -189,15 +208,15 @@ export default function LoginPage() {
     for (const [k, v] of forgotten) q.set(k, v)
     return <Navigate to={{ pathname: '/login', search: q.toString() }} replace />
   }
-  const reason = other ? null : (s.endedReason ?? null)
+  const reason = other ? null : (s?.endedReason ?? null)
   // A disabled account is told so, and nothing about it is offered: no name, no form.
   if (reason === 'disabled') return <DisabledNotice ret={ret} tenant={params.get('tenant')} />
-  if (providers.isPending) return <AuthFallback />
-  if (providers.isError)
+  if (!answer && providers.isPending) return <AuthFallback />
+  if (!answer || (providers.isError && !known))
     return (
       <ErrorState
         place="screen"
-        message={t.fmt.labeled(ts.login.loadFailed, providers.error.message)}
+        message={t.fmt.labeled(ts.login.loadFailed, providers.error?.message ?? '')}
         onRetry={() => void providers.refetch()}
         error={providers.error}
         elsewhere={<OpenDevicePages place={place} />}
@@ -211,7 +230,8 @@ export default function LoginPage() {
       onOther={dismiss}
       other={other}
       ret={ret}
-      providers={providers.data}
+      providers={answer}
+      told={!!s && (providers.data !== undefined || !!known?.fromPage)}
       ssoError={params.get('sso_error')}
       local={params.get('local') === '1'}
       tenant={tenant}
@@ -253,6 +273,7 @@ function LoginForm({
   other,
   ret,
   providers,
+  told,
   ssoError,
   local,
   tenant,
@@ -265,6 +286,8 @@ function LoginForm({
   other: boolean
   ret: string
   providers: AuthProviders
+  // The server has said who is here and how they sign in. Only then does the page send anybody anywhere by itself.
+  told: boolean
   ssoError: string | null
   local: boolean
   // The organization the page is opened for (`?tenant=`), if any.
@@ -282,6 +305,7 @@ function LoginForm({
   // The person the page speaks to, if their last way of signing in still works here; until they asked for a code (the
   // code step is the ordinary page's).
   const [leftReturning, setLeftReturning] = useState(false)
+  const shared = useSharedWaiting()
   // Back from an organization's single sign-on, after a failure or with the browser's Back: its step again, for the
   // address that led there. A new visit is the first step.
   const [back] = useState(() => {
@@ -296,7 +320,7 @@ function LoginForm({
   const mode = list.length === 0 ? 'local_only' : providers.loginMode
   const showButtons = list.length > 0 && providers.sso && mode !== 'local_only'
   // A page that sends people on to the provider never does it for someone who asked for the form, or who just came back from a failure.
-  const redirecting = mode === 'sso_redirect' && list.length === 1 && !local && !ssoError && !returning && !back
+  const redirecting = told && mode === 'sso_redirect' && list.length === 1 && !local && !ssoError && !returning && !back
   const toLocal = useCallback(
     () => void navigate(loginHref(ret, other, tenantParam, { local: '1' }), { replace: true }),
     [navigate, ret, other, tenantParam],
@@ -341,9 +365,11 @@ function LoginForm({
   // code where codes are on, else the password. Where a domain is routed the page always asks this way: Continue is
   // the way to the organization.
   const identifierFirst = !!(providers.identifierFirst || providers.ssoEntry)
-  const [step, setStep] = useState<'identify' | 'sso' | 'code' | 'signup' | 'requested' | 'password'>(
-    back ? 'sso' : identifierFirst ? 'identify' : 'password',
+  // (Null: the first step, which an answer that comes after the form may still change.)
+  const [moved, setStep] = useState<'identify' | 'sso' | 'code' | 'signup' | 'requested' | 'password' | null>(
+    back ? 'sso' : null,
   )
+  const step = moved ?? (identifierFirst ? 'identify' : 'password')
   // The code step: what is being checked, its message, a line about a new code, and when another may be sent.
   const [codeBusy, setCodeBusy] = useState(false)
   const codeNotice = useNotice()
@@ -855,6 +881,7 @@ function LoginForm({
         foot={<DeviceLink local={devicePlace} onShow={device.show} />}
       >
         {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
+        {shared && <FormMessage tone="info">{tsi.signIn}</FormMessage>}
         <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
           {waiting ? ts.login.rateLimited : error}
         </FormNotice>
@@ -947,6 +974,7 @@ function LoginForm({
       foot={<DeviceLink local={first ? devicePlace : undefined} onShow={device.show} />}
     >
       {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
+      {shared && <FormMessage tone="info">{tsi.signIn}</FormMessage>}
       <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
         {waiting ? ts.login.rateLimited : error}
       </FormNotice>

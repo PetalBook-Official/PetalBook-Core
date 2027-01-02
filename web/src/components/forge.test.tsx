@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { chooseFrom, openLine } from '@/testing/settingsPage'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { connectForge, forgeHost } from '@/api/fixtures/data/connections'
 import { tf } from '@/i18n/forge'
@@ -42,6 +43,9 @@ const field = (label: string) =>
 const advancedOfForge = () => button(tgd.advanced, document.querySelector('[data-testid="forge-cards"]') ?? document)
 const save = () => button(tf.admin.save, form())
 
+const addForm = () => chooseFrom(tg.admin.add, tf.admin.typeGitLab)
+const replace = (label: string) => click(document.querySelector(`[aria-label="${tg.admin.replaceOf(label)}"]`))
+
 const adminRoutes = (
   <SidebarProvider>
     <Routes>
@@ -57,8 +61,7 @@ const settingsRoutes = (
 const panel = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
 
 async function addHost(over: Partial<Record<'id' | 'host' | 'name' | 'id2' | 'secret', string>> = {}) {
-  await settle(() => button(tf.admin.add) !== undefined, 'the add button')
-  await click(button(tf.admin.add))
+  await addForm()
   // Adding a host starts with the guide; these tests use the plain form under "Advanced".
   await settle(() => advancedOfForge() !== undefined, 'the guide')
   await click(advancedOfForge())
@@ -72,14 +75,17 @@ async function addHost(over: Partial<Record<'id' | 'host' | 'name' | 'id2' | 'se
 }
 
 describe('the hosts in the administration', () => {
-  it('says there is no host until one is added, and adds one without ever showing its secret again', async () => {
+  it('has no line for a host until one is added, and adds one without ever showing its secret again', async () => {
     m = await mount(adminRoutes, {
       entries: ['/admin/storage/connections'],
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => text().includes(tf.admin.none), 'the empty list')
+    const hosts = () => document.querySelectorAll('[data-setting-id^="forge:"]').length
+    await settle(() => document.querySelector('[data-setting-id="github:github"]') !== null, 'the list')
+    expect(hosts()).toBe(0)
     await addHost({ name: 'Acme GitLab' })
+    await openLine('forge:gitlab-acme')
     await settle(() => text().includes('Acme GitLab') && text().includes(tf.admin.usage(0, 0)), 'the card')
     const post = m.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/providers')!
     expect(JSON.parse(post.body!)).toEqual({
@@ -94,7 +100,7 @@ describe('the hosts in the administration', () => {
     expect(text()).toContain('/api/account/links/gitlab-acme/callback')
     expect(text()).toContain(tf.admin.partialUnknown)
     expect(text()).toContain(tf.admin.scopes(['api']))
-    expect(text()).not.toContain(tf.admin.none)
+    expect(hosts()).toBe(1)
   })
 
   it('guides adding a host: where it is, what to register on it with the address to copy, then the keys', async () => {
@@ -103,8 +109,7 @@ describe('the hosts in the administration', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => button(tf.admin.add) !== undefined, 'the add button')
-    await click(button(tf.admin.add))
+    await addForm()
     const step = () => document.querySelector('[data-testid="forge-cards"] li[aria-current="step"]')!
     await settle(
       () => document.querySelector('[data-testid="forge-cards"] li[aria-current="step"]') !== null,
@@ -148,8 +153,7 @@ describe('the hosts in the administration', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => button(tf.admin.add) !== undefined, 'the add button')
-    await click(button(tf.admin.add))
+    await addForm()
     await click(advancedOfForge())
     const hint = () => document.querySelector('[data-testid="forge-add-callback"]')?.textContent
     await settle(() => hint() !== undefined, 'the hint')
@@ -165,8 +169,7 @@ describe('the hosts in the administration', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => button(tf.admin.add) !== undefined, 'the add button')
-    await click(button(tf.admin.add))
+    await addForm()
     await click(advancedOfForge())
     await settle(() => document.querySelector('#forge-type') !== null, 'the kind')
     const select = document.querySelector<HTMLSelectElement>('#forge-type')!
@@ -177,6 +180,7 @@ describe('the hosts in the administration', () => {
     await type(field(tf.admin.clientId), 'c')
     await type(field(tf.admin.clientSecret), 's')
     await click(save())
+    await openLine('forge:codeberg')
     await settle(() => text().includes('codeberg.org') && text().includes(tf.admin.scopes([])), 'the card')
     const post = m.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/providers')!
     expect(JSON.parse(post.body!)).toMatchObject({ id: 'codeberg', type: 'gitea', host: 'codeberg.org' })
@@ -188,8 +192,7 @@ describe('the hosts in the administration', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => button(tf.admin.add) !== undefined, 'the add button')
-    await click(button(tf.admin.add))
+    await addForm()
     await click(advancedOfForge())
     await settle(() => document.querySelector('[data-testid="forge-add-form"]') !== null, 'the form')
     await click(save())
@@ -219,8 +222,9 @@ describe('the hosts in the administration', () => {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => void forgeHost(d) },
     })
-    await settle(() => button(tf.admin.edit) !== undefined, 'the card')
-    await click(button(tf.admin.edit))
+    await openLine('forge:gitlab-acme')
+    await replace(tf.admin.name)
+    await replace(tf.admin.clientSecret)
     await type(field(tf.admin.name), 'Renamed')
     await type(field(tf.admin.clientSecret), 'wrong')
     m.fx.fail(
@@ -234,7 +238,7 @@ describe('the hosts in the administration', () => {
     await settle(() => text().includes(tf.admin.errors.reasons.client_rejected), 'the refusal')
     await type(field(tf.admin.clientSecret), 'a-new-secret')
     await click(save())
-    await settle(() => text().includes('Renamed') && button(tf.admin.edit) !== undefined, 'the saved card')
+    await settle(() => text().includes('Renamed') && button(tf.admin.save) === undefined, 'the saved card')
     const patches = m.requests.filter((r) => r.method === 'PATCH' && r.url === '/api/admin/providers/gitlab-acme')
     expect(patches.map((r) => JSON.parse(r.body!))).toEqual([
       { name: 'Renamed', clientSecret: 'wrong' },
@@ -249,6 +253,7 @@ describe('the hosts in the administration', () => {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => void forgeHost(d) },
     })
+    await openLine('forge:gitlab-acme')
     await settle(() => button(tf.admin.check) !== undefined, 'the card')
     await click(button(tf.admin.check))
     await settle(
@@ -259,7 +264,7 @@ describe('the hosts in the administration', () => {
     connectForge(m.fx.data, 'gitlab-acme', 'tang-fg')
     await m.qc.invalidateQueries()
     await settle(() => text().includes(tf.admin.usage(0, 1)), 'the connection counted')
-    await click(button(tf.admin.remove))
+    await chooseFrom(tg.admin.more, tf.admin.remove)
     await settle(() => dialog() !== null, 'the dialog')
     expect(dialog()!.textContent).toContain(tf.admin.removeBlocked(0, 1))
     expect(button(tf.admin.remove, dialog()!)!.disabled).toBe(true)
@@ -281,6 +286,13 @@ describe('the connected accounts of the account page', () => {
     })
     await settle(() => panel() !== null, 'the settings')
   }
+  // What connecting takes is in the dialog that "Connect" opens.
+  const asking = () => document.querySelector<HTMLElement>('[data-connecting]')!
+  const askToConnect = async () => {
+    await settle(() => panel()!.querySelector('[data-connect]') !== null, 'the button')
+    await click(panel()!.querySelector<HTMLElement>('[data-connect]'))
+    await settle(() => asking() !== null, 'the dialog')
+  }
   const connect = async (extra: Parameters<typeof connectForge>[3] = {}) => {
     connectForge(m!.fx.data, 'gitlab-acme', 'tang-fg', extra)
     await m!.qc.invalidateQueries()
@@ -289,21 +301,25 @@ describe('the connected accounts of the account page', () => {
   it('has a row for the host, in its own name, with one button to connect and no installation words', async () => {
     await open()
     await settle(() => panel()!.textContent!.includes('Acme GitLab'), 'the row')
+    // Not connected, the row is the name and one button.
+    expect(panel()!.textContent).not.toContain(tsg.connect.title('Acme GitLab'))
+    await askToConnect()
     // The first connection is a guide; the plain button is under "Advanced".
-    expect(panel()!.textContent).toContain(tsg.connect.title('Acme GitLab'))
-    await click(button(tgd.advanced, panel()!))
-    expect(panel()!.textContent).toContain(tf.account.notConnected('Acme GitLab'))
-    expect(button(tf.account.connect('Acme GitLab'), panel()!)).toBeTruthy()
-    expect(button(tg.account.authorizeOnly, panel()!)).toBeUndefined()
-    expect(panel()!.textContent).not.toContain('GitHub')
-    expect(panel()!.textContent).not.toContain('App')
+    expect(asking().textContent).toContain(tsg.connect.ready.title('Acme GitLab'))
+    await click(button(tgd.advanced, asking()))
+    expect(asking().textContent).toContain(tf.account.notConnected('Acme GitLab'))
+    expect(button(tf.account.connect('Acme GitLab'), asking())).toBeTruthy()
+    expect(button(tg.account.authorizeOnly, asking())).toBeUndefined()
+    expect(asking().textContent).not.toContain('GitHub')
+    expect(asking().textContent).not.toContain('App')
   })
 
   it('starts connecting without the installation flag, and says where to come back to', async () => {
     await open()
-    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
-    await click(button(tgd.advanced, panel()!))
-    await click(button(tf.account.connect('Acme GitLab'), panel()!))
+    await askToConnect()
+    await settle(() => button(tgd.advanced, asking()) !== undefined, 'the guide')
+    await click(button(tgd.advanced, asking()))
+    await click(button(tf.account.connect('Acme GitLab'), asking()))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/gitlab-acme/start'), 'the request')
     const req = m!.requests.find((r) => r.url === '/api/account/links/gitlab-acme/start')!
     // No installation page to go through: the flag is left out.
@@ -312,13 +328,14 @@ describe('the connected accounts of the account page', () => {
 
   it('guides the first connection: sign in on the host, then allow, with the button on the last step', async () => {
     await open()
-    await settle(() => panel()!.textContent!.includes(tsg.connect.title('Acme GitLab')), 'the guide')
-    const step = () => panel()!.querySelector('li[aria-current="step"]')!
+    await askToConnect()
+    await settle(() => asking().querySelector('li[aria-current="step"]') !== null, 'the guide')
+    const step = () => asking().querySelector('li[aria-current="step"]')!
     expect(step().textContent).toContain(tsg.connect.ready.title('Acme GitLab'))
-    expect(button(tf.account.connect('Acme GitLab'), panel()!)).toBeUndefined()
-    await click(button(tgd.next, panel()!))
+    expect(button(tf.account.connect('Acme GitLab'), asking())).toBeUndefined()
+    await click(button(tgd.next, asking()))
     expect(step().textContent).toContain(tsg.connect.allow.title('Acme GitLab'))
-    await click(button(tf.account.connect('Acme GitLab'), panel()!))
+    await click(button(tf.account.connect('Acme GitLab'), asking()))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/gitlab-acme/start'), 'the request')
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/gitlab-acme/start')!.body!)).toEqual({
       purpose: 'repos',
@@ -330,7 +347,6 @@ describe('the connected accounts of the account page', () => {
     await open()
     await connect()
     await settle(() => panel()!.textContent!.includes('tang-fg'), 'the connection')
-    expect(panel()!.textContent).toContain(tf.account.accountHelp('Acme GitLab'))
     expect(panel()!.textContent).not.toContain(tg.account.needsInstallBody)
     await click(button(tg.account.disconnect, panel()!))
     await settle(() => dialog() !== null, 'the confirmation')

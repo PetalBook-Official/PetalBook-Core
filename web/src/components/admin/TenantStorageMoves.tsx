@@ -7,6 +7,18 @@ import type { Job, StorageMode, StorageMoveItem } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { PlaceTile } from '@/components/settings/ChangePlace'
+import {
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { QuestionFrame } from '@/components/ui/question'
+import { attachmentsStay, type StayingFiles } from '@/lib/attachmentPlace'
+import { formatBytes } from '@/lib/bytes'
+import type { AttachmentsChoice } from '@/api/types'
 import { useJobView, usePassed, whyMoveEnded } from '@/components/settings/jobView'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { SectionSkeleton } from '@/components/skeletons'
@@ -366,16 +378,22 @@ function MoveRow({
   const view = useJobView(active ? job : null)
   const soon = usePassed(active ? job?.notBefore : undefined)
   const row = useRef<HTMLLIElement>(null)
+  // The server asks whether the attachments may stay with it: a question of its own, as a row has no step for it.
+  const [stay, setStay] = useState<StayingFiles | null>(null)
+  const [asking, setAsking] = useState(false)
   const why = active ? '' : error || (job && job.state !== 'done' ? whyMoveEnded(job) : '')
-  const go = async () => {
+  const go = async (attachments?: AttachmentsChoice) => {
     onAsk()
     // The button goes once the move is under way.
     row.current?.focus()
     try {
-      const r = await move.mutateAsync(item.to)
+      const r = await move.mutateAsync({ mode: item.to, attachments })
       if ('job' in r) onStarted(r.job)
     } catch (e) {
-      onRefused(moveError(e))
+      const asked = attachmentsStay(e)
+      if (!asked) return onRefused(moveError(e))
+      setStay(asked)
+      setAsking(true)
     }
   }
   const state = !active
@@ -444,6 +462,26 @@ function MoveRow({
           </div>
         )}
       </Reveal>
+      <QuestionFrame open={asking} onDecline={() => setAsking(false)} onGone={() => undefined}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{tm.stay.moveTitle(item.space.name)}</AlertDialogTitle>
+          <AlertDialogDescription data-slot="attachments-stay">
+            {stay && tm.stay.move(tm.to[item.to], stay.files, formatBytes(stay.bytes))}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{tm.stay.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            type="button"
+            onClick={() => {
+              setAsking(false)
+              void go('stay')
+            }}
+          >
+            {tm.stay.moveConfirm}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </QuestionFrame>
     </li>
   )
 }

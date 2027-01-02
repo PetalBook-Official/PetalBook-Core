@@ -51,7 +51,7 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
     <SettingsSection title={ts.passkeys.title} id="passkeys-heading" description={ts.passkeys.help}>
       {account.user.passkeyRequired && <FormMessage tone="info">{ts.passkeys.required}</FormMessage>}
       {list.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{ts.passkeys.empty}</p>}
-      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" aria-label={ts.passkeys.title}>
+      <Rows className="rounded-lg border empty:hidden" aria-label={ts.passkeys.title}>
         {list.map((p) => (
           <li
             key={p.id}

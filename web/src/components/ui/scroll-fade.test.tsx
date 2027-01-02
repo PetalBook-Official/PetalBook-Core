@@ -2,7 +2,7 @@
 import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useScrollCurrentIntoView } from './scroll-fade'
+import { bringRow, useScrollCurrentIntoView, useScrollFade, useScrollFadeDown } from './scroll-fade'
 
 // A strip of tabs keeps its current tab in view while the page loads: an entry that appears before it pushes it off the
 // screen, on a phone the only thing that names the section.
@@ -121,5 +121,103 @@ describe('the current tab of a strip', () => {
     expect(watched.size).toBeGreaterThan(0)
     act(() => root.render(null))
     expect(watched.size).toBe(0)
+  })
+})
+
+describe('the faded edge of a strip', () => {
+  it('is worked out as the page is laid out, not each time the strip is drawn', () => {
+    const asked = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(300)
+    function Fading() {
+      const ref = useRef<HTMLDivElement>(null)
+      useScrollFade(ref)
+      return <div ref={ref} />
+    }
+    act(() => root.render(<Fading />))
+    act(() => root.render(<Fading />))
+    expect(asked).not.toHaveBeenCalled()
+    const strip = host.firstElementChild as HTMLElement
+    grow(strip)
+    expect(strip.style.getPropertyValue('--fade-right')).toBe('24px')
+    asked.mockRestore()
+  })
+})
+
+describe('a list that scrolls down', () => {
+  const List = () => {
+    const ref = useRef<HTMLUListElement>(null)
+    useScrollFadeDown(ref)
+    return <ul ref={ref} />
+  }
+
+  it('fades at each end where there is more, and at neither when all is shown', async () => {
+    await act(() => root.render(<List />))
+    const el = host.querySelector('ul')!
+    const at = (scrollTop: number, scrollHeight = 500) => {
+      Object.defineProperties(el, {
+        scrollHeight: { configurable: true, value: scrollHeight },
+        clientHeight: { configurable: true, value: 200 },
+        scrollTop: { configurable: true, value: scrollTop },
+      })
+      el.dispatchEvent(new Event('scroll'))
+      return ['--fade-top', '--fade-bottom'].map((x) => el.style.getPropertyValue(x))
+    }
+    expect(at(0)).toEqual(['0px', '24px'])
+    expect(at(150)).toEqual(['24px', '24px'])
+    // What is left of the way is what fades: at the end nothing is, and nothing jumps before it.
+    expect(at(290)).toEqual(['24px', '10px'])
+    expect(at(300)).toEqual(['24px', '0px'])
+    expect(at(0, 200)).toEqual(['0px', '0px'])
+  })
+
+  it('is watched from when it is there, with the rows that come later', async () => {
+    const Late = ({ rows }: { rows: number }) => {
+      const ref = useRef<HTMLUListElement>(null)
+      useScrollFadeDown(ref)
+      return rows ? (
+        <ul ref={ref}>
+          {Array.from({ length: rows }, (_, i) => (
+            <li key={i} />
+          ))}
+        </ul>
+      ) : null
+    }
+    await act(() => root.render(<Late rows={0} />))
+    expect(watched.size).toBe(0)
+    await act(() => root.render(<Late rows={1} />))
+    expect(watched.size).toBe(2)
+    await act(async () => root.render(<Late rows={3} />))
+    expect(watched.size).toBe(4)
+    await act(() => root.render(<Late rows={0} />))
+    expect(watched.size).toBe(0)
+  })
+})
+
+describe('the chosen row of a list', () => {
+  it('is brought into view, but for the one under the pointer: the list would go on under it', () => {
+    const row = document.createElement('div')
+    bringRow(row)
+    expect(paged).toBe(1)
+    vi.spyOn(row, 'matches').mockImplementation((css: string) => css === ':hover')
+    document.dispatchEvent(new MouseEvent('mousemove'))
+    bringRow(row)
+    bringRow(null)
+    expect(paged).toBe(1)
+    // The next key brings it whole into view, also where the pointer rests on it.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
+    bringRow(row)
+    expect(paged).toBe(2)
+  })
+
+  it('is brought into view that way by every list with a row under the pointer', () => {
+    const files = import.meta.glob(['/src/**/*.tsx', '!/src/**/*.test.tsx'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>
+    // A fading list whose row is chosen by the pointer as well.
+    const own = Object.entries(files).filter(
+      ([, text]) => /<ScrollDown\b/.test(text) && /onMouse(Move|Enter)=/.test(text) && /\.scrollIntoView\b/.test(text),
+    )
+    expect(own.map(([file]) => file)).toEqual([])
   })
 })

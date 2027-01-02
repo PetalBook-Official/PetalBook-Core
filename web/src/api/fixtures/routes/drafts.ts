@@ -6,7 +6,17 @@
 import type { DraftReceipt } from '../../types.ts'
 import type { DraftRec, FixtureData, SpaceData, StoredPage } from '../data/model.ts'
 import { Refusal, rfc3339, type Route } from '../kit.ts'
-import { committedView, draftView, pageOf, pageView, revOf, sameParsed, spaceOf, writePage } from './files.ts'
+import {
+  committedView,
+  draftView,
+  pageOf,
+  pageView,
+  refuseNewer,
+  revOf,
+  sameParsed,
+  spaceOf,
+  writePage,
+} from './files.ts'
 
 // The 409 of a request that names a draft the server does not have: the draft as it is (or null) and the page.
 const conflict = (s: SpaceData, p: StoredPage) => {
@@ -34,6 +44,7 @@ export const draftRoutes: Route[] = [
     (c): DraftReceipt => {
       const s = spaceOf(c)
       const p = pageOf(s, c.params.id)
+      refuseNewer(p.meta, c.body.meta)
       const before = s.drafts[p.id]
       if ((before?.version ?? '') !== (c.body.prev ?? '')) throw conflict(s, p)
       const mark: string = c.body.mark ?? ''
@@ -62,8 +73,15 @@ export const draftRoutes: Route[] = [
     '/api/spaces/:space/pages/:id/draft',
     (c) => {
       const s = spaceOf(c)
-      const p = pageOf(s, c.params.id)
       const version = c.query.get('version')
+      const left = s.orphans?.[c.params.id]
+      if (left) {
+        if (version && left.version !== version)
+          throw new Refusal(409, 'conflict', 'the draft on the server is not that one')
+        delete s.orphans![c.params.id]
+        return
+      }
+      const p = pageOf(s, c.params.id)
       const rev = c.query.get('rev')
       if (version && rev && revOf(p) !== rev) throw conflict(s, p)
       if (version && s.drafts[p.id]?.version !== version) throw conflict(s, p)

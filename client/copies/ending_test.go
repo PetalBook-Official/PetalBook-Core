@@ -422,6 +422,7 @@ func TestUnkeep(t *testing.T) {
 				if o.d.svc.MayWrite(o.id) != nil {
 					t.Error("refused, it became read-only")
 				}
+				o.d.svc.AgreeNow(t, o.id)
 				err = o.d.svc.Unkeep(t.Context(), o.id, true)
 			}
 			if err != nil {
@@ -507,6 +508,7 @@ func TestSignOut(t *testing.T) {
 	t.Run("discard", func(t *testing.T) {
 		t.Parallel()
 		w := setup(t)
+		w.d.svc.AgreeNow(t, w.id)
 		if err := w.d.svc.SignOut(t.Context(), w.acc, copies.DiscardThem, ""); err != nil {
 			t.Fatal(err)
 		}

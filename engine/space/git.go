@@ -59,6 +59,10 @@ const ViaMCP = "MCP"
 // applied to the space later (Space.Apply).
 const ViaOffline = "offline"
 
+// ViaLink is the Via of a change by somebody who has the link of a page and no
+// account.
+const ViaLink = "link"
+
 type viaKey struct{}
 
 // ContextWithVia carries a Via down to the code that learns the author of a

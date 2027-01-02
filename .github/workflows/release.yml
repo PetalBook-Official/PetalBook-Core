@@ -96,19 +96,25 @@ jobs:
   # case-insensitive APFS that the compat job in ci.yml imitates on Linux.
   # Windows is not here: the cross-compile check keeps the engine building there.
   verify:
-    name: verify ${{ matrix.name }}
+    name: verify ${{ matrix.name }} (${{ matrix.group }})
     needs: gate
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
+        name: [linux-amd64, linux-arm64, macos-arm64]
+        group: [space, stores, rest]
         include:
           - { name: linux-amd64, runner: ubuntu-latest }
           - { name: linux-arm64, runner: ubuntu-24.04-arm }
           - { name: macos-arm64, runner: macos-latest }
+          # client/copies starts Git thousands of times, which on macOS takes most of an hour
+          # under the race detector. It has two groups there, without it: Linux looks for races.
+          - { name: macos-arm64, runner: macos-latest, group: copies-1 }
+          - { name: macos-arm64, runner: macos-latest, group: copies-2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -126,10 +132,41 @@ jobs:
             "go$want" | "go$want".*) ;;
             *) echo "go.mod says $want but $(go env GOVERSION) is running"; exit 1 ;;
           esac
-      - run: make check-go
+      - if: matrix.group == 'rest'
+        run: make fmt-check tidy-check vet
+      # The groups of ci.yml: in one piece the tests take longer than the limit on a busy runner.
+      - name: make test
+        if: ${{ !startsWith(matrix.group, 'copies-') }}
+        env:
+          GROUP: ${{ matrix.group }}
+          WITHOUT: ${{ matrix.name == 'macos-arm64' && '/client/copies$' || '^$' }}
+        run: |
+          set -euo pipefail
+          stores="./engine/filestore ./engine/gitstore ./engine/index"
+          # shellcheck disable=SC2086 # the package list is split on purpose
+          case "$GROUP" in
+            space) pkgs=./engine/space/... ;;
+            stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
+            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $stores)" | grep -v "$WITHOUT" | tr '\n' ' ') ;;
+          esac
+          make test PKGS="$pkgs" TESTFLAGS=-count=1
+      # What go test would run, in its order, is dealt out in turn, so each test is in one group.
+      - name: client/copies
+        if: startsWith(matrix.group, 'copies-')
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          list=$(go test -list . ./client/copies | grep -E '^(Test|Example|Fuzz)')
+          run=$(awk -v n="${GROUP##*-}" '(NR - 1) % 2 + 1 == n { names = names "|" $1 } END { print substr(names, 2) }' <<< "$list")
+          [ -n "$run" ] || { echo "go test lists no tests" >&2; exit 1; }
+          echo "$GROUP: $(tr '|' '\n' <<< "$run" | wc -l) of $(wc -l <<< "$list") tests"
+          go test ./client/copies -run "^($run)\$" -count=1 -timeout 40m
 
-  # The web app is built once: it is a release file of its own, and every
-  # engine binary embeds this build.
+  # The web app is built twice, each a release file of its own. The first is for
+  # any server, and every engine binary embeds it. The second has the official
+  # server's defaults compiled in (docs/design/apps.md §10, "Before the first
+  # answer"), for the official apps alone.
   web:
     name: web
     needs: gate
@@ -159,18 +196,32 @@ jobs:
             *) echo "go.mod says $want but $(go env GOVERSION) is running"; exit 1 ;;
           esac
       - run: make web
-      # version.txt and navEntries.json: this build as an app's interface.
+      - name: The same with the official server's defaults
+        env:
+          VITE_PETALBOOK_OFFICIAL: "1"
+        run: |
+          set -euo pipefail
+          npm --prefix web run build -- --outDir dist-official
+          # A mix-up would show the official server's terms on somebody else's.
+          mark='https://petalbook.app/docs/content-rules/'
+          grep -rqF "$mark" web/dist-official || { echo "the official build lacks the official defaults" >&2; exit 1; }
+          if grep -rqF "$mark" web/dist; then echo "the build for any server has the official defaults" >&2; exit 1; fi
+      # version.txt and navEntries.json: these builds as an app's interface.
       - run: go run ./scripts/interface stamp web/dist
+      - run: go run ./scripts/interface stamp web/dist-official
       - name: Pack
         env:
           VERSION: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          dir="petalbook-web-${VERSION}"
-          mkdir -p "pack/$dir"
-          cp -R web/dist/. "pack/$dir/"
-          cp LICENSE NOTICE "pack/$dir/"
-          tar -C pack -czf "pack/$dir.tar.gz" "$dir"
+          pack() {
+            mkdir -p "pack/$2"
+            cp -R "$1/." "pack/$2/"
+            cp LICENSE NOTICE "pack/$2/"
+            tar -C pack -czf "pack/$2.tar.gz" "$2"
+          }
+          pack web/dist "petalbook-web-${VERSION}"
+          pack web/dist-official "petalbook-web-official-${VERSION}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist

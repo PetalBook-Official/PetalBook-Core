@@ -200,7 +200,7 @@ describe('the folder as a table', () => {
     expect(prefsStore()).toBe(store)
     expect(Object.keys(kept)).toEqual(['pb.table.files:Notes'])
     // Nothing but the name of who is signed in (api/client).
-    expect(Object.keys(localStorage).filter((k) => k !== 'pb.signedIn')).toEqual([])
+    expect(Object.keys(localStorage).filter((k) => k !== 'pb.signedIn' && k !== 'pb.last-in')).toEqual([])
     expect(m!.requests.some((r) => r.method !== 'GET' && /prefs/.test(r.url))).toBe(false)
   })
 })

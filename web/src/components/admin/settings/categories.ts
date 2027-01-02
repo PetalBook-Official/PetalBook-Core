@@ -1,7 +1,9 @@
-// The categories of the settings page: the first word of a setting's key. They come in the order an administrator reaches
-// for them; any other prefix follows, by name.
+// A setting's category is the first word of its key. Lists that name many settings at once go by category, in the order
+// an administrator reaches for them; any other prefix follows, by name.
 export const CATEGORY_ORDER = [
   'features',
+  'thirdParty',
+  'tokens',
   'quota',
   'rate',
   'limits',
@@ -56,28 +58,3 @@ export function byCategory<T>(items: readonly T[], keyOf: (item: T) => string): 
   }
   return [...groups].sort(([a], [b]) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
 }
-
-// The groups the settings page is split into: each is a tab of its own. Every category lands in exactly one (a test fails
-// for one that does not); a category that is in none (a new prefix) is shown last, in the group "records", so that no
-// setting is ever out of reach. The order of the categories inside a group is CATEGORY_ORDER's.
-export const SETTING_GROUPS = [
-  { id: 'features', categories: ['features', 'sharing', 'publishing', 'groups', 'feedback', 'todos', 'connections'] },
-  { id: 'limits', categories: ['quota', 'rate', 'limits', 'outbound', 'jobs'] },
-  { id: 'login', categories: ['signin', 'sessions', 'apps', 'captcha', 'accounts'] },
-  { id: 'storage', categories: ['storage', 'files', 'attachments', 'drop', 'exports'] },
-  {
-    id: 'people',
-    categories: ['registration', 'orgCreation', 'tenants', 'domains', 'users', 'people', 'admin', 'language'],
-  },
-  { id: 'records', categories: ['audit', 'recycle', 'legal', 'moderation', 'mail', 'daily', 'usage'] },
-] as const
-
-export type SettingGroupId = (typeof SETTING_GROUPS)[number]['id']
-export const GROUP_IDS: readonly SettingGroupId[] = SETTING_GROUPS.map((g) => g.id)
-const LAST: SettingGroupId = 'records'
-
-export function groupOfCategory(category: string): SettingGroupId {
-  return SETTING_GROUPS.find((g) => (g.categories as readonly string[]).includes(category))?.id ?? LAST
-}
-export const groupOfKey = (key: string) => groupOfCategory(categoryOf(key))
-export const isGroupId = (id: string | undefined): id is SettingGroupId => GROUP_IDS.includes(id as SettingGroupId)

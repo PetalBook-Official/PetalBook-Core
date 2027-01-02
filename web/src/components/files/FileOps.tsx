@@ -17,7 +17,7 @@ import {
   keys,
   useSpaceId,
 } from '@/api/hooks'
-import type { PageMeta, PageTemplate, PageType } from '@/api/types'
+import type { CreatePageInput, PageMeta, PageTemplate, PageType } from '@/api/types'
 import { defaultFor, tzOffset } from '@/lib/templates'
 import { ApiError } from '@/api/client'
 import {
@@ -32,6 +32,7 @@ import {
   type FileItem,
   type FolderIndex,
 } from '@/lib/folders'
+import { calledOff, patiently } from '@/lib/patiently'
 import { t } from '@/i18n'
 import { DeleteItemsDialog } from './DeleteItemsDialog'
 import { MoveItemsDialog } from './MoveItemsDialog'
@@ -77,6 +78,8 @@ export interface FileOps {
   // Makes a page in the folder and opens it; when the space has templates (and the folder is not the inbox, whose
   // pages are quick notes) the person first chooses one. `meta` is what the page starts with (a tag's page, say).
   newPage: (folder: string, meta?: PageMeta) => Promise<void>
+  // Makes the page of what another is made of (editor/copyPage) and opens it.
+  copyPage: (input: CreatePageInput) => Promise<void>
   newFolder: (parent: string) => void
   rename: (path: string) => void
   // Opens the choice of a type for a folder (needs `manage`).
@@ -149,7 +152,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
   const refresh = () => invalidateListings(qc, space)
 
   const moveFolderNow = async (from: string, to: string) => {
-    await api.moveFolder(from, to)
+    await patiently(() => api.moveFolder(from, to))
     follow(from, to)
   }
 
@@ -169,11 +172,12 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     let moved = 0
     try {
       if (pages.length > 0) {
-        await api.batchPages({ op: 'move', ids: pages.map((p) => p.id), folder: target })
+        await patiently(() => api.batchPages({ op: 'move', ids: pages.map((p) => p.id), folder: target }))
         moved += pages.length
         const from = new Map<string, string[]>()
         for (const p of pages) from.set(p.folder, [...(from.get(p.folder) ?? []), p.id])
-        for (const [folder, ids] of from) undo.unshift(() => api.batchPages({ op: 'move', ids, folder }))
+        for (const [folder, ids] of from)
+          undo.unshift(() => patiently(() => api.batchPages({ op: 'move', ids, folder })))
       }
       for (const f of folders) {
         const to = joinPath(target, baseName(f.path))
@@ -182,7 +186,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         undo.unshift(() => moveFolderNow(to, f.path))
       }
     } catch (e) {
-      toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
+      if (!calledOff(e)) toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
     }
     await refresh()
     if (moved === 0) return false
@@ -195,7 +199,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
               for (const step of undo) await step()
               toast.success(t.manage.undone)
             } catch (e) {
-              toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
+              if (!calledOff(e)) toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
             }
             await refresh()
           })()
@@ -211,12 +215,12 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     let done = 0
     try {
       if (pages.length > 0) {
-        await api.batchPages({ op: 'delete', ids: pages.map((p) => (p as { id: string }).id) })
+        await patiently(() => api.batchPages({ op: 'delete', ids: pages.map((p) => (p as { id: string }).id) }))
         done += pages.length
       }
       for (const f of folders) {
         // The pages in it go with it; the dialog said so.
-        await api.deleteFolder(f.path, true)
+        await patiently(() => api.deleteFolder(f.path, true))
         done += 1
         const seen = viewing()
         if (seen !== null && seen !== '' && isSameOrUnder(seen, f.path))
@@ -224,6 +228,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       }
       toast.success(t.manage.deleted(done))
     } catch (e) {
+      if (calledOff(e)) return
       // What went before the failure is gone already, and the person is told.
       const text = t.fmt.labeled(t.manage.deleteFailed, failureText(e))
       toast.error(done > 0 ? `${text} ${t.manage.deletedBefore(done)}` : text)
@@ -233,15 +238,18 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
   }
 
   // `template` is left out for the server's choice (the folder's default, or the quick note's), "" is a blank page.
-  const makePage = async (folder: string, meta?: PageMeta, template?: string) => {
+  const makePage = (folder: string, meta?: PageMeta, template?: string) =>
+    make({
+      folder,
+      body: '',
+      tz: tzOffset(),
+      ...(meta ? { meta } : {}),
+      ...(template === undefined ? {} : { template }),
+    })
+
+  const make = async (input: CreatePageInput) => {
     try {
-      const page = await createPage.mutateAsync({
-        folder,
-        body: '',
-        tz: tzOffset(),
-        ...(meta ? { meta } : {}),
-        ...(template === undefined ? {} : { template }),
-      })
+      const page = await createPage.mutateAsync(input)
       if (here()) navigate(urls.page(page.id))
     } catch (e) {
       // A refusal with a code of its own is told in the words of templates (loaded only now).
@@ -284,6 +292,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       }
       await makePage(folder, meta)
     },
+    copyPage: make,
     newFolder: (parent) => setDialog({ kind: 'newFolder', parent }),
     rename: (path) => setDialog({ kind: 'rename', path }),
     setType: (path) => setDialog({ kind: 'setType', path }),

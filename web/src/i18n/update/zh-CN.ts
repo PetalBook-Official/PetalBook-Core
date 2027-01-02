@@ -8,7 +8,7 @@ export const updateZhCN = {
   cancel: '取消',
   waiting: (what: string) => `正在等待${what}完成，之后自动重启。`,
   work: { upload: '上传', import: '导入', export: '导出', save: '保存' },
-  front: '请将此窗口置于最前，之后自动重启。',
+  front: '回到 PetalBook 后将自动重启。',
   unsent: '输入框中可能还有未发送的内容，重启后将丢失。',
   anyway: '仍然重启',
   back: '返回',
@@ -31,7 +31,7 @@ export const updateZhCN = {
   problems: {
     offline: '无法连接更新服务器。请检查网络连接后重试。',
     refused: '更新未通过验证，未予安装。请手动获取新版本。',
-    space: '磁盘空间不足。请释放空间后重试。',
+    space: '存储空间不足。请释放空间后重试。',
     failed: '更新失败。请稍后重试，或手动获取新版本。',
   },
   returned: (v: string) => `版本 ${v} 无法启动，已恢复为当前版本。`,

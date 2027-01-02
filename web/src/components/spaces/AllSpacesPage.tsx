@@ -5,7 +5,7 @@
 import { LIST_COLUMN } from '@/components/layout/frames'
 import { useMemo, useState, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Book, BookmarkMinus, Pin } from 'lucide-react'
+import { BookmarkMinus, Pin } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAddSpace, useSession, useSpaces } from '@/api/hooks'
 import { AdminTabs } from '@/components/admin/AdminTabs'
@@ -31,7 +31,7 @@ import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { SpaceInvitations } from './SpaceInvitations'
-import { SpaceMark } from './SpaceMark'
+import { PlainSpace, SpaceMark } from './SpaceMark'
 import { usePinToggle } from './usePinToggle'
 import { Rows, useOpening } from '@/components/ui/motion'
 
@@ -146,7 +146,7 @@ function SpaceRow({ space, org, onTogglePin }: { space: SpaceInfo; org?: string;
     <li className={`${ROW} ${ROW_ONE}`} data-slot="all-spaces-row">
       <Link to={spaceUrls(space.id).home()} title={space.name} className={ROW_LINK}>
         <span className={ROW_ICON}>
-          <SpaceMark icon={space.icon} className={ROW_MARK} fallback={<Book aria-hidden="true" />} />
+          <SpaceMark icon={space.icon} className={ROW_MARK} fallback={<PlainSpace className={ROW_MARK} />} />
         </span>
         <span className={ROW_TITLE}>{space.name}</span>
         {org && space.openTo && (

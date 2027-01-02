@@ -24,6 +24,7 @@ async function load(lang: 'zh-CN' | 'en-US') {
     big: error(413, 'file_too_large', 'x', { limit: 2048, size: 5120, name: 'a' }),
     other: error(400, 'invalid', 'boom'),
     fault: error(500, 'internal', 'boom'),
+    newer: error(503, 'newer', 'x'),
     full: error(507, 'device_full', 'x'),
     // Something in between answered for the server (api/client): no refusal to read, only its status.
     gateway: Object.assign(error(0, 'network', 'network'), { answered: 502 }),
@@ -112,6 +113,8 @@ const TABLE: [string, Parameters<Look>, SaveIcon, SaveIcon, SaveLook['tone'], Sa
   ],
   ['signed out', ['error', { e: 'signedOut' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['over the quota', ['error', { e: 'quota' }], 'cloud-alert', 'triangle-alert', 'warning', undefined],
+  // Only an update of the app helps.
+  ['of a newer app', ['error', { e: 'newer' }], 'cloud-alert', 'triangle-alert', 'warning', undefined],
   ['file too large', ['error', { e: 'big' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['another failure', ['error', { e: 'other' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['conflict', ['conflict'], 'cloud-alert', 'triangle-alert', 'warning', 'resolve'],
@@ -177,6 +180,16 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
     }
     // A version: the draft is on the server.
     expect(look('error', { e: 'fault', again: 'later', draftSafe: true }).text).toMatch(/服务器|on the server/)
+  })
+
+  it('says of what a newer app made that an update helps, and not that it is sent again', async () => {
+    const { look, t } = await load(lang)
+    for (const more of [{}, { local: true }, { device: true }, { draftSafe: true }]) {
+      const { text } = look('error', { e: 'newer', ...more })
+      expect(text).toContain('x') // the sentence of the code
+      expect(text).not.toMatch(/重试|再次|again/i)
+      expect(text).not.toContain(t.editor.save.failed)
+    }
   })
 
   it('says when, and never a time still to come', async () => {
@@ -310,4 +323,27 @@ describe('a page of a space kept on the device', () => {
         }
     },
   )
+})
+
+// Somebody with only a link or one page is told neither which quota is full nor any number (docs/api.md).
+describe.each([
+  ['zh-CN', '此空间已满，暂时无法保存。', '你的内容已保留在此设备上。'],
+  ['en-US', 'This space is full, so changes can’t be saved for now.', ' Your text is kept on this device.'],
+] as const)('a full space to somebody from outside (%s)', (lang, full, here) => {
+  it('is said as that, with the text kept only where it is', async () => {
+    await load(lang)
+    const { saveLook } = await import('./saveLook')
+    const { apiErrorText } = await import('@/i18n/apiErrors')
+    const { ApiError } = await import('@/api/client')
+    expect(apiErrorText('quota_exceeded', {})).toBe(full)
+    expect(apiErrorText('space_full', {}, 'this space has no more room for files')).toBe(full)
+    expect(apiErrorText('space_full', {}, 'over the limit of 5 bytes')).not.toBe(full)
+    const error = new ApiError(507, 'quota_exceeded', full, undefined, undefined, undefined, undefined, {
+      error: 'quota_exceeded',
+    })
+    const look = (kept: boolean) =>
+      saveLook({ snapshot: { state: 'error', error }, draftSafe: true, kept, savedAt: '', local: false }).text
+    expect(look(true)).toBe(full + here)
+    expect(look(false)).toBe(full)
+  })
 })

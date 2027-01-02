@@ -284,6 +284,11 @@ describe('the line under a shared row', () => {
     expect(scroll(0)).toBe(true)
     page.remove()
     expect(scroll(0)).toBe(false)
+    // The insets that come with a keyboard have the page not laid out for that.
+    const asked = vi.fn(() => 0)
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: asked })
+    shell!.emit('insets', { ...OPEN, bottom: 0 })
+    expect(asked).not.toHaveBeenCalled()
     scroll(9)
     shell!.emit('insets', CLOSED)
     expect(root.hasAttribute('data-scrolled')).toBe(false)

@@ -43,6 +43,11 @@ export const sharingZhCN = {
   what: '可以做什么',
   canReadAbout: '阅读全部页面、附件和历史版本。',
   canEditAbout: '还可以新建、更改、移动和删除页面。',
+  // The step of the space's link: what each level gives, and who and what in one sentence.
+  canReadLinkAbout: '阅读全部页面和附件。',
+  canEditLinkAbout: '还可以新建、更改、移动和删除页面，并查看历史版本。',
+  linkRead: '持有链接的已登录用户可以阅读',
+  linkEdit: '持有链接的已登录用户可以编辑',
   read: (org: string) => withName('', org, '的所有成员可以阅读'),
   edit: (org: string) => withName('', org, '的所有成员可以编辑'),
   canRead: '可以阅读',
@@ -71,6 +76,14 @@ export const sharingZhCN = {
   editTitle: (space: string, org: string) => `${withName('允许', org, '的所有成员编辑')}「${space}」？`,
   editText: (org: string) => withName('', org, '的所有成员可以阅读、更改、移动和删除其中的全部页面。'),
   allow: '允许',
+  linkTitle: '分享整个空间？',
+  linkText: (space: string) =>
+    `本站任何账号只要持有链接，即可阅读「${space}」的全部页面和附件，包括以后添加的页面。链接可以被转发。`,
+  linkEditText: (space: string) =>
+    `本站任何账号只要持有链接，即可阅读、更改、移动和删除「${space}」的全部页面（包括以后添加的页面），并查看附件和历史版本。链接可以被转发。`,
+  // The question before somebody who opened the link of the space is blocked.
+  blockText: '对方将无法再通过此空间的任何链接打开它。以成员身份拥有的访问权限不受影响。',
+  openedNote: '管理此空间分享设置的人可以看到你打开过它。',
   back: '返回',
   cancel: '取消',
   saved: '已更改常规访问权限',
@@ -83,6 +96,9 @@ export const sharingZhCN = {
   // Where the organization's name is not known (a view as a person).
   readNameless: '组织的所有成员可以阅读',
   editNameless: '组织的所有成员可以编辑',
+  // Over the pages of a space the person has by its link.
+  byLinkRead: '通过链接阅读',
+  byLinkEdit: '通过链接编辑',
 
   // "All spaces": the tabs, and the list of the spaces that are open.
   mine: '我的空间',

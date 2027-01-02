@@ -68,6 +68,7 @@ function take(insets: Insets | null, whole: boolean) {
   set('--status-top', row && !controls ? row.top : null)
   set('--status-h', row && !controls ? row.height : null)
   set('--status-right', row && row.right)
+  const shared = root().hasAttribute('data-status-row')
   root().toggleAttribute('data-status-row', row !== null || controls !== null)
   set('--controls-top', controls && controls.top)
   set('--controls-h', controls && controls.height)
@@ -75,7 +76,9 @@ function take(insets: Insets | null, whole: boolean) {
   const corner = whole ? (insets?.corner ?? 0) : 0
   set('--corner', corner || null)
   root().toggleAttribute('data-corner', corner > 0)
-  scrolled()
+  // (Every scroll says so by itself. To ask here, after all that was written, has the whole page laid out for the answer: the
+  // insets come with each keyboard.)
+  if (shared !== root().hasAttribute('data-status-row')) scrolled()
   place(insets?.bar ?? 'bottom')
   pad(
     insets && whole
@@ -213,9 +216,14 @@ function showField(field: Element) {
     const under = r.height + more + 2 * FIELD_GAP <= box.clientHeight ? Math.max(0, more) : 0
     const below = Math.max(under, listRoomOf(field))
     const at = { top: r.top, bottom: r.bottom + below, height: r.height + below }
-    const top = box.getBoundingClientRect().top + box.clientTop
-    const bottom = top + box.clientHeight
-    const tall = at.height + 2 * FIELD_GAP > box.clientHeight
+    // (Under a head that sticks to the top nothing is seen: ui/layerHead says how far it reaches.)
+    const head = parseFloat(getComputedStyle(box).scrollPaddingTop) || 0
+    const top = box.getBoundingClientRect().top + box.clientTop + head
+    // (Nor at an end that fades: ui/scroll-fade.)
+    const foot = parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0
+    const room = box.clientHeight - head - foot
+    const bottom = top + room
+    const tall = at.height + 2 * FIELD_GAP > room
     // One taller than its room, and filling it, is in view.
     if (tall && at.top <= top && at.bottom >= bottom) continue
     if (tall || at.top < top + FIELD_GAP) box.scrollTop += at.top - top - FIELD_GAP

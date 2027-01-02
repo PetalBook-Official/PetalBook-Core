@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
 import { ShareDialog } from '@/components/sharing/ShareDialog'
+import { byLinkOnly } from '@/lib/permissions'
 import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
 import { ArrowRight, FileText } from 'lucide-react'
+import { OwnMovesCard } from '@/components/ownmoves/OwnMovesCard'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -25,6 +27,7 @@ import { DailyBlock } from './DailyBlock'
 import { Greeting } from './Greeting'
 import { HomeFavorites } from './HomeFavorites'
 import { HomePlaces } from './HomePlaces'
+import { HomeShared } from './HomeShared'
 import { QuickNote } from './QuickNote'
 import { viewAsId } from '@/lib/viewAs'
 import { UnsentMark } from '@/components/files/UnsentMark'
@@ -124,7 +127,8 @@ export default function HomePage() {
   const { read, write } = useSpacePermissions()
   const session = useSession().data
   const urls = useUrls()
-  const canShare = useCanShare()
+  // Who has the space by its link alone has nothing to choose or hand on here.
+  const canShare = useCanShare() && !byLinkOnly(current)
   const [shareOpen, setShareOpen] = useState(false)
   useDocumentTitle(`${th.title} · ${current?.name ?? t.appName}`)
 
@@ -167,10 +171,14 @@ export default function HomePage() {
             wroteKey={wroteKey(user?.id, space ?? '')}
             variety={variety}
           />
-          <DailyBlock now={now} />
+          {!byLinkOnly(current) && <DailyBlock now={now} />}
         </header>
 
+        <OwnMovesCard />
+
         <HomePlaces />
+
+        <HomeShared />
 
         {write && !!inbox && (
           <Block id="home-quick" title={th.quick.title}>

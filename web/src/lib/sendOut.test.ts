@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { canSendOut, fileName, pageAttachments, sendOut } from './sendOut'
+import { canSendOut, cutName, fileName, pageAttachments, sendOut } from './sendOut'
 import { isShownName } from './fileTypes'
 
 const at = { x: 0, y: 0, width: 1, height: 1 }
@@ -78,5 +78,28 @@ describe('the attachments of a page', () => {
       { path: '/api/spaces/s1/files/assets/01A/b.zip', name: 'ref.zip' },
     ])
     expect(files.some((f) => f.path.includes('..'))).toBe(false)
+  })
+})
+
+describe('a long name in a list', () => {
+  it('stays whole where two lines take it', () => {
+    expect(cutName('2027 年第一季度新版本发布说明与各部门分工.pdf')).toBe(
+      '2027 年第一季度新版本发布说明与各部门分工.pdf',
+    )
+    expect(cutName('a'.repeat(72))).toBe('a'.repeat(72))
+  })
+
+  it('loses its middle, and keeps its end and its extension', () => {
+    const cut = cutName(`开头${'中'.repeat(60)}最终版.pdf`)
+    expect(cut.startsWith('开头中')).toBe(true)
+    expect(cut.endsWith('最终版.pdf')).toBe(true)
+    expect(cut).toContain('…')
+    // A full-width character takes the room of two.
+    expect(cut.length).toBeLessThan(40)
+    expect(cutName(`${'x'.repeat(200)}.tar.gz`).endsWith('x.tar.gz')).toBe(true)
+  })
+
+  it('is cut too where it has no extension', () => {
+    expect(cutName('y'.repeat(200))).toHaveLength(72)
   })
 })

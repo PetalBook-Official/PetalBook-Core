@@ -1,9 +1,11 @@
 import type { NotificationItem } from '@/api/types'
+import { appName } from '@/components/thirdParty/words'
 import { ACCOUNT_DATA_PATH, CLOUD_STORAGE_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
-import { absoluteTime, shortDate } from '@/lib/time'
-import { adminPath, spaceUrls } from '@/lib/urls'
+import { absoluteTime, longDate, shortDate } from '@/lib/time'
+import { adminPath, ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
+import type { Notice } from '@/lib/shell'
 import { exportErrorText } from '@/i18n/myExports'
 import { tan } from '@/i18n/announcements'
 import { tbl } from '@/i18n/blocking'
@@ -11,6 +13,7 @@ import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
 import { tmo } from '@/i18n/moderation'
+import { pick } from '@/i18n/current'
 
 // The sentence of a notification and where it leads, from the kind and the facts the server stored. A kind this client
 // does not know (a newer server) is a plain notice that leads nowhere.
@@ -42,6 +45,33 @@ const PROBLEM_ORDER = [
 // Where a notice of an export made in the background leads.
 const exportTarget = (p: { admin?: unknown; format?: unknown }): string =>
   p.admin === true ? adminPath('exports') : p.format === 'account' ? ACCOUNT_DATA_PATH : MY_EXPORTS_PATH
+
+// What the notices of the system say of `items`, the newest events that came: each to-do by its name and its space, as a
+// phone's reminder does; of the rest how many, or with `details` what the only one is.
+const MOST_TODOS = 5
+// `unread`: all there are, which names a notice of nothing in `items`.
+export function noticesOf(items: NotificationItem[], count: number, unread: number, details: boolean): Notice[] {
+  const todos = items.filter((n) => n.kind === 'todo').slice(0, MOST_TODOS)
+  const others = items.filter((n) => !todos.includes(n))
+  const left = count - todos.length
+  const out = todos.map((n): Notice => {
+    const gone = n.payload.pageGone === true
+    return {
+      id: n.id,
+      title: str(n.payload.title) || tn.items.unknown,
+      body: gone ? '' : str(n.payload.space),
+      path: describeNotification(n).to,
+    }
+  })
+  if (left <= 0) return out
+  const only = details && left === 1 ? others[0] : undefined
+  const d = only && describeNotification(only)
+  const id = others[0]?.id ?? `unread-${unread}`
+  return [
+    ...out,
+    { id, title: d?.title ?? tn.browser.count(left), body: d?.body ?? '', path: d?.to || '/notifications' },
+  ]
+}
 
 export function describeNotification(n: NotificationItem): Described {
   const p = n.payload
@@ -100,7 +130,7 @@ export function describeNotification(n: NotificationItem): Described {
       return {
         title: p2.domainLapsed.title(str(p.domain, n.ref)),
         body: p2.domainLapsed.body(str(p.missingSince) ? absoluteTime(str(p.missingSince)) : ''),
-        to: adminPath('settings', 'signin'),
+        to: adminPath('security', 'sso'),
       }
     // One of the organization's emergency accounts entered it by its password and a passkey (3.7): to its other administrators.
     case 'emergency_signin':
@@ -121,14 +151,14 @@ export function describeNotification(n: NotificationItem): Described {
       return {
         title: p2.emergencyAction.title(str(p.name, str(p.username))),
         body: p2.emergencyAction.body(p2.emergencyAction.what[str(p.action)] ?? str(p.action)),
-        to: adminPath('settings', 'signin'),
+        to: adminPath('security', 'sso'),
       }
     // Someone with an address on a verified domain asked to join the organization (3.6 d5): to its administrators.
     case 'join_requested':
       return {
         title: p2.joinRequested.title(str(p.name, str(p.username))),
         body: p2.joinRequested.body(str(p.domain)),
-        to: adminPath('settings', 'signin'),
+        to: adminPath('security', 'sso'),
       }
     // The person's request to join was approved, which made this account.
     case 'join_approved':
@@ -137,7 +167,7 @@ export function describeNotification(n: NotificationItem): Described {
         body: p.domain ? p2.joinApproved.byDomain(str(p.domain)) : p2.joinApproved.body(str(p.by)),
         to: '',
       }
-    // A usage row came to 80 % of a limit, or went over one: the person's own (scope person) or the organization's
+    // A usage row came close to a limit (for spaces: has all of them), or went over one: the person's own (scope person) or the organization's
     // total, told to its administrators (scope tenant).
     case 'quota_near':
     case 'quota_over': {
@@ -148,9 +178,16 @@ export function describeNotification(n: NotificationItem): Described {
       const used = fmt(num(p.used))
       const limit = fmt(num(p.limit))
       const org = str(p.tenant)
-      const to = scope === 'tenant' ? adminPath('storage', 'usage') : CLOUD_STORAGE_PATH
+      // Too many spaces: where they are, all of them. Too much in them: what takes the room.
+      const [own, all] =
+        quota === 'spaces'
+          ? [ALL_SPACES_PATH, adminPath('spaces')]
+          : [CLOUD_STORAGE_PATH, adminPath('storage', 'usage')]
+      const to = scope === 'tenant' ? all : own
       if (n.kind === 'quota_near')
-        return { title: p2.quotaNear.title(what, scope), body: p2.quotaNear.body(used, limit, org), to }
+        return quota === 'spaces'
+          ? { title: p2.quotaNear.spacesTitle(scope), body: p2.quotaNear.spaces(limit, org), to }
+          : { title: p2.quotaNear.title(what, scope), body: p2.quotaNear.body(used, limit, org), to }
       return {
         title: p2.quotaOver.title(what, scope),
         body: (quota === 'spaces' ? p2.quotaOver.spaces : p2.quotaOver.body)(used, limit, org),
@@ -221,6 +258,54 @@ export function describeNotification(n: NotificationItem): Described {
         body: tp.notify.leftOnGithub.body(str(p.error)),
         to: '',
       }
+    // Spaces that have to be moved to a repository of one's own by a day: to each owner, or to the enabled administrators
+    // of an organization. `about` and `spaces` are of this stage; `until` is the notes' day, `assetsUntil` the
+    // attachments', each absent without one.
+    case 'storage_due': {
+      const t = p2.storageDue
+      const stages = t.title as Record<string, (what: string, org: string) => string>
+      const stage = Object.hasOwn(stages, str(p.stage)) ? str(p.stage) : 'start'
+      const about = Array.isArray(p.about) ? p.about : []
+      const part =
+        about.includes('assets') && about.includes('notes') ? 'both' : about.includes('assets') ? 'assets' : 'notes'
+      const what = t.what[part]
+      const org = str(p.tenant)
+      const count = num(p.spaces)
+      const notes = longDate(str(p.until))
+      const assets = longDate(str(p.assetsUntil))
+      const differ = !!notes && !!assets && notes !== assets
+      // The day of what this stage is about, where one is enough.
+      const day = part === 'assets' ? assets || notes : notes || assets
+      const gap = pick({ 'en-US': ' ', 'zh-CN': '', 'zh-TW': '' })
+      // What has passed is what the stage is about; the other day may still be to come.
+      const body =
+        stage === 'overdue'
+          ? (part === 'both' && differ ? t.passedBoth(count, notes, assets, org) : t.passed(count, day, org)) +
+            gap +
+            t.after[part === 'both' ? 'apart' : part]
+          : differ
+            ? t.both(count, notes, assets, org)
+            : stage === 'extended'
+              ? t.newDay(count, what, day, org)
+              : t.by(count, what, day, org)
+      return {
+        title: stages[stage](what, org),
+        body,
+        to: org ? adminPath('storage') : CLOUD_STORAGE_PATH,
+      }
+    }
+    // The last of the spaces the person was moving to their own repositories has ended.
+    case 'storage_moved': {
+      const done = num(p.done)
+      const failed = num(p.failed)
+      return {
+        title: p2.storageMoved.title(done, failed),
+        body: [done > 0 ? p2.storageMoved.done(done) : '', failed > 0 ? p2.storageMoved.failed(failed) : '']
+          .filter(Boolean)
+          .join(pick({ 'en-US': ' ', 'zh-CN': '', 'zh-TW': '' })),
+        to: CLOUD_STORAGE_PATH,
+      }
+    }
     // A space moved to another organization (or to the personal homes); whoever lost their place can no longer open it.
     case 'space_moved_tenant': {
       const removed = p.removed === true
@@ -321,6 +406,25 @@ export function describeNotification(n: NotificationItem): Described {
     case 'password_set':
       return { title: p2.passwordSet.title(str(p.by)), body: p2.passwordSet.body, to: settingsPath('profile') }
     // Apple had ended the person's only way in, and their sign-in canceled the deletion that followed.
+    // An administrator ended apps or tokens of the person's, or a manager took a space out of their apps
+    // (docs/api.md, "Third-party apps and tokens").
+    case 'app_disconnected': {
+      const c = p2.appDisconnected
+      const apps = (Array.isArray(p.apps) ? p.apps : []).map((a) => appName(str(a))).filter(Boolean)
+      return {
+        // Only a manager's removal names a space.
+        title: str(p.space) ? c.space(str(p.space)) : c.admin,
+        body: [
+          apps.length ? c.names(apps.join(tn.items.problems.join)) : '',
+          num(p.tokens) ? c.revoked(num(p.tokens)) : '',
+          p.blocked === true ? c.blocked : '',
+          str(p.tenant) ? c.organization(str(p.tenant)) : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        to: settingsPath('tokens'),
+      }
+    }
     case 'account_deletion_canceled':
       return { title: p2.deletionCanceled.title, body: p2.deletionCanceled.body, to: settingsPath('security') }
     // Somebody shared a page with the person by name, or invited an address of theirs: then it names no title, and leads

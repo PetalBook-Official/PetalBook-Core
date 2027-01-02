@@ -46,7 +46,7 @@ export const setupZhCN = {
     title: '连接自己的仓库',
     repo: {
       title: '准备一个仓库',
-      body: '在你的 Git 平台（GitHub、GitLab、Gitea 或自建服务器）上新建一个仓库，用于存放这个空间的文件。仓库可以为空，也可以已有内容。',
+      body: '在你使用的 Git 服务上新建一个仓库，用于存放这个空间的文件。仓库可以为空，也可以已有内容。',
       github: '在 GitHub 上新建仓库',
     },
     way: {
@@ -71,7 +71,7 @@ export const setupZhCN = {
     },
     address: {
       title: '填写仓库地址和分支',
-      body: '将仓库地址粘贴到下方。SSH 地址格式为 git@host:owner/name.git；https 地址以 https:// 开头。分支留空则使用仓库的默认分支。',
+      body: '将仓库地址粘贴到下方。SSH 地址格式为 git@host:owner/name.git；https 地址以 https:// 开头。分支留空表示 main。',
       needed: '请先填写仓库地址。',
     },
     connect: {
@@ -133,7 +133,7 @@ export const setupZhCN = {
     },
     save: {
       title: '检查并保存',
-      body: '保存时 PetalBook 会向平台确认这个应用可用。之后可随时在卡片上点击「重新检查」。',
+      body: '保存时 PetalBook 会向平台确认这个应用可用。之后可随时展开它的一行，点击「重新检查」。',
       action: '检查并保存',
     },
   },

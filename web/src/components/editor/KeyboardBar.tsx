@@ -24,7 +24,16 @@ import { useTableTiles, type Tile } from './table/tableTiles'
 import { BLOCK_ACTION_META, actOnBlock, blockHandleOf, outlineBlock, type BlockAction } from './block/BlockHandle'
 import { canTurn, turnChoices } from './block/BlockHandleLayer'
 import { selectedBlock, type Block } from './block/blockOps'
-import { canRun, COMMANDS, labelOf, turnInto, type CommandId, type SlashCommand } from './slash/commands'
+import {
+  COMMANDS,
+  canRun,
+  isAlertHere,
+  isInAlert,
+  labelOf,
+  turnInto,
+  type CommandId,
+  type SlashCommand,
+} from './slash/commands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
 import { useSwipeHint } from './swipeHint'
 import { openSlashMenu, slashOf } from './slash/slashTrigger'
@@ -431,6 +440,7 @@ function MainRow({
       <BarButton
         editor={editor}
         label={t.keyboardBar.done}
+        data-keyboard-down
         className={cn(narrow && 'w-10', touchPlace)}
         onClick={() => editor.commands.blur()}
       >
@@ -496,7 +506,8 @@ const NODES: Partial<Record<CommandId, string>> = {
   quote: 'blockquote',
   code: 'codeBlock',
 }
-const isOn = (e: Editor, c: SlashCommand) => NODES[c.id] !== undefined && e.isActive(NODES[c.id]!)
+const isOn = (e: Editor, c: SlashCommand) =>
+  isAlertHere(e, c) || (NODES[c.id] !== undefined && e.isActive(NODES[c.id]!, c.id === 'quote' ? { alert: null } : {}))
 // Text over more than one block is turned as a whole; else the block with the cursor is.
 const spansBlocks = (e: Editor) => {
   const { $from, $to, empty } = e.state.selection
@@ -512,7 +523,9 @@ function turnTiles(e: Editor): SlashCommand[] {
   const choices = turnsBlock(e, block)
     ? turnChoices(e, block)
     : COMMANDS.filter((c) => c.group === 'turn' && canRun(e, c))
-  return COMMANDS.filter((c) => choices.includes(c) || (c.group === 'turn' && isOn(e, c)))
+  return COMMANDS.filter(
+    (c) => choices.includes(c) || (c.group === 'turn' && isOn(e, c)) || (c.group === 'kind' && isInAlert(e)),
+  )
 }
 
 function turn(editor: Editor, c: SlashCommand) {
@@ -580,7 +593,11 @@ function BlockSheet({
   onDone: () => void
 }) {
   const tools = useEditTools(editor, { seen: () => true, pickers })
-  const more = sheetTools(gone, tools.state.table).map((id): Tile => tools.items[id])
+  // (A tool with more than one way has a tile for each.)
+  const more = sheetTools(gone, tools.state.table).flatMap((id): Tile[] => {
+    const item = tools.items[id]
+    return item.choices ? item.choices.map((c) => ({ ...item, ...c, id: c.id })) : [item]
+  })
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -595,8 +612,8 @@ function BlockSheet({
   const ids = s.turn.split(' ')
   const turns = COMMANDS.filter((c) => ids.includes(c.id) || ids.includes(`${c.id}!`)).map((c): Tile => {
     const Icon = COMMAND_ICONS[c.id]
-    // (Only what can be switched off again says whether it is on.)
-    const active = NODES[c.id] ? ids.includes(`${c.id}!`) : undefined
+    // (Only what can be switched off again says whether it is on, and which kind a callout has.)
+    const active = NODES[c.id] || c.id === 'alert' || c.group === 'kind' ? ids.includes(`${c.id}!`) : undefined
     return { id: c.id, label: labelOf(c), icon: <Icon />, active, run: () => turn(editor, c) }
   })
   const act = (action: BlockAction) => () => {

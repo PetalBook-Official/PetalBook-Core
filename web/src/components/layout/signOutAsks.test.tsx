@@ -8,7 +8,6 @@ import type { Page } from '@/api/types'
 import { draftRef, loadDraft, saveDraft, type DraftContent } from '@/editor/draftStore'
 import { t } from '@/i18n'
 import { th } from '@/i18n/home'
-import { torg } from '@/i18n/orgs'
 import { tr as trv } from '@/i18n/reverify'
 import { ts } from '@/i18n/signin'
 import { tcl } from '@/i18n/clients'
@@ -17,7 +16,7 @@ import { addPerson, setSite } from '@/testing/adminScene'
 import { at, boot, closeApp, member, signInAs, text, wait } from '@/testing/appScene'
 import { badWire } from '@/testing/badWire'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { byText, click, installDomShims, press, settle, type } from '@/testing/harness'
+import { openLines, byText, click, installDomShims, press, settle, type } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
 import { answer, answerSignOut, question, signOutButton, signOutQuestion } from '@/testing/question'
 
@@ -90,7 +89,7 @@ async function signOut() {
 const asks = () => settle(() => signOutQuestion() !== null, 'the question')
 const isOut = () => settle(() => at() === '/login', 'the sign-in page')
 const title = () => signOutQuestion()!.querySelector('[data-slot="alert-dialog-title"]')!.textContent
-const rows = () => [...signOutQuestion()!.querySelectorAll('[data-slot="sign-out-texts"] li')].map((x) => x.textContent)
+const rows = () => [...signOutQuestion()!.querySelectorAll('[data-slot="unsent-texts"] li')].map((x) => x.textContent)
 const goTo = (path: string) =>
   act(async () => {
     const idx = ((window.history.state as { idx?: number } | null)?.idx ?? 0) + 1
@@ -114,21 +113,72 @@ describe('the question', () => {
     expect(logouts()).toBe(1)
   })
 
-  it.each([1, 3, 100])('says how many there are and names three at most (%i)', async (n) => {
-    await start(() => {
-      const page = newPage('x')
-      for (let i = 0; i < n; i++)
-        saveDraft(draftRef(me, space, `P${i}`), {
-          ...copyOf(page, 'x'),
-          fields: { ...copyOf(page, '').fields, title: `题 ${i}` },
-        })
-    })
+  const keepMany = (n: number) => {
+    const page = newPage('x')
+    for (let i = 0; i < n; i++)
+      saveDraft(draftRef(me, space, `P${i}`), {
+        ...copyOf(page, 'x'),
+        fields: { ...copyOf(page, '').fields, title: `题 ${i}` },
+      })
+  }
+  const all = (n: number) => byText('[data-slot="sign-out-question"] button', words.all(n))
+
+  it.each([1, 3])('says how many there are, and names them (%i)', async (n) => {
+    await start(() => keepMany(n))
     await signOut()
     await asks()
     expect(title()).toBe(words.title(n))
-    expect(rows()).toHaveLength(Math.min(n, 4))
-    if (n > 3) expect(rows()[3]).toBe(words.more(n - 3))
+    expect(rows()).toHaveLength(n)
+    expect(all(n)).toBeFalsy()
     await settle(() => document.activeElement === signOutButton('send'), 'the focus')
+  })
+
+  it.each([4, 300])('names three first, and every one of them when asked (%i)', async (n) => {
+    await start(() => keepMany(n))
+    await signOut()
+    await asks()
+    expect(rows()).toHaveLength(3)
+    const button = all(n)!
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    button.focus()
+    await click(button)
+    expect(new Set(rows())).toEqual(new Set(Array.from({ length: n }, (_, i) => `题 ${i}`)))
+    // The same button takes them away again, and the keyboard is still on it.
+    expect(document.activeElement).toBe(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(button.textContent).toBe(words.fewer)
+    // The keyboard gets to the list, which says what it is.
+    const box = document.getElementById(button.getAttribute('aria-controls')!)!
+    expect(box.tabIndex).toBe(0)
+    expect(box.getAttribute('aria-label')).toBe(words.title(n))
+    await click(button)
+    await settle(() => rows().length === 3, 'the others to go')
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('draws thousands in steps, and keeps the focus when the last one is there', async () => {
+    await start(() => keepMany(1003))
+    await signOut()
+    await asks()
+    await click(all(1003)!)
+    expect(rows()).toHaveLength(503)
+    const step = byText('[data-slot="unsent-texts"] button', t.longList.showMore(500))!
+    step.focus()
+    await click(step)
+    expect(rows()).toHaveLength(1003)
+    expect(document.activeElement).toBe(document.querySelector('[data-slot="unsent-texts"]'))
+  })
+
+  it('names every one that could not be sent, and why', async () => {
+    await start(() => {
+      for (let i = 0; i < 5; i++) theirs(keep(`冲突 ${i}`))
+    })
+    await signOut()
+    await answerSignOut('send')
+    await settle(() => title() === words.leftTitle(5), 'the question again', 500)
+    expect(rows()).toHaveLength(3)
+    await click(all(5)!)
+    expect(rows().sort()).toEqual([0, 1, 2, 3, 4].map((i) => `冲突 ${i}${words.why.conflict}`))
   })
 
   it('closed, signs nobody out and loses nothing', async () => {
@@ -575,8 +625,7 @@ describe('every way out', () => {
       (d) => void (org = member(d, 'acme', 'Acme', 'Acme space').id),
       (d) => void (d.auth.scoped = org),
     )
-    const full = () =>
-      document.querySelector(`[data-slot="scoped-banner"] button[aria-label="${torg.scoped.signInFully}"]`)
+    const full = () => document.querySelector('[data-slot="scoped-banner"] [data-notice-action]')
     await settle(() => full() !== null, 'the bar')
     await click(full())
     await answerSignOut('keep')
@@ -587,11 +636,14 @@ describe('every way out', () => {
   it('the settings ask, and the question goes with them', async () => {
     await start(() => void keep('甲'))
     await goTo('/settings/security')
-    const end = () =>
-      [...document.querySelectorAll('[data-slot="devices"] button')].find((b) =>
-        b.closest('[data-session], li, [id]')?.textContent?.includes(tcl.devices.current),
+    const mine = () =>
+      [...document.querySelectorAll('[data-slot="devices"] li')].find((li) =>
+        li.textContent.includes(tcl.devices.current),
       )
-    await settle(() => end() !== undefined, 'this device')
+    await settle(() => mine() !== undefined, 'this device')
+    await openLines(mine()!)
+    const end = () => mine()!.querySelector('button[aria-label]')
+    await settle(() => end() !== null, 'its way out')
     await click(end())
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'whether to end it')
     await click(byText('[role="alertdialog"] button', tcl.devices.end))

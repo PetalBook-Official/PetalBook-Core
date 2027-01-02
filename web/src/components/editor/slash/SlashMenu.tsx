@@ -10,16 +10,22 @@ import {
   Heading3,
   Heading4,
   ImagePlus,
+  Info,
+  Lightbulb,
+  Link2,
   List,
   ListChecks,
   ListOrdered,
+  MessageSquareWarning,
   Minus,
+  OctagonAlert,
   Paperclip,
   Quote,
   Sigma,
   SquarePi,
   Superscript,
   Table2,
+  TriangleAlert,
   Type,
   type LucideIcon,
 } from 'lucide-react'
@@ -29,6 +35,7 @@ import { useAtCursor } from '../atCursor'
 import { rowId, useEditorListbox } from '../editorListbox'
 import {
   availableCommands,
+  isInAlert,
   labelOf,
   matchCommands,
   runCommand,
@@ -48,10 +55,17 @@ export const COMMAND_ICONS: Record<CommandId, LucideIcon> = {
   ordered: ListOrdered,
   task: ListChecks,
   quote: Quote,
+  alert: MessageSquareWarning,
+  note: Info,
+  tip: Lightbulb,
+  important: MessageSquareWarning,
+  warning: TriangleAlert,
+  caution: OctagonAlert,
   code: Code2,
   table: Table2,
   rule: Minus,
   image: ImagePlus,
+  imageLink: Link2,
   file: Paperclip,
   page: FileText,
   footnote: Superscript,
@@ -102,8 +116,10 @@ function Open({
 }) {
   const storage = slashOf(editor)
   const features = { files: Boolean(env.pickFile), links: 'pageLinkPicker' in editor.storage }
-  const here = availableCommands(editor, features).filter((c) => c.id !== 'image' || env.pickImage)
-  const items = matchCommands(query, here)
+  const here = availableCommands(editor, features).filter(
+    (c) => (c.id !== 'image' || env.pickImage) && (c.id !== 'imageLink' || env.linkImage),
+  )
+  const items = matchCommands(query, here, isInAlert(editor))
   const [active, setActive] = useState(0)
   const [prevQuery, setPrevQuery] = useState(query)
   if (prevQuery !== query) {
@@ -225,7 +241,9 @@ function Open({
       { id: 'insert', label: t.slash.groupInsert },
     ] as const
     body = groups.map((g) => {
-      const members = items.map((c, i) => ({ c, i })).filter(({ c }) => c.group === g.id)
+      const members = items
+        .map((c, i) => ({ c, i }))
+        .filter(({ c }) => c.group === g.id || (g.id === 'turn' && c.group === 'kind'))
       if (members.length === 0) return null
       if (dock)
         return (

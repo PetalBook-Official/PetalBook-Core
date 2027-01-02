@@ -13,6 +13,7 @@ import { ttd } from '@/i18n/todos'
 import { t } from '@/i18n'
 import { onboardingKey } from '@/lib/onboarding'
 import { badWire } from '@/testing/badWire'
+import { endConnections, watchConnection } from '@/testing/endedConnection'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 import { memoryChanges, storageOnDisk } from '@/testing/memoryChanges'
@@ -45,6 +46,11 @@ const titled = (title: string) => stored().filter((r) => r.title === title)
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-todo]')]
 const names = () => rows().map((r) => r.querySelector('.line-clamp-2')!.textContent)
 const row = (name: string) => rows().find((r) => r.textContent!.includes(name))
+const removeRow = async (name: string) => {
+  await click(row(name)!.querySelector('[data-slot="dropdown-menu-trigger"]'))
+  await settle(() => !!document.querySelector('[data-do="remove"]'), 'the menu')
+  await click(document.querySelector('[data-do="remove"]'))
+}
 const said = () => [...document.querySelectorAll('[data-sonner-toast]')].map((e) => e.textContent).join('\n')
 const writes = () => net.writes().filter((a) => /\/todo(s|$)/.test(a.path))
 const outbox = () => Object.keys(localStorage).filter((k) => k.startsWith('pb.todo-out.'))
@@ -110,6 +116,7 @@ async function start(path = '/todos') {
   window.history.pushState({}, '', path)
   const { pace } = await import('@/lib/connection')
   Object.assign(pace, { background: 0, between: 0 })
+  watchConnection((await import('@/api/exchange')).connection)
   const answers = await import('@/lib/lastAnswers')
   answers.useShelf(shelf)
   ;(await import('@/lib/lastingStorage')).setChangeTable(changes)
@@ -127,8 +134,7 @@ async function stop() {
   await nap(60)
   await act(async () => root!.unmount())
   ;(await import('@/lib/lastAnswers')).useShelf(null)
-  const { connection } = await import('@/api/exchange')
-  vi.spyOn(connection, 'heard').mockImplementation(() => undefined)
+  endConnections()
   host.remove()
   document.body.innerHTML = ''
   root = undefined
@@ -228,7 +234,7 @@ describe('the to-dos without a connection', () => {
     await settle(() => !!row('新的又做完'), 'the second')
     await tick('新的又做完')
     await settle(() => row('新的又做完')?.dataset.done === 'true', 'done')
-    await click(row('不要了')!.querySelector(`button[title="${ttd.row.remove}"]`))
+    await removeRow('不要了')
     await settle(() => !row('不要了'), 'removed')
     expect(titled('新的一件')).toEqual([])
     // The app is closed, and opened again without a connection.
@@ -366,6 +372,7 @@ describe('each change stands for itself', () => {
   // A window of its own: another copy of the modules, with the same storage.
   async function window2() {
     vi.resetModules()
+    watchConnection((await import('@/api/exchange')).connection)
     const answers = await import('@/lib/lastAnswers')
     answers.useShelf(shelf)
     const { queryClient } = await import('@/App')
@@ -396,6 +403,22 @@ describe('each change stands for itself', () => {
     await add('再试一次')
     await settle(() => document.querySelector('main [role="alert"]') !== null, 'the message', 1000)
     expect(field().value).toBe('再试一次')
+    expect(ops()).toEqual([])
+  }, 60_000)
+
+  it('keeps a tick while the app is too old for the server, and sends it once it no longer is', async () => {
+    await visited()
+    const old = { code: 'client_too_old', min: '2.0.0' }
+    fx.fail('PATCH', '/api/todos/T2', 426, old, { times: 1000 })
+    const { keptTodos } = await mod()
+    await act(async () => void keptTodos.change('T2', { done: true }, undefined, () => false))
+    await settle(() => writes().length > 0, 'the refusal', 1500)
+    await nap(300)
+    expect(ops()).toHaveLength(1)
+    expect(said()).not.toContain('改第一页')
+    fx.clear()
+    await act(async () => void keptTodos.change('T1', { done: true }, undefined, () => false))
+    await settle(() => !!titled('改第一页')[0]!.done, 'the tick', 1500)
     expect(ops()).toEqual([])
   }, 60_000)
 
@@ -537,7 +560,7 @@ describe('each change stands for itself', () => {
       await nap(200)
       await cut()
       await settle(() => !!row('买牛肉'), 'there')
-      await click(row('买牛肉')!.querySelector(`button[title="${ttd.row.remove}"]`))
+      await removeRow('买牛肉')
       await settle(() => !row('买牛肉'), 'removed')
       fx.data.todos.rows.push(rec({ id: 'PHONE', title: '买牛肉' }))
       // (Whether it could be made does not matter any more.)
@@ -755,6 +778,192 @@ describe('each change stands for itself', () => {
     const k = outbox()[0]
     localStorage.setItem(k, JSON.stringify(ops().map((o) => ({ ...o, sent: true }))))
     expect(sameText(now, unsentOf(me().id)[0])).toBe(true)
+  }, 60_000)
+})
+
+describe('to-dos that repeat', () => {
+  const at = '2030-01-02T09:00:00Z'
+  const daily = { unit: 'day' as const, every: 1, until: null, from: '2030-01-02T09:00' }
+  const the = (id: string) => stored().find((r) => r.id === id)!
+  const mod = async () => (await import('@/lib/keptTodos')).keptTodos
+
+  it('go on once when the answer to finishing one is lost, and twice when it was finished twice', async () => {
+    Object.assign(the('T1'), { remindAt: at, repeat: daily })
+    await visited()
+    net.fault(/\/api\/todos\/T1$/, { kind: 'reset', deliver: true }, { method: 'PATCH' })
+    net.fault(/ping/, { kind: 'reset' })
+    await tick('买牛奶')
+    await settle(() => the('T1').remindAt === '2030-01-03T09:00:00Z', 'made')
+    await cut()
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(the('T1')).toMatchObject({ remindAt: '2030-01-03T09:00:00Z', done: null })
+    await cut()
+    await act(async () => (await mod()).change('T1', { done: true }))
+    await act(async () => (await mod()).change('T1', { done: true }))
+    expect(row('买牛奶')).toBeDefined()
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(the('T1')).toMatchObject({ remindAt: '2030-01-05T09:00:00Z', done: null, repeat: daily })
+  }, 60_000)
+
+  it('are made and changed without a connection, and one of a page is finished there', async () => {
+    await visited()
+    await cut()
+    const todos = await mod()
+    const rule = { unit: 'day' as const, every: 1, until: null }
+    await act(async () => todos.create({ title: '浇花', remindAt: at, tz: 'UTC', repeat: rule }))
+    await act(async () => todos.change('T1', { remindAt: at, tz: 'UTC', repeat: rule }))
+    await act(async () => todos.putPage(kept, page, '一页', { remindAt: at, tz: 'UTC', repeat: rule }))
+    await settle(() => !!row('浇花'), 'there')
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    for (const r of [titled('浇花')[0]!, the('T1'), the('T2')]) expect(r).toMatchObject({ remindAt: at, repeat: daily })
+  }, 60_000)
+
+  it('are finished once by a tick that is sent after the next time has come', async () => {
+    const minute = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
+    const due = minute(Date.now() - 3_600_000)
+    const next = Date.parse(due) + 86_400_000
+    for (const id of ['T1', 'T2'])
+      Object.assign(the(id), { remindAt: due, tz: 'UTC', repeat: { ...daily, from: due.slice(0, 16) } })
+    await visited()
+    await cut()
+    await act(async () => (await mod()).change('T1', { done: true }))
+    await act(async () => (await mod()).change('T2', { done: true }))
+    const real = Date.now
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + 2 * 86_400_000)
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    for (const id of ['T1', 'T2']) {
+      expect(Date.parse(the(id).remindAt!)).toBe(next)
+      expect(the(id).done).toBeNull()
+    }
+  }, 60_000)
+
+  it('are finished on a page the server knows no to-do of, also when the answer is lost', async () => {
+    fx.data.todos.rows = fx.data.todos.rows.filter((r) => r.id !== 'T2')
+    await visited()
+    await cut()
+    const todos = await mod()
+    const rule = { unit: 'day' as const, every: 1, until: null }
+    await act(async () => todos.putPage(kept, page, '一页', { remindAt: at, tz: 'UTC', repeat: rule }))
+    const shown = (await todos.page(kept, page)).todo!
+    await act(async () => todos.change(shown.id, { done: true, rev: shown.rev }, shown))
+    net.fault(/\/todo$/, { kind: 'reset', deliver: true }, { method: 'PUT' })
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(stored().find((r) => r.page === page)).toMatchObject({ remindAt: '2030-01-03T09:00:00Z', done: null })
+    expect(writes().every((a) => !String(a.body).includes('"rev"'))).toBe(true)
+  }, 60_000)
+
+  it('are not finished twice by a tick from a screen that is old', async () => {
+    Object.assign(the('T1'), { remindAt: at, repeat: daily })
+    await visited()
+    await cut()
+    const old = structuredClone(the('T1'))
+    const todos = await mod()
+    await act(async () => todos.change('T1', { done: true, rev: old.rev }, old))
+    await act(async () => todos.change('T1', { done: true, rev: old.rev }, old))
+    expect(JSON.parse(localStorage.getItem(outbox()[0]!)!)).toHaveLength(1)
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(the('T1').remindAt).toBe('2030-01-03T09:00:00Z')
+  }, 60_000)
+
+  it('keep the time a rule goes by when it passed on the way', async () => {
+    await visited()
+    await cut()
+    const minute = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
+    const soon = minute(Date.now() + 120_000)
+    const rule = { unit: 'day' as const, every: 1, until: null }
+    await act(async () => (await mod()).change('T1', { remindAt: soon, tz: 'UTC', repeat: rule }))
+    const real = Date.now
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + 2 * 3_600_000)
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(Date.parse(the('T1').remindAt!)).toBe(Date.parse(soon))
+    expect(the('T1').repeat).toMatchObject({ from: soon.slice(0, 16) })
+  }, 60_000)
+})
+
+describe('the reminders of an account on a phone', () => {
+  const at = '2030-01-02T09:00:00Z'
+  type Sent = {
+    items: { id: string; at: string; title: string; body: string; path: string }[]
+    asOf?: string
+    ask?: true
+  }
+  const sent = () => engine.shell.calls.filter((c) => c.name === 'reminders.set').map((c) => c.payload as Sent)
+  const titles = () =>
+    sent()
+      .at(-1)
+      ?.items.map((i) => i.title)
+  beforeEach(() => {
+    engine.remove()
+    engine = fakeEngine(fx, {
+      online: () => online,
+      shell: {
+        calls: ['account.signOut', 'account.signOut.keep', 'reminders.set', 'reminders.settings'],
+        events: ['app.state'],
+        answers: { 'reminders.set': { notices: 'on', exact: true } },
+      },
+    })
+    engine.keep(kept)
+    globalThis.fetch = engine.wire(net.wire)
+    for (const [i, id] of ['T1', 'T2', 'T3'].entries())
+      Object.assign(
+        stored().find((r) => r.id === id)!,
+        { remindAt: `2030-01-0${i + 2}T09:00:00Z` },
+      )
+  })
+
+  it('are those of all spaces, with the space’s name and the time the server read them', async () => {
+    await visited()
+    await settle(() => titles()?.length === 3, 'the list', 1000)
+    const { items, asOf, ask } = sent().at(-1)!
+    expect(items.map((i) => i.body)).toEqual(['', fx.data.spaces[0].info.name, '别的空间'])
+    expect(items[1]!.path).toContain(page)
+    expect(Date.parse(asOf!)).toBeGreaterThan(Date.now() - 60_000)
+    expect(ask).toBeUndefined()
+  }, 60_000)
+
+  it('follow each change without a connection too, ask once a time is set, and cost no request', async () => {
+    await visited()
+    await settle(() => titles()?.length === 3, 'the list', 1000)
+    await cut()
+    const { keptTodos } = await import('@/lib/keptTodos')
+    await tick('买牛奶')
+    await settle(() => titles()?.length === 2, 'one less')
+    // Those of a space that is not on the device are not lost.
+    expect(titles()).toEqual(['改第一页', '别处的事'])
+    await act(async () => keptTodos.create({ title: '浇花', remindAt: at, tz: 'UTC' }))
+    await settle(() => titles()?.[0] === '浇花', 'the new one')
+    net.asked.length = 0
+    const before = sent().length
+    await act(async () => engine.shell.emit('app.state', { active: true }))
+    await settle(() => sent().length > before, 'told again')
+    expect(net.asked.filter((a) => /todos/.test(a.path))).toEqual([])
+  }, 60_000)
+
+  it('are none once the account turned reminders off, and the time of a change is read again', async () => {
+    await visited()
+    await settle(() => titles()?.length === 3, 'the list', 1000)
+    const was = Date.parse(sent().at(-1)!.asOf!)
+    await nap(20)
+    await tick('买牛奶')
+    // What changed here the phone knows, so the server's time of the list is a later one (no push comes for it).
+    await settle(() => titles()?.length === 2 && Date.parse(sent().at(-1)!.asOf!) > was, 'read again', 1000)
+    fx.data.push.prefs[me().id] = { groups: { reminders: false } }
+    const { activeTenantClient } = await import('@/lib/tenantClient')
+    await act(() => activeTenantClient()!.invalidateQueries({ queryKey: ['account', 'notifications'] }))
+    await settle(() => titles()?.length === 0, 'none')
+  }, 60_000)
+
+  it('are none when nobody is signed in', async () => {
+    await start('/')
+    await settle(() => sent().length > 0, 'told')
+    expect(sent().at(-1)).toEqual({ items: [] })
   }, 60_000)
 })
 

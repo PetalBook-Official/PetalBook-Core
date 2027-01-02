@@ -361,9 +361,7 @@ func TestSignOut(t *testing.T) {
 		killed := map[string]string{}
 		step = func(name string) {
 			dir := filepath.Join(t.TempDir(), "killed")
-			if err := os.CopyFS(dir, os.DirFS(w.dir)); err != nil {
-				t.Error(err)
-			}
+			copyInUse(t, dir, w.dir)
 			killed[name] = dir
 		}
 		begun := time.Now()

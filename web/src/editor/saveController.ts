@@ -71,7 +71,17 @@
 
 import { clock as steady } from '@/lib/clock'
 import { ApiError, isConflict, isUnauthenticated } from '@/api/client'
-import type { DraftInput, DraftReceipt, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
+import type {
+  DraftInput,
+  DraftReceipt,
+  MergeAttribution,
+  MergedPerson,
+  Page,
+  PageDraft,
+  PageMeta,
+  SavePageInput,
+} from '@/api/types'
+import { isNewerFormat } from '@/lib/pageFormat'
 import type { DocJSON } from '@/markdown'
 import { oursOf, reconcile, sameContent, type Ours } from './reconcile'
 import type { DraftContent, DraftStore, StoredDraft } from './draftStore'
@@ -125,12 +135,26 @@ export interface SaveSnapshot {
 export const notSafe = (s: SaveSnapshot): boolean =>
   s.state === 'conflict' || s.failing === true || (s.state === 'error' && !isUnauthenticated(s.error))
 
-// What the text got from others: it was on the version `from`, and is `upTo` now. `own`: the versions after `from` that
-// are known to be the person's own saves.
-export interface Merge {
-  from: string
-  upTo: string
-  own: string[]
+const toldBy = ({ mergedBy, mergedMore, mergedSelf }: MergeAttribution): MergeAttribution | undefined =>
+  mergedBy || mergedSelf ? { mergedBy, mergedMore, mergedSelf } : undefined
+
+// Whose changes came into the text, as all of the answers told it, the newest last; nothing where one of them told
+// nothing, or how many people there are is not known: somebody would be left out. An answer says a person by their name
+// alone, once each: as many people have a name as the most of it that one answer has.
+export function toldByAll(answers: (MergeAttribution | undefined)[]): MergeAttribution | undefined {
+  if (answers.length < 2) return answers[0]
+  const mergedBy: MergedPerson[] = []
+  for (const a of answers.toReversed()) {
+    if (!a || a.mergedMore) return undefined
+    const here = a.mergedBy ?? []
+    mergedBy.push(
+      ...here.filter((p, i) => {
+        const before = here.slice(0, i).filter((q) => q.name === p.name).length
+        return before >= mergedBy.filter((q) => q.name === p.name).length
+      }),
+    )
+  }
+  return { mergedBy, mergedSelf: answers.some((a) => a?.mergedSelf) || undefined }
 }
 
 // What the server holds as the caller's draft, as far as this controller knows.
@@ -227,6 +251,9 @@ export interface SaveControllerOptions {
   seed?: { lineage: string; ours: Ours[]; textBase?: TextBase; marks: Mark }
   read: () => Draft
   api: DraftApi
+  // Whether the person writes the page themselves; false where only the server does, from their draft (a page edited
+  // without an account).
+  commits?: boolean
   // Space id, so that a page opened again right after leaving waits for the
   // commit still on its way.
   scope?: string
@@ -255,9 +282,8 @@ export interface SaveControllerOptions {
   // The page could not be read: `page` stands in for it, and the editor shows the unsent text this device keeps.
   unread?: Unread
   // What was just shown (onExternalChange) is the person's text merged with what others saved.
-  onMerge?: (merge: Merge) => void
-  // A save of the person's own, `rev`, that merged nothing and was made on the version `from`.
-  onSavedOn?: (from: string, rev: string) => void
+  // `by`: whose, where that is known.
+  onMerge?: (by: MergeAttribution | undefined) => void
   // Whether the server can be reached, as far as is known: nothing is tried again while it cannot (see noticeAway).
   reachable?: () => boolean
   random?: () => number
@@ -275,6 +301,12 @@ export interface SaveControllerOptions {
 export const DEFAULT_DEBOUNCE_MS = 1500
 // The local draft is written sooner than the server draft is stored.
 export const DEFAULT_DRAFT_DEBOUNCE_MS = 700
+
+// The pace of who was told how long to wait between two stores (`storeAfter`, in seconds: docs/api.md).
+export const storePace = (storeAfter: number) => ({
+  debounceMs: storeAfter * 1000,
+  maxWaitMs: Math.max(5, storeAfter * 2) * 1000,
+})
 // The longest waits, however steadily somebody types.
 export const DEFAULT_MAX_WAIT_MS = 5000
 export const DEFAULT_DRAFT_MAX_WAIT_MS = 2000
@@ -658,7 +690,7 @@ export class SaveController {
   private trouble: { error: ApiError; since: number; version: boolean } | null = null
   private hiddenAt: number | undefined
   // Others' changes that were merged with the text and could not be shown yet, for the typing.
-  private unshown: Merge | undefined
+  private unshown: { by?: MergeAttribution } | undefined
   // Set until the page has been read (see Unread).
   private unread: Unread | null = null
   // Bumped by anything that changes what this controller knows or is about to
@@ -766,9 +798,18 @@ export class SaveController {
   get shownBody(): string {
     return this.openBody
   }
+  // A newer version made the page (lib/pageFormat), as it was read last or as the server says that refuses a save of it.
+  get newer(): boolean {
+    const { error } = this.snapshot
+    return isNewerFormat(this.file) || (error instanceof ApiError && error.code === 'page_format_newer')
+  }
   // Typed text the server has not confirmed.
   hasUnsaved(): boolean {
     return this.editSeq > this.storedSeq
+  }
+  // The server has text of theirs that is in no version yet.
+  get hasDraft(): boolean {
+    return this.serverDraft !== null
   }
   // Whether the browser's copy has what was typed, as of the last time it was written: not when the browser refused it.
   // (Text dropped with its page is nobody's to keep.)
@@ -866,10 +907,13 @@ export class SaveController {
   private worthTrying(e: Error): e is ApiError {
     if (!(e instanceof ApiError)) return false
     if (e.code === 'unavailable' && !this.owes()) return false
+    if (e.code === 'newer') return false // until the app is updated
     return (
       e.code === 'network' ||
       e.code === 'timeout' ||
       e.status === 408 ||
+      // The app has to be updated first: the text waits on this device.
+      e.status === 426 ||
       e.status === 429 ||
       (e.status >= 500 && !FOR_GOOD.includes(e.status))
     )
@@ -1258,17 +1302,21 @@ export class SaveController {
     // caller raises that as the conflict it is.
     if (!this.hasUnsaved() && !this.uncertain) {
       // The editor is replaced with the server's page, so what is adopted is what is shown.
-      const { unshown, lineage } = this
+      const { unshown } = this
       // Our last draft, that the server saved by itself. (It goes on saying so of one that is known long since.)
       const saved = page.committed && page.committed.version === this.serverDraft?.version ? page.committed : undefined
+      // Who saved after what is known here, no answer says. (Nor does a draft shown merged.)
+      const others = page.rev !== (saved ?? this.file).rev || page.draft?.merged
       this.resetTo(page)
       this.opts.onExternalChange?.(page)
       if (unshown || saved?.merged || page.draft?.merged)
-        this.opts.onMerge?.({
-          from: unshown?.from ?? lineage,
-          upTo: page.rev,
-          own: [...(unshown?.own ?? []), ...(saved ? [saved.rev] : [])],
-        })
+        this.opts.onMerge?.(
+          toldByAll([
+            ...(unshown ? [unshown.by] : []),
+            ...(saved?.merged ? [toldBy(saved)] : []),
+            ...(others ? [undefined] : []),
+          ]),
+        )
       return
     }
     // Otherwise the one decision. (A `proceed` is then carried out by the loop.)
@@ -1362,7 +1410,7 @@ export class SaveController {
     if (this.untouched()) return this.inflight ?? Promise.resolve()
     this.clearTimer()
     if (this.conflict) return this.inflight ?? Promise.resolve()
-    this.wantCommit = true
+    this.wantCommit = this.opts.commits !== false
     this.askedAt = this.editSeq
     return this.kick()
   }
@@ -1432,7 +1480,7 @@ export class SaveController {
     // A conflict waits for the person (the draft stays on the server and here);
     // with no session nothing can be sent, and the local draft keeps the text.
     if (this.conflict || this.authLost) return this.inflight ?? Promise.resolve()
-    if (this.editSeq > 0) this.wantCommit = true
+    if (this.editSeq > 0) this.wantCommit = this.opts.commits !== false
     return this.kick()
   }
 
@@ -2128,7 +2176,7 @@ export class SaveController {
         // answer to a commit of ours: text typed since goes out on `textRev`.
         // (Others may have saved the page since: the file is then not what we saved.)
         this.committed(
-          { ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true } : {}) },
+          { ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true, ...toldBy(swept) } : {}) },
           swept ? [swept.rev] : [],
         )
         return 'ok'
@@ -2343,18 +2391,26 @@ export class SaveController {
   // version we named. `own`: the versions that are known to be this save.
   private committed(page: Page, own = [page.rev]) {
     // 200 to a commit that named the version: the server checked it was that draft.
-    const { textRev: sent, merged, ...file } = page
+    const { textRev: sent, merged, mergedBy, mergedMore, mergedSelf, mergedAt: _mergedAt, ...file } = page
+    void _mergedAt
     const from = this.wentOnFrom()
     const textRev = from?.textRev ?? sent ?? page.rev
     // The server rewrote links in what we sent (a page they name moved), or merged it with
     // what others saved: the file is not the text in the editor plus nothing.
     const rewritten = textRev !== page.rev
     const typing = this.hasUnsaved()
-    const { unshown, lineage } = this
-    // (Also when the server had nothing to merge with this save, and somebody saved after it.)
-    const merge: Merge | undefined =
-      merged || unshown || (own.length > 0 && !own.includes(page.rev))
-        ? { from: unshown?.from ?? lineage, upTo: page.rev, own: [...(unshown?.own ?? []), ...own] }
+    const { unshown } = this
+    // Somebody saved after this save: in none of the answers. (Also when the server had nothing to merge with it.)
+    const others = own.length > 0 && !own.includes(page.rev)
+    const merge =
+      merged || unshown || others
+        ? {
+            by: toldByAll([
+              ...(unshown ? [unshown.by] : []),
+              ...(merged ? [toldBy({ mergedBy, mergedMore, mergedSelf })] : []),
+              ...(others ? [undefined] : []),
+            ]),
+          }
         : undefined
     this.unshown = typing ? merge : undefined
     this.file = file
@@ -2398,9 +2454,8 @@ export class SaveController {
     // link is not sent back by the next edit.
     if (rewritten && !typing && !this.detached) {
       this.opts.onExternalChange?.(merged ? { ...file, merged } : file)
-      if (merge) this.opts.onMerge?.(merge)
+      if (merge) this.opts.onMerge?.(merge.by)
     }
-    if (!merge && own.includes(page.rev)) this.opts.onSavedOn?.(lineage, page.rev)
   }
 }
 

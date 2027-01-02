@@ -4,6 +4,9 @@
 // server's refusal says it with `fx.fail`.
 
 import { confirmAnnouncement } from './announcements.ts'
+import { stayRefusal } from '../data/apart.ts'
+import { dueOfPerson, noticesOf } from '../data/ownMoves.ts'
+import { levelsOf, previewOf, refusalOf, siteAdministrator } from './ownMoves.ts'
 import { canonicalTag } from '../../../lib/langTags.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
 import { settleAvatars } from '../data/avatars.ts'
@@ -34,6 +37,10 @@ import type {
   IpSecretName,
   ExportRec,
   Job,
+  PeriodicWork,
+  ServerWork,
+  WorkQueue,
+  WorkQueueKey,
   PersonUsage,
   ProviderInput,
   RecycleItem,
@@ -41,6 +48,11 @@ import type {
   SettingLower,
   SiteSetting,
   StoragePerson,
+  MissingPart,
+  OwnLevel,
+  PutStorageRules,
+  RemoteNotice,
+  StoragePreview,
   SpaceDeletionPreview,
   Tenant,
   TenantDomain,
@@ -51,11 +63,13 @@ import type {
   TenantSetting,
   User,
   UserDeletionPlan,
+  ThirdPartyAppsDoc,
 } from '../../types.ts'
 import registries from '../../generated/registries.json' with { type: 'json' }
 import { isLooser } from '../../strictness.ts'
 import { TENANT_KEYS } from '../data/settingDefs.ts'
 import { welcomeCheck, WELCOME_KEY } from './welcome.ts'
+import { siteRefuses } from './thirdParty.ts'
 import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
 import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
@@ -168,6 +182,14 @@ const who = (u: Pick<UserRec, 'id' | 'username' | 'name'>) => ({ id: u.id, usern
 const has = (text: string, q: string | null) => !q || text.toLowerCase().includes(q.toLowerCase())
 const page = <T>(c: Ctx, rows: T[]) => paged(rows, c.query, 50)
 
+// Whether what is not done fits the `missing` filter; without one everything does.
+function missingFits(want: string | null, missing: MissingPart[] = []): boolean {
+  if (!want) return true
+  if (want !== 'notes' && want !== 'assets' && want !== 'any')
+    throw new Refusal(400, 'invalid', 'missing is notes, assets or any')
+  return want === 'any' ? missing.length > 0 : missing.includes(want)
+}
+
 // --- people ---------------------------------------------------------------------------------------------------------
 
 function person(c: Ctx, id: string): PersonRec {
@@ -199,6 +221,8 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
   const restore = restoreNote(c.data, id, c.now())
   const owner = who(c.data.auth.users.find((u) => u.id === c.data.auth.signedIn) ?? c.data.auth.users[0] ?? DEAD)
   const extra = A(c).spaceExtra[id] ?? {}
+  const notices = noticesOf(c.data, id, c.now())
+  const storage = { ...notices, ...extra.storage }
   return {
     id: s.info.id,
     name: s.info.name,
@@ -236,9 +260,10 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       cloneBytes: 0,
       indexBytes: 0,
       assetCacheBytes: 0,
-      assets: 'space',
-      remote: null,
-      ...extra.storage,
+      removedBytes: s.removedAttachments.reduce((n, r) => n + r.bytes, 0),
+      assets: spacesOf(c).find((s) => s.info.id === id)?.apart ? 'disk' : 'space',
+      ...storage,
+      missing: [...(storage.remote ? ['notes' as const] : []), ...(storage.assetsRemote ? ['assets' as const] : [])],
       ...modeOfSpace(c.data, id),
       ...(restore ? { restore } : {}),
     },
@@ -272,6 +297,67 @@ function jobOf(c: Ctx, init: Pick<Job, 'kind'> & Partial<Job>): Job {
     madeBy: { id: me.id, username: me.username },
     ...init,
   })
+}
+
+// The work of a server with nothing to do: every queue empty, every piece of work done a while ago.
+function quietWork(c: Ctx): ServerWork {
+  const at = (ms: number) => rfc3339(c.now() + ms)
+  const queue = (key: WorkQueueKey, failedHours?: number): WorkQueue => ({
+    key,
+    running: 0,
+    waiting: 0,
+    later: 0,
+    waitSeconds: null,
+    failed: failedHours ? 0 : null,
+    ...(failedHours ? { failedHours } : {}),
+  })
+  const work = (key: string, everySeconds: number, ago: number, tookMs: number): PeriodicWork => ({
+    key,
+    everySeconds,
+    state: 'ok',
+    startedAt: at(-ago * 60_000),
+    tookMs,
+    error: '',
+    nextAt: everySeconds ? at(everySeconds * 1000 - ago * 60_000) : null,
+    late: false,
+  })
+  return {
+    at: now(c),
+    startedAt: at(-86_400_000),
+    attention: {
+      checked: [
+        'restoreHeld',
+        'storageCritical',
+        'mailFailing',
+        'queueSlow',
+        'workFailed',
+        'workLate',
+        'serverJobsFailed',
+        'jobsFailed',
+      ],
+      items: [],
+    },
+    queues: [
+      queue('mail', 1),
+      queue('connect', 24),
+      queue('changes', 24),
+      queue('exports', 24),
+      queue('recycle', 24),
+      queue('other', 24),
+      queue('restores'),
+      queue('indexes'),
+    ],
+    periodic: [
+      work('accountDeletions', 3600, 12, 4),
+      work('domains', 0, 50, 230),
+      work('recycle', 3600, 12, 1800),
+      work('reminders', 0, 3, 6),
+      work('sessions', 3600, 12, 35),
+      work('sizes', 60, 0, 90),
+      work('usage', 86_400, 700, 64_000),
+    ],
+    memory: { used: 180 * 1024 ** 2, budget: 1024 ** 3 },
+  }
 }
 
 // What the server tells of an export being made: its progress, and how it goes, only to a site administrator; anyone else
@@ -364,7 +450,7 @@ function followsSite(tenant: string) {
     )
 }
 
-function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting {
+export function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting {
   if (tenant === DEFAULT_TENANT)
     return {
       key: def.key,
@@ -404,6 +490,13 @@ function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting 
   }
 }
 
+// A write of the allowed apps says which document of the layer it was made from (docs/api.md, "Third-party apps and tokens").
+function thirdPartyBase(key: string, body: Record<string, unknown>, stored: unknown) {
+  if (key !== 'thirdParty.apps' || !('value' in body)) return
+  if (JSON.stringify(body.base ?? null) !== JSON.stringify(stored ?? null))
+    throw new Refusal(409, 'conflict', 'thirdParty.apps was changed meanwhile', { current: stored ?? null })
+}
+
 // A rule as a write sends it: without a note it keeps the stored one, with one (even empty) it replaces it, and a
 // rule that allows everything has none.
 function ruleWritten(sent: SettingLower | null | undefined, stored: SettingLower | null | undefined): SettingLower {
@@ -413,6 +506,14 @@ function ruleWritten(sent: SettingLower | null | undefined, stored: SettingLower
   const { note: _drop, ...rest } = sent
   void _drop
   return note ? { ...rest, note } : rest
+}
+
+// A write does not newly allow an app that the site refuses; what was listed before stays.
+function checkAllowedApps(c: Ctx, tenant: string, key: string, value: unknown, before: unknown) {
+  if (key !== 'thirdParty.apps' || !value) return
+  const had = (before as ThirdPartyAppsDoc | null)?.allow ?? []
+  const entry = (value as ThirdPartyAppsDoc).allow.find((app) => !had.includes(app) && siteRefuses(c, tenant, app))
+  if (entry !== undefined) throw new Refusal(409, 'app_not_allowed', 'This app is not allowed.', { entry })
 }
 
 // What the server refuses of a tenant's value under the rule above it.
@@ -822,13 +923,29 @@ function confirmPlan(c: Ctx): ConfirmResult {
     }
   }
   const mode = (c.body as { mode?: StorageMode }).mode
-  A(c).confirms[token] = { action: b.action, spaces: b.spaces ?? [], users: b.users ?? [], items: b.items ?? [], mode }
+  const attachments = (c.body as { attachments?: 'stay' }).attachments
+  A(c).confirms[token] = {
+    action: b.action,
+    spaces: b.spaces ?? [],
+    users: b.users ?? [],
+    items: b.items ?? [],
+    mode,
+    attachments,
+  }
   const spaces = (b.spaces ?? []).map((id) => {
     const s = spacesOf(c).find((x) => x.info.id === id)
     if (s && b.action === 'delete_spaces') return spacePreview(c, s)
     if (s && b.action === 'move_storage') {
       const at = modeOfSpace(c.data, id)
-      return { space: { id, name: s.info.name }, action: b.action, from: at.mode, target: at.target, to: mode }
+      const held = mode === 'server' ? undefined : s.apart
+      return {
+        space: { id, name: s.info.name },
+        action: b.action,
+        from: at.mode,
+        target: at.target,
+        to: mode,
+        ...(held && { files: held.files, bytes: held.bytes, attachments: held.attachments ?? 'stay' }),
+      }
     }
     return { space: { id, name: s?.info.name ?? id }, action: b.action }
   })
@@ -878,7 +995,14 @@ function confirmPlan(c: Ctx): ConfirmResult {
 // What a confirmed action does to the things it named: the job is done at once, and the records show the result.
 function applyBulk(
   c: Ctx,
-  plan: { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode },
+  plan: {
+    action: string
+    spaces: string[]
+    users: string[]
+    items: string[]
+    mode?: StorageMode
+    attachments?: 'stay'
+  },
 ): Job['failed'] {
   const failed: Job['failed'] = []
   for (const id of plan.spaces) {
@@ -886,7 +1010,10 @@ function applyBulk(
     if (!s) continue
     if (plan.action === 'move_storage') {
       // Each space that can be moved gets a move of its own, which then runs as one started alone does.
-      const why = moveRefusal(c, id, plan.mode) ?? cooldownRefusal(c, id)
+      const why =
+        moveRefusal(c, id, plan.mode) ??
+        (plan.mode === 'server' ? null : stayRefusal(s, plan)) ??
+        cooldownRefusal(c, id)
       if (why) failed.push({ id, error: why.message, code: why.code })
       else if (plan.mode) startMove(c, id, plan.mode)
       continue
@@ -1021,6 +1148,81 @@ function legalOf(c: Ctx): LegalStatus {
   if (reached && terms === '') notices.push('terms_missing')
   if ((terms || text('legal.privacyUrl')) && text('legal.version') === '') notices.push('version_missing')
   return { registrationOpen, publicSpaces, notices }
+}
+
+// What GET /api/admin/storage answers without a level.
+function storageBody(c: Ctx): AdminStorageBody {
+  const levels = levelsOf(c)
+  const asked = (level: string) => level === 'new' || level === 'all'
+  const spaces = spacesOf(c).map((s) => adminSpace(c, s.info.id).storage)
+  const affected = (notices: (RemoteNotice | null | undefined)[]) => ({
+    inGrace: notices.filter((n) => n && !n.overdue).length,
+    overdue: notices.filter((n) => n?.overdue).length,
+    exempt: 0,
+  })
+  return {
+    // Each pair is told only while its level asks for repositories.
+    remotes: {
+      ...(asked(levels.notes) ? { from: now(c), since: now(c) } : {}),
+      ...(asked(levels.assets) ? { assetsFrom: now(c), assetsSince: now(c) } : {}),
+    },
+    git: { version: '2.53.0', partialClone: true },
+    affected: {
+      ...affected(spaces.map((s) => s.remote)),
+      assets: affected(spaces.map((s) => s.assetsRemote)),
+    },
+    summary: {
+      tenant: null,
+      spaces: cacheCounts(c),
+      people: c.data.auth.users.length,
+      dormant: 0,
+      heldBytes: 0,
+      usageBytes: 0,
+      assetCacheBytes: 0,
+      recycle: { items: A(c).recycle.length, bytes: 0 },
+      exports: { items: A(c).exports.length, bytes: 0 },
+      remotes: { inGrace: 0, overdue: 0 },
+      recycleDays: 30,
+      diskFreeBytes: 50 * 1024 ** 3,
+      measuredAt: now(c),
+    },
+  }
+}
+
+// The storage rules in one write: all of it, or nothing. Only where it ends is checked.
+function putStorageRules(c: Ctx): AdminStorageBody {
+  siteAdministrator(c)
+  const { remotes = {}, assets = {} } = c.body as PutStorageRules
+  const given = new Map<string, unknown>()
+  for (const [part, values] of [
+    ['remotes', remotes],
+    ['assets', assets],
+  ] as const)
+    for (const [name, value] of Object.entries(values)) given.set(`storage.${part}.${name}`, value)
+  const invalid = (key: string) => new Refusal(400, 'invalid', `${key} cannot be that`, { key })
+  for (const [key, value] of given) {
+    const s = siteOf(c, key)
+    if (s.site.fromFlag) throw new Refusal(409, 'setting_restricted', `${key} is fixed by the server`, { key })
+    if (s.choices && !s.choices.includes(value as string)) throw invalid(key)
+    if (s.kind === 'boolean' && typeof value !== 'boolean') throw invalid(key)
+    if (s.kind === 'limit' && !(Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 365))
+      throw invalid(key)
+  }
+  // A level of their own that begins takes the notes' values, unless this write names its own.
+  if (given.get('storage.assets.separate') === true && siteOf(c, 'storage.assets.separate').site.value !== true)
+    for (const name of ['scope', 'graceDays'])
+      if (!given.has(`storage.assets.${name}`))
+        given.set(
+          `storage.assets.${name}`,
+          given.get(`storage.remotes.${name}`) ?? siteOf(c, `storage.remotes.${name}`).site.value,
+        )
+  const end = <T>(key: string) => (given.has(key) ? given.get(key) : siteOf(c, key).site.value) as T
+  const separate = end<boolean>('storage.assets.separate')
+  const notes = end<OwnLevel>('storage.remotes.scope')
+  const to = { notes, separate, assets: separate ? end<OwnLevel>('storage.assets.scope') : notes }
+  if (refusalOf(c, to)) throw new Refusal(409, 'conflict', 'the attachments would have no place')
+  for (const [key, value] of given) siteOf(c, key).site.value = value
+  return storageBody(c)
 }
 
 export const adminRoutes: Route[] = [
@@ -1328,6 +1530,7 @@ export const adminRoutes: Route[] = [
         .filter((s) => !q.get('cache') || s.storage.cache === q.get('cache'))
         .filter((s) => !q.get('owner') || s.owner?.id === q.get('owner'))
         .filter((s) => !q.get('overdue') || s.storage.remote?.overdue)
+        .filter((s) => missingFits(q.get('missing'), s.storage.missing))
         .filter((s) => !q.get('pinned') || s.storage.pinned)
         .filter((s) => !q.get('exempt') || s.storage.exempt)
       // Sorted only when asked for, as the server does; a space never measured or never used goes last.
@@ -1502,6 +1705,7 @@ export const adminRoutes: Route[] = [
       legal: legalOf(c),
     }),
   ],
+  ['GET', '/api/admin/status/work', (c) => ({ ...quietWork(c), ...A(c).work })],
   ['GET', '/api/admin/permissions', () => ({ permissions: [] })],
   // Where the signed-in person may act: the site and the default organization for a site administrator, else their own
   // tenant, and every tenant they hold a role in besides (scopeTenants), the default organization first, then by name.
@@ -1549,29 +1753,15 @@ export const adminRoutes: Route[] = [
   ],
 
   // --- storage and usage ---
+  ['PUT', '/api/admin/storage/rules', putStorageRules],
   [
     'GET',
     '/api/admin/storage',
-    (c): AdminStorageBody => ({
-      remotes: { since: null },
-      git: { version: '2.53.0', partialClone: true },
-      affected: { inGrace: 0, overdue: 0, exempt: 0 },
-      summary: {
-        tenant: null,
-        spaces: cacheCounts(c),
-        people: c.data.auth.users.length,
-        dormant: 0,
-        heldBytes: 0,
-        usageBytes: 0,
-        assetCacheBytes: 0,
-        recycle: { items: A(c).recycle.length, bytes: 0 },
-        exports: { items: A(c).exports.length, bytes: 0 },
-        remotes: { inGrace: 0, overdue: 0 },
-        recycleDays: 30,
-        diskFreeBytes: 50 * 1024 ** 3,
-        measuredAt: now(c),
-      },
-    }),
+    (c): AdminStorageBody | { preview: StoragePreview } => {
+      // With a level: what a change would do.
+      if (c.query.has('level')) return { preview: previewOf(c) }
+      return storageBody(c)
+    },
   ],
   [
     'GET',
@@ -1653,6 +1843,8 @@ export const adminRoutes: Route[] = [
           by: 'owner',
           connect: `/api/spaces/${s.info.id}/remote`,
         }
+      const staying = to === 'server' ? null : stayRefusal(s, c.body)
+      if (staying) throw staying
       const cooling = cooldownRefusal(c, s.info.id)
       if (cooling) throw new Refusal(409, 'move_cooldown', cooling.message, { retryAt: cooling.retryAt })
       return reply(202, { job: startMove(c, s.info.id, to!) })
@@ -1761,11 +1953,21 @@ export const adminRoutes: Route[] = [
     'GET',
     '/api/admin/storage/people',
     (c) => {
+      if (!signedIn(c.data).siteAdmin && (c.query.get('sort') === 'lastActive' || c.query.get('inactiveDays')))
+        throw new Refusal(403, 'forbidden', 'site administrators only')
+      const missing = c.query.get('missing')
+      // Who is not done is the site's to know.
+      if (missing !== null) siteAdministrator(c)
       const rows = c.data.auth.users
         .filter((u) => has(`${u.username} ${u.name}`, c.query.get('q')))
-        .map((u): StoragePerson => storagePerson(c, u))
+        // With `missing`, those who are not done, each with what is left.
+        .map((u): StoragePerson => ({ ...storagePerson(c, u), ...(missing ? dueOfPerson(c.data, u.id, c.now()) : {}) }))
+        .filter((p) => missingFits(missing, p.missing))
       // Largest held first, as the server's default; only a measured person differs from the rest.
       if (c.query.get('sort') === 'held') rows.sort((a, b) => b.heldBytes - a.heldBytes)
+      // The nearest last day first; those without one go last.
+      const day = (p: StoragePerson) => [p.deadline, p.assetsDeadline].filter(Boolean).sort()[0] ?? '9'
+      if (c.query.get('sort') === 'deadline') rows.sort((a, b) => day(a).localeCompare(day(b)))
       return page(c, rows)
     },
   ],
@@ -1807,8 +2009,8 @@ export const adminRoutes: Route[] = [
             ownInEffect: { spaces: true, bytes: true, pages: true, fileBytes: true },
             over: [],
             near: [],
-            measuredAt: null,
             ...rec.usage,
+            measuredAt: signedIn(c.data).siteAdmin ? (rec.usage?.measuredAt ?? null) : undefined,
           }
         })
         .filter((r) => !c.query.get('over') || r.over.length > 0)
@@ -1875,7 +2077,11 @@ export const adminRoutes: Route[] = [
           .map((j) => jobFor(c, j))
           .reverse()
           .filter((j) => !c.query.get('kind') || j.kind === c.query.get('kind'))
-          .filter((j) => !c.query.get('state') || j.state === c.query.get('state')),
+          .filter((j) =>
+            c.query.get('state') === 'trouble'
+              ? j.state === 'failed' || (j.state === 'done' && j.failed.length > 0)
+              : !c.query.get('state') || j.state === c.query.get('state'),
+          ),
       ),
   ],
   [
@@ -2089,9 +2295,19 @@ export const adminRoutes: Route[] = [
       const own = (rules[def.key] ??= { value: null, lower: null, inEffect: true, siteLocked: false })
       const b = c.body
       const before = own.value
+      thirdPartyBase(def.key, b, before)
       if ('value' in b) {
-        if (!('siteLock' in b) && !('siteRule' in b)) checkTenantValue(def, aboveOf(def, own), b.value)
+        if (!('siteLock' in b) && !('siteRule' in b)) {
+          checkTenantValue(def, aboveOf(def, own), b.value)
+          checkAllowedApps(c, c.params.id, def.key, b.value, before)
+        }
         own.value = b.value
+      }
+      // An organization's begins with `all` when its notes have that of its own, else with nothing.
+      if (def.key === 'storage.assets.separate' && own.value === true && before !== true) {
+        if (rules['storage.remotes.scope']?.value === 'all')
+          rules['storage.assets.scope'] = { value: 'all', lower: null, inEffect: true, siteLocked: false }
+        else delete rules['storage.assets.scope']
       }
       if ('lower' in b) own.lower = b.lower ? ruleWritten(b.lower, own.lower) : null
       if ('siteLock' in b) {
@@ -2329,6 +2545,11 @@ export const adminRoutes: Route[] = [
       noticeRefusal(c)
       if (s.key === WELCOME_KEY && 'value' in c.body) welcomeCheck(c, '', c.body.value)
       const before = s.site.value
+      thirdPartyBase(s.key, c.body, before)
+      // A level of their own begins as the notes': the switch alone changes nothing.
+      if (s.key === 'storage.assets.separate' && c.body.value === true && before !== true)
+        for (const name of ['scope', 'graceDays'])
+          siteOf(c, `storage.assets.${name}`).site.value = siteOf(c, `storage.remotes.${name}`).site.value
       if ('value' in c.body)
         s.site.value = s.key === 'storage.advanced' ? mergedAdvanced(s.site.value, c.body.value) : c.body.value
       if ('lower' in c.body) {
@@ -2340,6 +2561,7 @@ export const adminRoutes: Route[] = [
       }
       // A feature's switch is what GET /api/settings tells the pages.
       if (typeof s.site.value === 'boolean' && s.key in c.data.features) c.data.features[s.key] = s.site.value
+      if (s.key === 'thirdParty.access' || s.key === 'tokens.access') c.data.features[s.key] = s.site.value !== 'off'
       termsNotice(c, 'site', before, s.site.value)
       return s
     },
@@ -3270,28 +3492,6 @@ export const adminRoutes: Route[] = [
     },
   ],
 
-  // --- machine access ---
-  ['GET', '/api/admin/tokens', (c) => page(c, A(c).tokens)],
-  [
-    'DELETE',
-    '/api/admin/tokens/:id',
-    (c) => {
-      const t = find(A(c).tokens, (x) => x.id === c.params.id, 'the token')
-      t.state = 'revoked'
-      t.revoked = now(c)
-    },
-  ],
-  ['GET', '/api/admin/grants', (c) => page(c, A(c).grants)],
-  [
-    'DELETE',
-    '/api/admin/grants/:id',
-    (c) =>
-      remove(
-        A(c).grants,
-        find(A(c).grants, (g) => g.id === c.params.id, 'the grant'),
-      ),
-  ],
-
   // --- the daily text of the server ---
   ['GET', '/api/admin/daily', (c) => dailyBody(c)],
   [
@@ -3472,8 +3672,7 @@ function storagePerson(c: Ctx, u: UserRec): StoragePerson {
     user: { ...who(u), disabled: u.disabled },
     tenant: u.tenant?.id ?? DEFAULT_TENANT,
     created: u.created,
-    lastActive: u.created,
-    firstWrite: null,
+    ...(signedIn(c.data).siteAdmin ? { lastActive: u.created, firstWrite: null, measuredAt: null } : {}),
     dormant: false,
     connected: false,
     spaces: spacesOf(c).length,
@@ -3484,6 +3683,5 @@ function storagePerson(c: Ctx, u: UserRec): StoragePerson {
     overdueSpaces: 0,
     usageBytes: 0,
     heldBytes: person(c, u.id).held ?? 0,
-    measuredAt: null,
   }
 }

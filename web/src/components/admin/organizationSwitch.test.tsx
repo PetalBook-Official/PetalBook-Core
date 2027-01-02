@@ -11,9 +11,8 @@ import { tt } from '@/i18n/tenants'
 import { tdom } from '@/i18n/domains'
 import { addPerson, addPlan, addProvider, addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { pressSave, saveBar } from '@/testing/settingsPage'
+import { pressSave, saveBar, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
-import { groupOfKey } from './settings/categories'
 import { TENANT_TABS } from './TenantPage'
 import { PERSON_TABS } from './users/PersonPage'
 
@@ -157,7 +156,7 @@ describe("another organization's page in this one's place", () => {
 
   it('closes a dialog of the other one as dialogs close, and sends nothing', async () => {
     let asked = ''
-    await jump('settings?group=records', async () => {
+    await jump('settings?group=secrets', async () => {
       await openReplaceSecret()
       asked = dialog()!.textContent!
       exitGhostSwitch.off = false
@@ -189,12 +188,12 @@ describe("another organization's page in this one's place", () => {
 
 describe('another organization picked on the settings', () => {
   const settings = async (group: string) => {
-    await open(() => `/admin/settings/${group}?tenant=${A}`)
-    return () => to(`/admin/settings/${group}?tenant=${B}`)
+    await open(() => `/admin/tenants/${A}/settings?group=${group}`)
+    return () => to(`/admin/tenants/${B}/settings?group=${group}`)
   }
 
   it('does not show why the logo of the other one was not removed', async () => {
-    const pickB = await settings('people')
+    const pickB = await settings('general')
     const remove = () => [...document.querySelectorAll('button')].find((b) => b.textContent === tp.logo.remove)
     const alert = () =>
       document.querySelector('[data-slot="tenant-logo"]')?.closest('section')?.querySelector('[role="alert"]')
@@ -216,7 +215,7 @@ describe('another organization picked on the settings', () => {
   })
 
   it("closes a secret's dialog opened for the other one, and sends nothing", async () => {
-    const pickB = await settings('records')
+    const pickB = await settings('secrets')
     await openReplaceSecret()
     await pickB()
     await wait()
@@ -276,10 +275,11 @@ describe("the settings' question before a feature is switched off", () => {
   // Types a new value in A's row and saves. The server's refusal and preview are stood in for; the refusal waits for
   // `refusal`, and the confirmed request's answer for `held.confirmed`.
   async function save(refusal = Promise.resolve()) {
-    await open(() => `/admin/settings/${groupOfKey(KEY)}?tenant=${A}`)
+    await open(() => `/admin/tenants/${A}/settings?group=users`)
     const row = () => document.querySelector<HTMLElement>(`[data-setting-id="tenant:${A}:${KEY}"]`)
     const input = () => row()!.querySelector<HTMLInputElement>('input[type="number"]')!
     await settle(() => row() !== null, 'the row')
+    await openRows()
     const puts: (string | null)[] = []
     const held = { confirmed: Promise.resolve(), refused: false }
     const real = globalThis.fetch
@@ -306,7 +306,7 @@ describe("the settings' question before a feature is switched off", () => {
     await pressSave()
     return { puts, held }
   }
-  const pickB = () => to(`/admin/settings/${groupOfKey(KEY)}?tenant=${B}`)
+  const pickB = () => to(`/admin/tenants/${B}/settings?group=users`)
   const confirmButton = () =>
     [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === tdom.capability.confirm)
   const answer = async () => {
@@ -320,9 +320,10 @@ describe("the settings' question before a feature is switched off", () => {
     const asked = dialog()!.textContent
     // The closing motion does not end.
     Element.prototype.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+    // Another organization's page is drawn anew: what leaves is the dialog's picture, as any dialog leaves.
+    exitGhostSwitch.off = false
     await pickB()
-    await wait()
-    const leaving = document.querySelector('[data-slot="dialog-content"]')!
+    const leaving = document.querySelector('[data-slot="dialog-content"][data-exit-ghost]')!
     expect(leaving.hasAttribute('data-closed')).toBe(true)
     expect(leaving.textContent).toBe(asked)
     // Still on the screen for a moment, it no longer answers a press.
@@ -371,6 +372,7 @@ describe("the settings' question before a feature is switched off", () => {
     expect(puts).toEqual([null, 'token'])
     // Nothing waits for an answer any more: another change can be saved.
     const input = document.querySelector<HTMLElement>(`[data-setting-id="tenant:${B}:${KEY}"]`)!
+    await openRows(input)
     await click(input.querySelector('[role="switch"][aria-checked="true"]'))
     await type(input.querySelector<HTMLInputElement>('input[type="number"]')!, '8')
     const before = puts.length

@@ -4,7 +4,7 @@ import { beginsDrawn } from '@/lib/drawn'
 import { withKeyboard } from '@/lib/keyboardMove'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { give } from '@/lib/backing'
-import { comesUp, FEET, HEIGHT, rises, sunk } from '@/lib/rise'
+import { comesUp, FEET, HEIGHT, holdsDown, rises, sunk } from '@/lib/rise'
 
 // A sheet stands on the bottom of the window, so when what is in it grows, or the keyboard comes, its top jumps. This puts
 // it back where it was, by `transform`, and lets it go from there to its place (docs/design/motion.md, "Sheets"). The
@@ -109,7 +109,7 @@ export function followHeight(el: HTMLElement): () => void {
       if (feet.some((f) => f.start > 0)) put(el, 'overflow', 'visible')
     }
     // With the keyboard it stands on that, and goes when and as that does.
-    const timing = (cleared && withKeyboard()) || { ms: MS.rise, ease: EASE.move }
+    const timing = (cleared && withKeyboard()) || { ms: MS.grow, ease: EASE.move }
     const down = (y: number) => [{ transform: `translateY(${y}px)` }, { transform: 'translateY(0px)' }]
     running = [
       flow(el, down(from), timing),
@@ -145,7 +145,13 @@ export function useSheetHeight(also?: Ref<HTMLElement>) {
       if (node && !exitGhostSwitch.off) comesUp(node)
       const height = node ? followHeight(node) : undefined
       const motion =
-        node?.matches(GROWS) && motionOk() && window.matchMedia(PHONE).matches ? beginsDrawn(node) : undefined
+        !node || !motionOk()
+          ? undefined
+          : rises(node)
+            ? holdsDown(node)
+            : node.matches(GROWS) && window.matchMedia(PHONE).matches
+              ? beginsDrawn(node)
+              : undefined
       stop.current = () => {
         height?.()
         motion?.()

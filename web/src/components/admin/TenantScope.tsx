@@ -1,13 +1,15 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { QueryClientProvider, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { LogOut, UserCog } from 'lucide-react'
+import { UserCog } from 'lucide-react'
 import { consoleScopesQuery } from '@/api/admin'
 import { keys, useSession } from '@/api/hooks'
 import type { ConsoleScope, SessionInfo } from '@/api/types'
-import { acrossSite } from '@/lib/access'
+import { can, acrossSite, ownTenantOf } from '@/lib/access'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { scopedClient } from '@/lib/scopedClient'
 import { goUp } from '@/lib/pageMotion'
+import { Notice } from '@/components/layout/Notice'
 import { adminPath, adminTenantPath, adminUserPath, type AdminSection } from '@/lib/urls'
 import { Button } from '@/components/ui/button'
 import { tt } from '@/i18n/tenants'
@@ -56,6 +58,29 @@ export function useAdminPaths() {
 export function useAcrossSite(): boolean {
   const scope = useScope()
   return acrossSite(useSession().data?.user) && scope === null
+}
+
+// What the caller may do to a person's account. The server asks for the key held across the whole site, so an
+// administrator of one organization, the default one too, and a site administrator inside a tenant's scope have none.
+// The session lists the keys without where each is held, so it is asked with the site's own key (useAcrossSite).
+export function useAccountActs(): { change: boolean; remove: boolean; viewAs: boolean } {
+  const me = useSession().data?.user
+  const site = useAcrossSite()
+  return {
+    change: site && can(me, 'tenant.users.manage'),
+    remove: site && can(me, 'tenant.users.delete'),
+    viewAs: site && can(me, 'tenant.users.viewAs'),
+  }
+}
+
+// The organization whose console this is: the one whose scope the page is in, else the administrator's own (an address
+// without a scope). Null across the site, and in the default organization, which has no memberships. An organization
+// manages its memberships only: the accounts are the persons', and the site's administrators act on them.
+export function useConsoleOrganization(): string | null {
+  const scope = useScope()
+  const me = useSession().data?.user
+  const tenant = scope ?? (acrossSite(me) ? undefined : ownTenantOf(me)?.id)
+  return tenant === undefined || tenant === HOME_TENANT ? null : tenant
 }
 
 // Shows its children in a tenant's scope (or, with null, the whole site's): under the tenant's QueryClient, one for
@@ -147,29 +172,27 @@ export function bannerExpected(
   return siteAdministrator
 }
 
-// The bar that says the console is in a tenant's scope and leads out of it, back to the tenant's page. It stands under
-// the header, in the page's column, and stays while the page scrolls.
+// The notice that the console is in a tenant's scope, with the way out, back to the tenant's page.
 export function ScopeBanner({ tenantId, name }: { tenantId: string; name: string | undefined }) {
+  const navigate = useNavigate()
   return (
-    <div
+    <Notice
+      kind="managing"
+      tone="general"
       role="region"
-      aria-label={tt.scope.bannerLabel}
-      data-slot="scope-banner"
-      className="bleed-x sticky top-(--topbar-h) z-10 flex h-12 shrink-0 items-center gap-2 border-b border-info/30 bg-info-soft pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] text-sm md:pl-8"
-    >
-      <UserCog className="size-4 shrink-0 text-info-text" aria-hidden="true" />
-      <p className="min-w-0 flex-1 truncate">{name ? tt.scope.managing(name) : tt.scope.managingLoading}</p>
-      <Button
-        render={<Link to={adminTenantPath(tenantId)} onClick={goUp} />}
-        nativeButton={false}
-        variant="outline"
-        size="sm"
-        className="shrink-0 bg-background"
-        aria-label={tt.scope.exit}
-      >
-        <LogOut aria-hidden="true" />
-        <span className="max-sm:sr-only">{tt.scope.exit}</span>
-      </Button>
-    </div>
+      label={tt.scope.bannerLabel}
+      slot="scope-banner"
+      icon={<UserCog />}
+      text={name ? tt.scope.managing(name) : tt.scope.managingLoading}
+      actions={[
+        {
+          label: tt.scope.exit,
+          onClick: () => {
+            goUp()
+            void navigate(adminTenantPath(tenantId))
+          },
+        },
+      ]}
+    />
   )
 }

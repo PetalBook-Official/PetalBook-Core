@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
-import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en-US'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { addTenant } from '@/testing/adminScene'
-import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { openGroup, pickRule, ruleModes, ruleRadios } from '@/testing/settingsPage'
+import { installDomShims, mount, type FxMounted } from '@/testing/harness'
+import { openLine, openSetting, pickRule, ruleModes, ruleRadios, settingAddress } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The words of the rule for the layers below: what the columns are called at the site's layer and at a tenant's, what
@@ -36,79 +35,53 @@ const routes = (
 const rows = (key: string) => [
   ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
 ]
-const heads = () => [...document.querySelectorAll<HTMLElement>('[data-slot="column-header"]')]
 
-async function open(scene?: (d: FixtureData) => unknown) {
+// The line of `key`, on the site's page or on the organization's: the default organization (the administrator's own)
+// has no layer of its own, so another one is picked.
+const ORG = '01TNOURSXX'
+async function open(key = 'registration.perHour', org?: string) {
+  await m?.unmount()
   m = await mount(routes, {
     signIn: true,
-    fixtures: {
-      mode: 'accounts',
-      data: (d) => {
-        // The default organization (the administrator's own) has no layer of its own: another one is picked.
-        addTenant(d, 'ours', 'Ours')
-        scene?.(d)
-      },
-    },
-    entries: () => ['/admin/settings/people?tenant=01TNOURSXX'],
+    fixtures: { mode: 'accounts', data: (d) => void addTenant(d, 'ours', 'Ours') },
+    entries: () => [settingAddress(key, org)],
   })
-  await settle(() => rows('registration.perHour').length === 2, 'both layers')
+  await openSetting(key, org)
 }
 
-describe('the columns', () => {
-  it('say at the site that the value is the default and the rule is whether lower levels may change it', async () => {
+describe('what stands under a line', () => {
+  const labels = (key: string) =>
+    [...rows(key)[0].querySelectorAll('span[aria-hidden="true"]:not([data-slot="unit"])')].map((s) => s.textContent)
+
+  it('says at the site whether organizations may change it, and nothing about a default', async () => {
     await open()
-    expect(tenantsZhCN.settings.defaultValue).toBe('默认值')
-    expect(tenantsZhCN.settings.canChange).toBe('下级能否更改')
-    expect(tenantsEn.settings.defaultValue).toBe('Default')
-    expect(tenantsEn.settings.canChange).toBe('Can lower levels change it')
-    const site = document.getElementById('settings-site-heading')!.closest('section')!
-    const head = site.querySelector('[data-slot="column-header"]')!
-    expect(head.textContent).toBe(`${ts.colSetting}${ts.defaultValue}${ts.canChange}`)
-    // The row's own labels, for a narrow screen, say the same.
-    const labels = [...rows('registration.perHour')[0].querySelectorAll('span[aria-hidden="true"]')].map(
-      (s) => s.textContent,
-    )
-    expect(labels).toContain(ts.defaultValue)
-    expect(labels).toContain(ts.canChange)
+    expect(tenantsZhCN.settings.canChange).toBe('组织能否更改')
+    expect(tenantsEn.settings.canChange).toBe('Can organizations change it')
+    expect(labels('registration.perHour')).toEqual([ts.canChange])
     const group = rows('registration.perHour')[0].querySelector('[role="radiogroup"]')!
     expect(group.getAttribute('aria-label')).toContain(ts.canChange)
   })
 
-  it('say at a tenant that the value is its own and the rule is for spaces and people', async () => {
-    await open()
-    const tenant = document.getElementById('settings-tenant-heading')!.closest('section')!
-    const head = tenant.querySelector('[data-slot="column-header"]')!
-    expect(head.textContent).toBe(`${ts.colSetting}${ts.tenantValue}${ts.tenantCanChange}`)
-    expect(tenantsZhCN.settings.tenantValue).toBe('本组织的值')
+  it('asks at an organization about the level that is next', async () => {
+    await open('registration.perHour', ORG)
+    expect(labels('registration.perHour')).toEqual([ts.tenantCanChange])
     expect(tenantsZhCN.settings.tenantCanChange).toBe('空间和个人能否更改')
-    expect(heads().length).toBeGreaterThan(1)
-  })
-
-  it('names the section of the site as its defaults, with the help that says what they do', async () => {
-    await open()
-    expect(tenantsZhCN.settings.siteLayer).toBe('全站默认设置')
-    expect(tenantsEn.settings.siteLayer).toBe('Site defaults')
-    const section = document.getElementById('settings-site-heading')!.closest('section')!
-    expect(section.textContent).toContain(ts.siteLayer)
-    expect(section.textContent).toContain(ts.siteHelp)
-    // Below 46rem the control stands under the value, so the help names the column and not a side.
-    expect(tenantsZhCN.settings.siteHelp).toBe(
-      '此处的值是全站的默认值，适用于所有组织、空间和成员。「下级能否更改」一栏决定组织等下级能否更改该值。',
-    )
-    expect(tenantsEn.settings.siteHelp).toContain('The "Can lower levels change it" column')
-    expect(tenantsZhCN.settings.siteHelp).not.toContain('右侧')
-    expect(tenantsEn.settings.siteHelp).not.toContain('on the right')
+    await open('quota.spacesPerPerson', ORG)
+    expect(labels('quota.spacesPerPerson')).toEqual([ts.levels(false, true)])
+    await open('publishing.site', ORG)
+    expect(labels('publishing.site')).toEqual([ts.levels(true, false)])
   })
 })
 
 describe('the modes', () => {
   it('are called what they do, each with a tooltip and a description of one sentence', async () => {
-    await open()
+    await open('storage.partial.unsupported')
     expect(tenantsZhCN.settings.modes).toMatchObject({
-      allow: '允许更改',
+      allow: '允许',
       tighten: '只能更严',
+      shorter: '只能更短',
       restrict: '仅限指定值',
-      lock: '不允许更改',
+      lock: '不允许',
     })
     expect(tenantsEn.settings.modes).toMatchObject({
       allow: 'Allowed',
@@ -117,7 +90,6 @@ describe('the modes', () => {
       lock: 'Not allowed',
     })
     // A choice with an order offers all four.
-    await openGroup('storage', () => rows('storage.partial.unsupported').length === 2)
     const [site] = rows('storage.partial.unsupported')
     const radios = ruleRadios(site)
     expect(radios.map((r) => r.textContent)).toEqual([
@@ -136,7 +108,7 @@ describe('the modes', () => {
   })
 
   it('offer a boolean with an order what it can do: allow, stricter only, turn off only, not allowed', async () => {
-    await open()
+    await open('registration.approval')
     const [site] = rows('registration.approval')
     expect(ruleModes(site)).toEqual(['allow', 'tighten', 'restrict', 'lock'])
     expect(ruleRadios(site).map((r) => r.textContent)).toEqual([
@@ -146,13 +118,14 @@ describe('the modes', () => {
       ts.modes.lock,
     ])
     // A boolean without an order of strictness has no "stricter only".
-    await openGroup('records', () => rows('daily.own').length === 2)
+    await m!.unmount()
+    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/daily/settings'] })
+    await openLine('site:daily.own')
     expect(ruleModes(rows('daily.own')[0])).toEqual(['allow', 'restrict', 'lock'])
   })
 
   it('start a boolean whose default rule is "stricter only" on it, enabled, and can be left and come back', async () => {
-    await open()
-    await openGroup('login', () => rows('signin.ssoOnly').length === 2)
+    await open('signin.ssoOnly')
     const [site] = rows('signin.ssoOnly')
     const radio = (mode: string) => ruleRadios(site).find((r) => r.dataset.value === mode)!
     expect(radio('tighten').getAttribute('aria-checked')).toBe('true')
@@ -163,13 +136,6 @@ describe('the modes', () => {
     expect(radio('lock').getAttribute('aria-checked')).toBe('true')
     await pickRule(site, 'tighten')
     expect(radio('tighten').getAttribute('aria-checked')).toBe('true')
-  })
-
-  it('keeps the switch of a boolean in a box as tall as the rule beside it', async () => {
-    await open()
-    const sw = rows('registration.approval')[0].querySelector<HTMLElement>('[role="switch"]')!
-    expect(sw.parentElement!.className).toContain('min-h-(--ctl)')
-    expect(sw.parentElement!.className).toContain('items-center')
   })
 
   it('name a number by its maximum and a boolean by what it may still do', async () => {

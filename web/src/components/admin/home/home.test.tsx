@@ -9,11 +9,14 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import type { Dashboard, DashboardItem, DashboardKind } from '@/api/types'
 import { formatBytes } from '@/lib/bytes'
 import { tc } from '@/i18n/console'
+import { tov } from '@/i18n/usageOverview'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from '../AdminGate'
-import { absoluteDay } from './format'
-import { columns, tiles } from './KeyNumbers'
+import { absoluteDay, monthOf } from './format'
+import { tiles } from './KeyNumbers'
+import { marks } from './marks'
+import { columns } from './tileColumns'
 import { bySeverity, SEVERITIES, SEVERITY, SEVERITY_UI } from './severity'
 import { resetChartChoice } from './TrendChart'
 
@@ -61,6 +64,11 @@ async function open(path: string | ((id: string) => string), scene: (d: FixtureD
 }
 const q = (sel: string) => document.querySelector<HTMLElement>(sel)
 const all = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)]
+const checkedText = async () => {
+  await act(async () => q('[data-slot="home-attention"] [data-slot="help-popover"]')!.click())
+  await settle(() => q('[data-slot="attention-checked"]') !== null, 'what was checked')
+  return q('[data-slot="attention-checked"]')!.textContent!
+}
 const cards = () => all('[data-slot="attention-item"]')
 const kindsShown = () => cards().map((x) => x.getAttribute('data-kind'))
 const card = (kind: string) => q(`[data-slot="attention-item"][data-kind="${kind}"]`)!
@@ -69,36 +77,131 @@ const open_ = async (kind: string) => {
   await act(async () => toggle(kind).click())
 }
 const blocks = () => all('[data-slot="home"] section[data-slot^="home-"]').map((s) => s.getAttribute('data-slot'))
+const pairs = () => all('[data-slot="home-cards"] > section').map((s) => s.getAttribute('data-slot'))
 
 describe("the site's home", () => {
-  it('answers the questions in order: key numbers, attention, sensitive actions, capacity, growth, activity, the server', async () => {
+  it('answers the questions in order: attention, key numbers, the days, then limits, sensitive actions and the server', async () => {
     await open('/admin')
     expect(blocks()).toEqual([
-      'home-numbers',
       'home-attention',
+      'home-numbers',
+      'home-trends',
+      'home-limits',
       'home-sensitive',
-      'home-capacity',
-      'home-growth',
-      'home-activity',
       'home-server',
     ])
     expect(document.querySelector('h1')!.textContent).toBe(tc.sections.home)
     // The home is the marked item of the sidebar.
     expect(q('nav[aria-label] [aria-current="page"]')!.textContent).toBe(tc.sections.home)
-    // The cards are the direct children of one multi-column box, so the columns fill and balance by themselves.
-    expect(all('[data-slot="home-columns"] > section').map((x) => x.getAttribute('data-slot'))).toEqual([
-      'home-attention',
-      'home-sensitive',
-      'home-capacity',
-      'home-growth',
-      'home-activity',
-      'home-server',
+    expect(pairs()).toEqual(['home-limits', 'home-sensitive', 'home-server'])
+  })
+
+  it('has its cards in two columns of equal width, equally high in a row, and no hole after an odd one', async () => {
+    await open('/admin')
+    const cls = q('[data-slot="home-cards"]')!.className
+    expect(cls).toContain('@min-[57.5rem]:grid-cols-2')
+    expect(cls).toContain('@min-[57.5rem]:[&>:last-child:nth-child(odd)]:col-span-2')
+    expect(cls).not.toMatch(/items-start|auto-rows/)
+  })
+
+  it('has each figure once: no total of a tile among the limits, and no large number over the chart', async () => {
+    await open('/admin', (d) => {
+      homeWithProblems(d)
+      d.admin.home.heldLimit = 7e9
+    })
+    const total = formatBytes(Math.round(2.1e9 + 29 * 0.07e9 + 4 * 0.01e9))
+    expect(q('[data-slot="home"]')!.textContent!.split(total)).toHaveLength(2)
+    expect(all('[data-mark]').map((x) => x.getAttribute('data-mark'))).toEqual([
+      'heldBytes',
+      '01FXMEMBR2:0000000000',
+      '01FXMEMBR1:' + acme,
     ])
-    expect(q('[data-slot="home-main"]')).toBeNull()
-    expect(q('[data-slot="home-side"]')).toBeNull()
-    // Each one has been given its rows.
-    for (const c of all('[data-slot="home-columns"] > section'))
-      expect((c as HTMLElement).style.gridRowEnd).toMatch(/^span \d+$/)
+    expect(q('[data-slot="home-trends"] [data-slot="chart-latest"]')).toBeNull()
+  })
+
+  it('has as many sensitive actions as there are limits beside them, and a few at least', async () => {
+    const many = (d: FixtureData) => {
+      homeWithProblems(d)
+      const [one] = d.admin.home.sensitive
+      d.admin.home.sensitive = Array.from({ length: 8 }, (_, i) => ({ ...one, id: `S${i}` }))
+    }
+    await open('/admin', many)
+    expect(all('[data-mark]')).toHaveLength(2)
+    expect(all('[data-slot="sensitive-list"] li')).toHaveLength(3)
+    await m!.unmount()
+    await open('/admin', (d) => {
+      many(d)
+      d.admin.home.marked = []
+    })
+    expect(q('[data-slot="home-limits"]')).toBeNull()
+    expect(all('[data-slot="sensitive-list"] li')).toHaveLength(5)
+    expect(pairs()).toEqual(['home-sensitive', 'home-server'])
+  })
+
+  it('has the days of every series in one chart, with a switch, and none twice', async () => {
+    await open('/admin')
+    const chart = q('[data-slot="home-trends"]')!
+    expect([...chart.querySelectorAll('[role="radio"]')].map((b) => b.getAttribute('data-value'))).toEqual([
+      'activePeople',
+      'edits',
+      'people',
+      'spaces',
+      'bytes',
+    ])
+    expect(chart.querySelectorAll('[data-slot="chart-day"]')).toHaveLength(30)
+    // The first week was not counted: shown as no record, never as 0. The totals have all their days.
+    expect(chart.querySelectorAll('[data-slot="chart-missing"]')).toHaveLength(7)
+    await act(async () => chart.querySelector<HTMLElement>('[data-value="bytes"]')!.click())
+    expect(chart.querySelectorAll('[data-slot="chart-missing"]')).toHaveLength(0)
+    expect(chart.textContent).toContain(tc.dashboard.trends.measured('').trim())
+    // As a table, every series has its column.
+    await act(async () => {
+      ;[...chart.querySelectorAll('button')].find((b) => b.textContent === tc.dashboard.chart.showTable)!.click()
+    })
+    expect(chart.querySelectorAll('thead th')).toHaveLength(6)
+    expect(chart.querySelector('tbody tr:last-child')!.textContent).toContain(tc.dashboard.chart.noValue)
+  })
+
+  it('leads to the statistics by their names, for whom may read them', async () => {
+    await open('/admin')
+    const links = () => all('[data-slot="statistics-links"] a').map((a) => [a.textContent, a.getAttribute('href')])
+    expect(links()).toEqual([
+      [tc.tabs.statistics.usage, '/admin/statistics/usage'],
+      [tc.tabs.statistics.traffic, '/admin/statistics/traffic'],
+    ])
+    await m!.unmount()
+    await open((id) => `/admin/t/${id}`)
+    expect(links()).toEqual([[tc.tabs.statistics.traffic, `/admin/t/${acme}/statistics/traffic`]])
+  })
+
+  it('opens the page with the details from a tile, for whom may open it', async () => {
+    await open('/admin')
+    const to = () =>
+      Object.fromEntries(
+        all('[data-tile]').map((x) => [x.getAttribute('data-tile'), x.querySelector('a')?.getAttribute('href')]),
+      )
+    expect(to()).toEqual({
+      people: '/admin/users/all',
+      spaces: '/admin/spaces/all',
+      storage: '/admin/storage/manage',
+      active: '/admin/statistics/usage',
+      edits: undefined,
+      calls: '/admin/security/access',
+    })
+    await m!.unmount()
+    await open('/admin', (d) => {
+      homeWithProblems(d)
+      d.auth.users[0].permissions = ['tenant.usage.read']
+      d.auth.users[0].siteAdmin = false
+    })
+    expect(to()).toEqual({
+      people: undefined,
+      spaces: undefined,
+      storage: '/admin/storage/usage',
+      active: undefined,
+      edits: undefined,
+      calls: undefined,
+    })
   })
 
   it('has the key numbers the dashboard already carries, across the top, in six columns where wide, three, then two', async () => {
@@ -107,11 +210,10 @@ describe("the site's home", () => {
       'people',
       'spaces',
       'storage',
-      'yesterday',
-      'edits7',
-      'apiMcp',
+      'active',
+      'edits',
+      'calls',
     ])
-    // The total of storage is where its chart ends, not a different number.
     expect(q('[data-tile="storage"] dd')!.textContent).toContain(
       formatBytes(Math.round(2.1e9 + 29 * 0.07e9 + 4 * 0.01e9)),
     )
@@ -122,15 +224,11 @@ describe("the site's home", () => {
     expect(grid).toContain('@min-[40rem]:grid-cols-3')
     expect(grid).toContain('@min-[64rem]:grid-cols-6')
     // The explanation of "changes saved" is behind a ? on its tile.
-    expect(q('[data-tile="edits7"] [data-slot="help-popover"]')).not.toBeNull()
-    // The bar of a number against a limit is not named like the capacity meters'.
-    expect(q('[data-slot="home-capacity"] [role="meter"]')!.getAttribute('aria-label')).not.toContain(
-      tc.dashboard.numbers.title,
-    )
+    expect(q('[data-tile="edits"] [data-slot="help-popover"]')).not.toBeNull()
     // The calls are one number and their two parts.
-    const calls = q('[data-tile="apiMcp"]')!.textContent!
-    expect(calls).toContain('2052') // 1840 + 212
-    expect(calls).toContain(tc.dashboard.numbers.apiAndMcpSplit('1840', '212'))
+    const calls = q('[data-tile="calls"]')!.textContent!
+    expect(calls).toContain((2052).toLocaleString()) // 1840 + 212
+    expect(calls).toContain(tc.dashboard.numbers.callsSplit((1840).toLocaleString(), '212'))
   })
 
   it('grades what needs attention: critical, then warning, then notice, each told by an icon and its word', async () => {
@@ -220,11 +318,13 @@ describe("the site's home", () => {
     expect(q('[data-slot="attention-list"]')!.className).not.toContain('border-t')
   })
 
-  it('puts the chips, then a rule, then the list, when there are several severities', async () => {
+  it('puts the chips, then the list, when there are several severities', async () => {
     await open('/admin')
     const body = q('[data-slot="home-attention"] > div:last-child')!
     expect(body.firstElementChild).toBe(q('[data-slot="attention-chips"]'))
-    expect(q('[data-slot="attention-list"]')!.className).toContain('border-t')
+    // No line stands inside the lists.
+    for (const l of ['attention-list', 'limits-list', 'sensitive-list'])
+      expect(q(`[data-slot="${l}"]`)!.className).not.toMatch(/border|divide/)
   })
 
   it('has no empty block at the top of any card', async () => {
@@ -315,7 +415,7 @@ describe("the site's home", () => {
     expect(q('[data-slot="home-sensitive"] a[data-slot="view-all"]')!.getAttribute('href')).toBe(
       '/admin/audit/audit?sensitive=1',
     )
-    expect(q('[data-slot="marked-people"] a[data-slot="view-all"]')!.getAttribute('href')).toBe(
+    expect(q('[data-slot="home-limits"] a[data-slot="view-all"]')!.getAttribute('href')).toBe(
       '/admin/storage/usage?near=1',
     )
     // A tenant over a limit leads to its own page.
@@ -345,102 +445,42 @@ describe("the site's home", () => {
     expect(card('syncFailed').querySelector('[data-slot="view-all"]')!.textContent).toBe(tc.dashboard.attention.viewAll)
   })
 
-  it('packs its cards as a masonry by the width of the page, with no fixed template', async () => {
-    await open('/admin')
-    const cls = q('[data-slot="home-columns"]')!.className
-    expect(cls).toContain('[grid-auto-rows:1px]')
-    expect(cls).toMatch(/minmax\(min\(100%,28rem\),1fr\)/)
-    expect(cls).not.toContain('grid-cols')
-    expect(cls).not.toContain('@min-[56rem]')
-    // Attention first, the sensitive actions next, so they head the second column.
-    const slots = all('[data-slot="home-columns"] > section').map((x) => x.getAttribute('data-slot'))
-    expect(slots[0]).toBe('home-attention')
-    expect(slots[1]).toBe('home-sensitive')
-  })
-
-  it('has the growth charts and the time of the last measure in a card of their own, apart from the capacity', async () => {
-    await open('/admin')
-    const growth = q('[data-slot="home-columns"] > [data-slot="home-growth"]')!
-    expect(growth.querySelector('h2')!.textContent).toBe(tc.dashboard.capacity.growth)
-    expect(
-      growth.querySelectorAll('[data-slot="chart-row"] [data-slot^="trend"], [data-slot="chart-row"] > *'),
-    ).toHaveLength(3)
-    // The time of the measure dates the meters too: it stays with them, once.
-    expect(growth.querySelector('[data-slot="measured"]')).toBeNull()
-    const capacity = q('[data-slot="home-capacity"]')!
-    expect(capacity.querySelector('[data-slot="chart-row"]')).toBeNull()
-    expect(capacity.querySelector('[data-slot="measured"]')).not.toBeNull()
-    expect(capacity.querySelector('[role="meter"]')).not.toBeNull()
-  })
-
-  it('says when the capacity was measured whether or not there is a growth card', async () => {
-    await open('/admin', (d) => {
-      homeWithProblems(d)
-      d.auth.users[0].permissions = ['tenant.storage.read']
-      d.auth.users[0].siteAdmin = false
-    })
-    expect(q('[data-slot="home-growth"]')).toBeNull()
-    expect(q('[data-slot="home-capacity"] [data-slot="measured"]')!.textContent).toBe(tc.dashboard.capacity.notMeasured)
-  })
-
-  it('has the server, the clones and the disk only for the site', async () => {
-    await open('/admin')
-    expect(q('[data-slot="home-server"]')!.textContent).toContain('fixture')
-    expect(all('[data-meter]').map((x) => x.getAttribute('data-meter'))).toEqual([
-      'people',
-      'spaces',
-      'bytes',
-      'heldBytes',
-      'assetCache',
-    ])
-    expect(q('[data-slot="disk"]')).not.toBeNull()
-  })
-
-  it('prints a meter as used of limit with its state in words, near and over', async () => {
+  it('lists a total near its limit as used of limit with its state in words, and nothing that is within or has none', async () => {
     await open('/admin', (d) => {
       homeWithProblems(d)
       d.admin.home.heldLimit = 7e9 // 6.4 GB held is 91 %
     })
-    const held = q('[data-meter="heldBytes"]')!
-    expect(held.getAttribute('data-state')).toBe('near')
-    expect(held.querySelector('[data-slot="meter-reading"]')!.textContent).toBe(
-      tc.dashboard.capacity.reading(formatBytes(6.4e9), formatBytes(7e9), 91),
-    )
+    const held = q('[data-mark="heldBytes"]')!
+    expect(held.textContent).toContain(tc.dashboard.capacity.reading(formatBytes(6.4e9), formatBytes(7e9), 91))
     expect(held.querySelector('[data-slot="meter-state"]')!.textContent).toBe(tc.dashboard.capacity.near)
     expect(held.querySelector('[data-slot="meter-state"] svg')).not.toBeNull()
-    expect(held.querySelector('[data-slot="meter-state"] [data-tone="warning"]')).not.toBeNull()
-    expect(held.querySelector('[role="meter"] > div')!.className).toContain('bg-warning')
-    // A marker that stays in forced-colors mode, where colors are replaced but a border keeps its width.
-    expect(held.className).toContain('border-l-4')
-    expect(held.className).toContain('forced-colors:border-l-[CanvasText]')
+    expect(held.querySelector('a')!.getAttribute('href')).toBe('/admin/storage/usage?open=budget')
+    expect(q('[data-mark="assetCache"]')).toBeNull()
+    expect(q('[data-slot="home-server"]')!.textContent).toContain('fixture')
   })
 })
 
 describe('a scope and the keys', () => {
   it("has an organization's own problems only, with no server and no site-only kinds, inside its scope", async () => {
     await open((id) => `/admin/t/${id}`)
-    expect(blocks()).toEqual([
-      'home-numbers',
-      'home-attention',
-      'home-sensitive',
-      'home-capacity',
-      'home-growth',
-      'home-activity',
-    ])
+    expect(blocks()).toEqual(['home-attention', 'home-numbers', 'home-trends', 'home-limits', 'home-sensitive'])
     // No server, so none of its numbers either.
     expect(all('[data-slot="home-numbers"] [data-tile]').map((x) => x.getAttribute('data-tile'))).toEqual([
       'people',
       'spaces',
       'storage',
-      'yesterday',
-      'edits7',
-      'apiMcp',
+      'active',
+      'edits',
+      'calls',
     ])
     expect(q('[data-slot="home-server"]')).toBeNull()
-    expect(q('[data-slot="home-columns"] > [data-slot="home-server"]')).toBeNull()
     const kinds = kindsShown()
     expect(kinds).toContain('remoteOffline')
     expect(kinds).toContain('orgOver')
+    // Its samples are the limits that are over, by key: shown by their names.
+    const over = document.querySelector('[data-kind="orgOver"]')!.textContent
+    expect(over).toContain(tc.dashboard.attention.detail.bytes)
+    expect(over).not.toContain('bytes')
     expect(kinds).toContain('joinRequests')
     expect(kinds).not.toContain('tenantsOver')
     expect(kinds).not.toContain('tokenExpiring')
@@ -485,8 +525,8 @@ describe('a scope and the keys', () => {
       d.features['features.tenantAudit'] = false
     })
     expect(blocks()).not.toContain('home-sensitive')
-    // Without it the cards that are left still fill the columns.
-    expect(q('[data-slot="home-columns"]')!.className).toContain('[grid-auto-rows:1px]')
+    // The one card that is left takes both columns (the last of an odd number).
+    expect(pairs()).toHaveLength(1)
     await m!.unmount()
     await open('/admin', (d) => {
       homeWithProblems(d)
@@ -498,22 +538,30 @@ describe('a scope and the keys', () => {
 })
 
 describe('with nothing wrong', () => {
-  it('says so in one quiet line, lists what it checked and says nobody is near a limit', async () => {
+  it('says so in one quiet line, with what it checked behind the question mark, and has no empty card', async () => {
     await open('/admin', homeClean)
     expect(cards()).toHaveLength(0)
     // No chips either: there is nothing to narrow.
     expect(q('[data-slot="attention-filter"]')).toBeNull()
-    const quiet = q('[data-slot="attention-quiet"]')!
+    const quiet = q('[data-slot="home-attention"]')!
+    expect(quiet.hasAttribute('data-quiet')).toBe(true)
     expect(quiet.textContent).toContain(tc.dashboard.attention.nothing)
+    expect(quiet.textContent).not.toContain(tc.dashboard.attention.kinds.syncFailed)
     // What was checked is what the caller may check: the site's kinds.
-    expect(q('[data-slot="attention-checked"]')!.textContent).toContain(tc.dashboard.attention.kinds.syncFailed)
-    expect(q('[data-slot="attention-checked"]')!.textContent).toContain(tc.dashboard.attention.kinds.tenantsOver)
-    expect(q('[data-slot="attention-checked"]')!.textContent).not.toContain(tc.dashboard.attention.kinds.joinRequests)
-    expect(q('[data-slot="marked-people"]')!.textContent).toContain(tc.dashboard.capacity.nobody)
-    expect(q('[data-slot="sensitive-empty"]')!.textContent).toContain(tc.dashboard.sensitive.empty)
-    expect(q('[data-slot="home-sensitive"] a[data-slot="view-all"]')!.getAttribute('href')).toBe('/admin/audit/audit')
-    expect(q('[data-slot="home-sensitive"] a[data-slot="view-all"]')!.textContent).toBe(tc.dashboard.sensitive.openLog)
-    // Every meter is fine, and nothing is said to be near or over.
+    const checked = await checkedText()
+    expect(checked).toContain(tc.dashboard.attention.kinds.syncFailed)
+    expect(checked).toContain(tc.dashboard.attention.kinds.tenantsOver)
+    expect(checked).not.toContain(tc.dashboard.attention.kinds.joinRequests)
+    expect(checked).toContain(tc.dashboard.capacity.nobody)
+    expect(q('[data-slot="home-limits"]')).toBeNull()
+    const sensitive = q('[data-slot="home-sensitive"]')!
+    expect(sensitive.hasAttribute('data-quiet')).toBe(true)
+    expect(sensitive.textContent).toContain(tc.dashboard.sensitive.empty)
+    expect(sensitive.querySelector('a')!.getAttribute('href')).toBe('/admin/audit/audit')
+    expect(sensitive.querySelector('a')!.textContent).toBe(tc.dashboard.sensitive.openLog)
+    // The server's card is alone, across the page.
+    expect(pairs()).toEqual(['home-server'])
+    // Every limit is fine, and nothing is said to be near or over.
     expect(all('[data-slot="meter-state"]')).toHaveLength(0)
     expect(all('[data-state="attention"]')).toHaveLength(0)
   })
@@ -524,57 +572,35 @@ describe('with nothing wrong', () => {
       d.auth.users[0].permissions = ['tenant.spaces.read']
       d.auth.users[0].siteAdmin = false
     })
-    const checked = q('[data-slot="attention-checked"]')!.textContent!
+    const checked = await checkedText()
     expect(checked).toContain(tc.dashboard.attention.kinds.syncFailed)
     expect(checked).not.toContain(tc.dashboard.attention.kinds.mailNotSent)
   })
 
-  it('shows the activity empty state before anything is counted, and a gap is never a zero', async () => {
+  it('says nothing is recorded before anything is counted, and a gap is never a zero', async () => {
     await open('/admin', (d) => {
       homeClean(d)
       const gap = d.admin.home.series.edits.map(() => null)
       d.admin.home.series.edits = gap
       d.admin.home.series.activePeople = gap
     })
-    expect(q('[data-slot="activity-empty"]')!.textContent).toBe(tc.dashboard.activity.empty)
-    expect(q('[data-tile="yesterday"] dd')!.textContent).toBe('—')
-    expect(q('[data-tile="edits7"] dd')!.textContent).toBe('—')
-    expect(all('[data-chart="edits"]')).toHaveLength(0)
-  })
-})
-
-describe('a series that is just beginning', () => {
-  it('shows the value and a note, not a drawing, when only one day has a value', async () => {
-    await open('/admin', (d) => {
-      homeClean(d)
-      const one = d.admin.home.series.edits.map((_, i, a) => (i === a.length - 1 ? 7 : null))
-      d.admin.home.series.edits = one
-      d.admin.home.series.activePeople = one
-    })
-    const c = q('[data-chart="edits"]')!
-    expect(c.querySelector('svg')).toBeNull()
-    expect(c.querySelector('[data-slot="chart-latest"]')!.textContent).toBe('7')
-    expect(c.querySelector('[data-slot="chart-note"]')!.textContent).toBe(tc.dashboard.chart.notEnough)
+    expect(q('[data-slot="home-trends"]')!.textContent).toContain(tov.chart.nothing(tc.dashboard.numbers.active))
+    expect(q('[data-tile="active"] [data-slot="tile-value"]')!.textContent).toBe('—')
+    expect(q('[data-tile="edits"] [data-slot="tile-value"]')!.textContent).toBe('—')
+    expect(all('[data-slot="chart-day"]')).toHaveLength(0)
   })
 })
 
 describe('quiet days', () => {
-  it('says 0 active yesterday, and draws the zeros, when the counting has begun and nobody was active', async () => {
+  it('says 0 active yesterday when the counting has begun and nobody was active', async () => {
     await open('/admin', (d) => {
       homeClean(d)
       const zeros = d.admin.home.series.edits.map((_, i) => (i < 7 ? null : 0))
       d.admin.home.series.edits = zeros
       d.admin.home.series.activePeople = zeros
     })
-    expect(q('[data-tile="yesterday"] dd')!.textContent).toBe('0')
-    expect(q('[data-tile="edits7"] dd')!.textContent).toBe('0')
-    expect(q('[data-slot="activity-empty"]')).toBeNull()
-    // Zeros are values: the latest is 0 and the series is flat, a thin line; there are days before the counting too.
-    expect(q('[data-chart="activePeople"] [data-slot="chart-latest"]')!.textContent).toBe('0')
-    expect(q('[data-chart="activePeople"] [data-slot="chart-range"]')!.textContent).toBe(
-      `${tc.dashboard.chart.min}0${tc.dashboard.chart.max}0`,
-    )
-    expect(q('[data-chart="activePeople"] [data-slot="chart-svg"] g path[opacity]')).toBeNull()
+    expect(q('[data-tile="active"] [data-slot="tile-value"]')!.textContent).toBe('0')
+    expect(q('[data-tile="edits"] [data-slot="tile-value"]')!.textContent).toBe('0')
   })
 })
 
@@ -592,7 +618,7 @@ describe('a row and the page it opens', () => {
     // The row itself and its count are still there.
     expect(past.querySelector('[data-slot="attention-count"]')!.textContent).toBe('3')
     // Its usage list is theirs: the people near a limit lead to it.
-    expect(q('[data-slot="marked-people"] a[data-slot="view-all"]')).not.toBeNull()
+    expect(q('[data-slot="home-limits"] a[data-slot="view-all"]')).not.toBeNull()
     await m!.unmount()
     await open('/admin', (d) => {
       homeWithProblems(d)
@@ -602,8 +628,8 @@ describe('a row and the page it opens', () => {
     expect(card('pastDeadline').querySelector('a[data-slot="view-all"]')!.getAttribute('href')).toBe(
       '/admin/spaces/all?filter=overdue',
     )
-    // Without the usage key the people near a limit are not linked.
-    expect(q('[data-slot="marked-people"] a')).toBeNull()
+    // Without the usage key there are no people near a limit.
+    expect(q('[data-slot="home-limits"]')).toBeNull()
   })
 
   it("shows samples as plain text, not links, where the list is not the caller's to open", async () => {
@@ -684,7 +710,7 @@ describe('the key numbers', () => {
       apiRequests7d: 1,
       mcpRequests7d: 2,
     }
-    expect(tiles(d).map((t) => t.slot)).toEqual(['yesterday', 'edits7', 'apiMcp'])
+    expect(tiles(d).map((t) => t.slot)).toEqual(['active', 'edits', 'calls'])
     const e = base()
     e.capacity = { limits: [], projection: null, measuredAt: null }
     expect(tiles(e)).toEqual([])
@@ -723,7 +749,8 @@ describe('the key numbers', () => {
     }
     const by = Object.fromEntries(tiles(d).map((t) => [t.slot, t]))
     expect(by.storage.value).toBe(formatBytes(9.5e9))
-    expect(by.storage.sub).toBe(tc.dashboard.numbers.ofLimit(formatBytes(10e9)))
+    expect(by.storage.notes).toEqual([tc.dashboard.numbers.ofLimit(formatBytes(10e9))])
+    expect(by.spaces.notes).toEqual([])
     expect(by.storage.meter).toEqual({ pct: 95, state: 'near' })
     expect(by.people.meter).toEqual({ pct: 120, state: 'over' })
     expect(by.spaces.meter).toBeUndefined()
@@ -743,19 +770,113 @@ describe('the key numbers', () => {
     expect(tile.getAttribute('data-state')).toBe('near')
     expect(tile.querySelector('[data-slot="meter-state"]')!.textContent).toBe(tc.dashboard.capacity.near)
     expect(tile.querySelector('[role="meter"] > div')!.className).toContain('bg-warning')
-    expect(q('[data-tile="edits7"] dd')!.textContent).not.toBe('—')
+    expect(q('[data-tile="edits"] dd')!.textContent).not.toBe('—')
   })
 })
 
-describe('a limit of 0', () => {
-  it('is a limit: used of 0, not "no limit"', async () => {
-    await open('/admin', (d) => {
-      homeWithProblems(d)
-      d.admin.home.heldLimit = 0
+describe('the change of a tile', () => {
+  const tn = tc.dashboard.numbers
+  const at = (over: Partial<Dashboard>) =>
+    Object.fromEntries(
+      tiles({ scope: 'site', at: '', attention: { checked: [], items: [] }, ...over }).map((t) => [t.slot, t.notes]),
+    )
+  const days = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`)
+  const none = days.map(() => null)
+
+  it('is over the 30 days, or since the first day that was recorded, and nothing with one day', () => {
+    const capacity = (people: (number | null)[]) => ({
+      limits: [],
+      projection: null,
+      measuredAt: null,
+      series: { days, people, spaces: none, bytes: none },
     })
-    const held = q('[data-meter="heldBytes"] [data-slot="meter-reading"]')!
-    expect(held.textContent).toBe(tc.dashboard.capacity.readingOfNone(formatBytes(6.4e9), formatBytes(0)))
-    expect(q('[data-meter="heldBytes"] [role="meter"]')!.getAttribute('aria-valuenow')).toBe('100')
+    const people = (s: (number | null)[]) => at({ capacity: capacity(s) }).people
+    expect(people(days.map((_, i) => 5 + i))).toEqual([tn.month('+29')])
+    expect(people(days.map(() => 5))).toEqual([tn.monthSame])
+    expect(people(days.map((_, i) => (i < 24 ? null : i < 27 ? 1 : 3)))).toEqual([
+      tn.since(absoluteDay(days[24]), '+2'),
+    ])
+    expect(people(days.map((_, i) => (i < 24 ? null : 3)))).toEqual([tn.sinceSame(absoluteDay(days[24]))])
+    expect(people(days.map((_, i) => (i < 29 ? null : 3)))).toEqual([])
+  })
+
+  it('of the use is from the same days a week before, only where they were counted', () => {
+    const activity = (s: (number | null)[]) =>
+      at({ activity: { days, activePeople: s, edits: s, apiRequests7d: 1, mcpRequests7d: 2 } })
+    const up = activity(days.map((_, i) => i))
+    expect(up.active).toEqual([`${tn.yesterday} · ${tn.sameDay('+7')}`])
+    expect(up.edits).toEqual([`${tn.week} · ${tn.weekBefore('+49')}`])
+    const young = activity(days.map((_, i) => (i < 25 ? null : i)))
+    expect(young.active).toEqual([tn.yesterday])
+    expect(young.edits).toEqual([tn.week])
+  })
+
+  it('has the month a limit would be reached in, and the pages of an organization with its spaces', () => {
+    const notes = at({
+      capacity: {
+        limits: [
+          { key: 'spaces', used: 8, limit: 10, state: 'near' },
+          { key: 'pages', used: 1234, limit: null, state: 'ok' },
+        ],
+        projection: { key: 'spaces', reachOn: '2027-03-01', basisDays: 23 },
+        measuredAt: null,
+      },
+    })
+    expect(notes.spaces).toEqual([
+      tn.pages((1234).toLocaleString()),
+      `${tn.ofLimit('10')} · ${tn.full(monthOf('2027-03-01'))}`,
+    ])
+  })
+})
+
+describe('what is near or over a limit', () => {
+  const of = (capacity: Partial<NonNullable<Dashboard['capacity']>>) =>
+    marks({
+      scope: 'tenant',
+      at: '',
+      attention: { checked: [], items: [] },
+      capacity: { limits: [], projection: null, measuredAt: null, ...capacity },
+    })
+
+  it('is the totals without a tile, then the people, each told once', () => {
+    const td = tc.dashboard.capacity
+    const user = (id: string) => ({ id, username: id, name: '' })
+    const got = of({
+      limits: [
+        { key: 'people', used: 12, limit: 10, state: 'over' },
+        { key: 'pages', used: 95, limit: 100, state: 'near' },
+      ],
+      pinned: { used: 11e9, limit: 10e9 },
+      people: {
+        count: 2,
+        more: false,
+        sample: [
+          { user: user('a'), tenant: 't', over: ['spaces'], near: ['bytes'] },
+          { user: user('b'), tenant: 't', over: [], near: ['pages'] },
+        ],
+      },
+    })
+    expect(got.map((r) => [r.key, r.name, r.state])).toEqual([
+      ['pages', td.meters.pages, 'near'],
+      ['pinned', td.pinned, 'over'],
+      ['a:t', 'a', 'over'],
+      ['b:t', 'b', 'near'],
+    ])
+    expect(got[2].text).toBe(`${td.overFor(td.meters.spaces)} · ${td.nearFor(td.meters.bytes)}`)
+    expect(got[3].text).toBe(td.meters.pages)
+  })
+
+  it('has nothing of what is within its limit or has none', () => {
+    expect(
+      of({
+        limits: [
+          { key: 'heldBytes', used: 5, limit: null, state: 'ok' },
+          { key: 'assetCache', used: 5, limit: 100, state: 'ok' },
+        ],
+        pinned: { used: 1, limit: 10 },
+        people: { count: 0, more: false, sample: [] },
+      }),
+    ).toEqual([])
   })
 })
 

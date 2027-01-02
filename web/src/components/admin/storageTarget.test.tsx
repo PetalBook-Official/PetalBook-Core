@@ -70,7 +70,7 @@ const target = (extra: Partial<StorageTarget> = {}): StorageTarget => ({
 
 describe("an organization's storage target, in its console", () => {
   let tenant = ''
-  async function open(scene: (d: FixtureServer['data'], tenant: string) => void = () => {}, path = 'target') {
+  async function open(scene: (d: FixtureServer['data'], tenant: string) => void = () => {}, path = 'connections') {
     m = await mount(adminRoutes, {
       signIn: true,
       fixtures: {
@@ -88,18 +88,17 @@ describe("an organization's storage target, in its console", () => {
     })
   }
 
-  it("is a tab of the organization's console, after GitHub, and not of the site's", async () => {
-    await open(undefined, 'manage')
-    await settle(() => text().includes(tc.tabs.storage.target), 'the tab')
-    expect(text().indexOf(tc.tabs.storage.github)).toBeLessThan(text().indexOf(tc.tabs.storage.target))
+  it("stands on the organization's connections page, under its GitHub accounts, and not on the site's", async () => {
+    await open()
+    await settle(() => document.querySelector('[data-slot="org-storage-target"]') !== null, 'the target')
     await m!.unmount()
     m = await mount(adminRoutes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => void tenancyOn(d) },
-      entries: ['/admin/storage/manage'],
+      entries: ['/admin/storage/connections'],
     })
     await settle(() => text().includes(tc.tabs.storage.manage), 'the site console')
-    expect(text()).not.toContain(tc.tabs.storage.target)
+    expect(document.querySelector('[data-slot="org-storage-target"]')).toBeNull()
   })
 
   it('has none to begin with, offers the organization’s installations, and sets the one chosen with its prefix', async () => {
@@ -222,13 +221,13 @@ describe("an organization's storage target, in its console", () => {
     })
     await settle(() => document.querySelector('[data-slot="no-installations"]') !== null, 'the hint')
     const link = [...document.querySelectorAll('a')].find((a) => a.textContent === tst.goInstall)!
-    expect(link.getAttribute('href')).toBe(`/admin/t/${tenant}/storage/github`)
+    expect(link.getAttribute('href')).toBe(`/admin/t/${tenant}/storage/connections`)
   })
 
   it('warns when disconnecting the installation a target is made through', async () => {
     await open((d, id) => {
       d.admin.storageTarget[id] = { target: target({ spaces: 3 }), old: [] }
-    }, 'github')
+    }, 'connections')
     await settle(() => document.querySelector('[data-installation="5001"]') !== null, 'the installation')
     await click(document.querySelector<HTMLButtonElement>('button[aria-label*="kazuhahub"]')!)
     await settle(() => document.querySelector('[data-slot="target-warning"]') !== null, 'the warning')

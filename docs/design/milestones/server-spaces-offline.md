@@ -7,8 +7,7 @@ code and against [native-sign-in.md](native-sign-in.md), for the owner's decisio
 that the app's interface is on the device and its window never changes place. The
 engine's part (slices E1a and E1b), the device's (`client/copies`) and most of the
 server's are built. Not built yet: the Git routes of §1.2 (a device with Git waits for
-them), `copies=remove` and `copies` in the routes for tokens (§5.2), `426
-client_too_old`, `device_wiped`, the metrics of §5.6, and the page for administrators
+them), `copies=remove` and `copies` in the routes for tokens (§5.2), `device_wiped`, the metrics of §5.6, and the page for administrators
 over `/api/admin/offline-copies`. This document turns
 [apps.md §9.3](../apps.md#93-then-server-spaces-offline-on-desktop)
 into a buildable plan. The device side is built now; the server side follows the
@@ -869,12 +868,11 @@ these differences:
 
 The window does not change place. Connected, the page asks the server. Not
 connected, it asks the engine's **account view** under `/device/api`, which answers
-for kept spaces with the server's space ids. When the app counts as connected, and
-the button "Use Offline", which moves a slow space to its copy at once, are in
+for kept spaces with the server's space ids. When the app counts as connected is in
 apps.md §9.6.
 
 - **A page with a server draft, or with text typed since its last file version,
-  never moves to the copy**, also after "Use Offline". Its text stays in the
+  never moves to the copy**. Its text stays in the
   window's storage and goes to the server by the draft path, also after it was
   closed and opened again offline. Otherwise the server would commit the draft, the
   device would commit a longer one on the same base, and the person would get a
@@ -1242,11 +1240,13 @@ From the server, or from a device:
 | Name | Kind | Payload | Result | Without it |
 |---|---|---|---|---|
 | `copies.list` | call | none | `[{space, state, unsent}]` | Hidden |
-| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told. Rejects with `code: 'disk_full'` when the engine says so (docs/api.md): the page then asks to free up space. Any other code reads as `failed` | Hidden |
+| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told, and it rejects the same way when something else is there by now (docs/api.md, "What a person has deleted"). Rejects with `code: 'disk_full'` when the engine says so (docs/api.md): the page then asks to free up space. Any other code reads as `failed` | Hidden |
 | `copies.changed` | event | `{space, state}`, to every window of the account; without members when it is about the engine itself: it is there again, or stays stopped | | |
 | `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
 | `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |
 | `account.signOut.cancel` | call | none | none, at once. The `account.signOut` that is under way ends with `code: 'canceled'` and the person stays signed in, or as it would have when something was deleted already | Stop cannot be pressed while the shell signs out |
+| `account.signOut.everything` | listed only | | The shell takes `everything` of `account.signOut` (apps.md §7.2) | An account whose database is damaged stays on the device |
+| `account.signOut.leave` | listed only | | The shell takes `changes: 'leave'` of `account.signOut` (apps.md §7.2) | Whoever has content of a newer version of the app on the device cannot sign out until the app is updated |
 | `engine.restart` | call | none | none, once the engine that stayed stopped is there again; rejects when it is not | The row has no Restart |
 | `copies.export` | call | `{space}` | none, once the changes of that space that were not sent, and the texts kept beside it, are saved as files where the person chose; rejects with `code: 'canceled'` when they chose nothing, and with another when it failed | The page says nothing of texts kept beside a space |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
@@ -1259,7 +1259,8 @@ From the server, or from a device:
 - `account.signOut` gets `changes` from a page that uses the engine. `send`: nothing is
   left, and the shell rejects with `code: 'unsent'` when something is. `export`: the shell
   saves the changes as files first, and rejects when that was not done. `discard`: the
-  person chose to delete them. After `unsent` the page asks the person again, also when it
+  person chose to delete them, and the shell rejects with `code: 'unsent'` when something else is
+  there by now. After `unsent` the page asks the person again, each time, also when it
   found nothing itself: the app may have texts of a space that is on no list. With a network
   on which nothing moves `send` can take minutes, so the person can end it
   (`account.signOut.cancel`), as they can the sending before it.
@@ -1403,8 +1404,8 @@ slices of the sign-in and of the window (A1, A4, A6b, N1, DS4) are in
 
 - **The device side is built on personal tokens and does not wait for sign-in.** On
   the server, S1 and S2 follow A4. Order there: A2, A3, B1, A4, S1, S2.
-- **The app's own use of this** comes with DS4: the switch of the first view,
-  "Use Offline", `copies.*` and `net.changed`, and server and copies in one window
+- **The app's own use of this** comes with DS4: the switch in the introduction,
+  `copies.*` and `net.changed`, and server and copies in one window
   (§4.3).
 - **The branches that share files with C1, W1, W2, S1 and S2 are merged**:
   deletion of one's own account and the address-first sign-in (Core #206, Server

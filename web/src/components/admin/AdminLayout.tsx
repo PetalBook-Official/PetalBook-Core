@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import {
   useCallback,
   useContext,
@@ -11,7 +12,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
-import { ArrowLeft, ChevronRight, PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft, ChevronRight, PanelLeft, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
 import { goLevel, goUp } from '@/lib/pageMotion'
@@ -21,6 +22,8 @@ import { has } from '@/lib/shell'
 import { underWindow, useScrolledUnder } from '@/lib/scrolledUnder'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { FindField, FindHits } from '@/components/find/Find'
+import { tfd } from '@/i18n/find'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { AdminWindowButtons } from '@/components/layout/WindowButtons'
 import { BackButton, justWentBack } from '@/components/layout/BackButton'
@@ -42,8 +45,10 @@ import { tc } from '@/i18n/console'
 import { NAV_GROUPS, type NavSection } from './adminNav'
 import { BarBackContext, useBackInBar } from './listBack'
 import { VersionBadge } from './VersionBadge'
+import { useAdminFind } from './useAdminFind'
 import { useAdminPaths, useScope } from './TenantScope'
 import { ScopeSelector, useCurrentScope } from './ScopeSelector'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // A row of the rail: 32 px with a mouse, 44 px on a touch screen and in the phone's drawer. Collapsed, a row is a
 // square centered in the rail, so the icon is on the rail's center line and the highlight is a square round it; open,
@@ -60,7 +65,6 @@ const FOOT_ITEM =
 export function AdminLayout({
   sections,
   active,
-  banner,
   tab,
   detail,
   onBack,
@@ -74,9 +78,6 @@ export function AdminLayout({
   detail?: string
   // Leaves that page for its list.
   onBack?: () => void
-  // The bar that says the console is in a tenant's scope (ScopeBanner): under the header, in the page's column, so the
-  // sidebar and the header never move for it.
-  banner?: ReactNode
   children: ReactNode
 }) {
   // Open or folded is the app's own choice, one for each width class (lib/sidebarMemory).
@@ -84,6 +85,7 @@ export function AdminLayout({
   const collapsed = state === 'collapsed'
   const host = useContext(SideHost)
   const [open, setOpen] = useState(false)
+  const drawer = useRef<HTMLDivElement>(null)
   // What the drawer leads to is as deep as where the person was (but for the way out).
   const picked = () => {
     goLevel()
@@ -143,6 +145,7 @@ export function AdminLayout({
         active={active}
         back={back}
         collapsed={collapsed}
+        unfold={toggleSidebar}
         head={(wide && !lead) || (beside && !collapsed) ? titleRow : undefined}
         scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
         version={<VersionBadge site={site} collapsed={collapsed} />}
@@ -221,7 +224,7 @@ export function AdminLayout({
               </button>
             )}
             <p ref={name} className="min-w-0 flex-1 truncate text-sm font-medium">
-              {current?.label ?? tc.title}
+              {(active === 'settings' && detail) || (current?.label ?? tc.title)}
             </p>
           </header>
           <Crumbs
@@ -240,13 +243,14 @@ export function AdminLayout({
           >
             {bar.on && !phone && !lead && <AdminWindowButtons menu={wide && collapsed} />}
           </Crumbs>
-          {banner}
           <div data-slot="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
             <BarBackContext.Provider value={tell}>{children}</BarBackContext.Provider>
           </div>
         </div>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent
+            ref={drawer}
+            initialFocus={() => drawer.current?.querySelector<HTMLElement>('nav a') ?? drawer.current}
             side="left"
             showCloseButton
             className="flex flex-col data-[side=left]:w-[min(calc(20rem+var(--safe-left)),calc(100vw-3rem))] gap-0 bg-sidebar p-0 text-sidebar-foreground md:hidden"
@@ -305,6 +309,7 @@ function Nav({
   closeRoom,
   head,
   onNavigate,
+  unfold,
 }: {
   sections: NavSection[]
   active: AdminSection | null
@@ -321,12 +326,28 @@ function Nav({
   // The brand row is the window's top row, as tall, with the shell's menu in it.
   head?: { 'data-titlebar-row'?: '' }
   onNavigate?: () => void
+  // Opens the folded rail, for the field.
+  unfold?: () => void
 }) {
   const { path } = useAdminPaths()
   const labelId = useId()
   // In the order they stand. None comes at or above the one under the pointer.
   const all = [undefined, ...NAV_GROUPS.map((g) => g.key)].flatMap((g) => sections.filter((s) => s.group === g))
   const nav = useRef<HTMLElement>(null)
+  const { find, choose } = useAdminFind(sections)
+  const picked = (hit: Parameters<typeof choose>[0]) => {
+    choose(hit)
+    onNavigate?.()
+  }
+  // The field is what a press of the folded rail's button was for.
+  const asked = useRef(false)
+  const field = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (!asked.current || collapsed) return
+    asked.current = false
+    field.current?.focus()
+  }, [collapsed])
+  const hidden = find.searching && find.ready && !collapsed
   const still = useStillUnderPointer(
     nav,
     all.map((s) => s.key),
@@ -335,14 +356,14 @@ function Nav({
   const groups = NAV_GROUPS.map((g) => ({ ...g, sections: shown.filter((s) => s.group === g.key) })).filter(
     (g) => g.sections.length > 0,
   )
-  const item = ({ key, label, Icon, badge, tabs }: NavSection) => {
+  const item = ({ key, label, Icon, badge, tabs, to }: NavSection) => {
     const on = key === active
     // The section opens at its first page.
     const preload = tabs[0]?.preload
     return (
       <li key={key} data-listed={key}>
         <Link
-          to={path(key)}
+          to={to ?? path(key)}
           onClick={onNavigate}
           onPointerEnter={preload}
           onPointerDown={preload}
@@ -361,7 +382,7 @@ function Nav({
   }
   return (
     <>
-      <div className={`shrink-0 px-2 pb-1 ${head ? '' : 'pt-2'}`}>
+      <OverList className={`px-2 pb-1 [--fade-ground:var(--sidebar)] ${head ? '' : 'pt-2'}`}>
         <div
           data-slot="admin-brand"
           {...head}
@@ -382,40 +403,64 @@ function Nav({
           )}
         </div>
         {scopeControl}
-      </div>
-      <nav
-        ref={nav}
-        aria-label={tc.nav}
-        className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2"
-      >
-        <Rows className="grid gap-0.5 pointer-coarse:gap-0">
-          {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
+        {collapsed ? (
+          <button
+            type="button"
+            aria-label={tfd.label}
+            title={tfd.label}
+            data-slot="find-open"
+            onClick={() => {
+              asked.current = true
+              unfold?.()
+            }}
+            className={`${FOOT_ITEM} mx-auto mt-1 size-8 justify-center`}
+          >
+            <Search className="size-4 shrink-0" aria-hidden="true" />
+          </button>
+        ) : (
+          <div className="pt-2.5">
+            <FindField ref={field} find={find} onChoose={picked} />
+          </div>
+        )}
+      </OverList>
+      {/* The list keeps its place under what is found. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ScrollDown
+          as="nav"
+          ref={nav}
+          aria-label={tc.nav}
+          className={`scroll-gutter scroll-thin min-h-0 flex-1 py-1.5 pr-2 pl-2 ${hidden ? 'invisible' : ''}`}
+        >
+          <Rows className="grid gap-0.5 pointer-coarse:gap-0">
+            {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
               line parts the groups. */}
-          {shown.filter((s) => !s.group).map(item)}
-          {groups.map((g) => (
-            <li
-              key={g.key}
-              data-slot="nav-group"
-              data-group={g.key}
-              className={collapsed ? 'mt-1 border-t pt-1' : 'mt-2.5'}
-            >
-              <p
-                id={`${labelId}-${g.key}`}
-                className={
-                  collapsed ? 'sr-only' : 'px-3 pb-0.5 text-[11px] leading-4 font-medium text-muted-foreground'
-                }
-                data-slot="nav-group-label"
+            {shown.filter((s) => !s.group).map(item)}
+            {groups.map((g) => (
+              <li
+                key={g.key}
+                data-slot="nav-group"
+                data-group={g.key}
+                className={collapsed ? 'mt-1 border-t pt-1' : 'mt-2.5'}
               >
-                {g.label}
-              </p>
-              <Rows aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5 pointer-coarse:gap-0">
-                {g.sections.map(item)}
-              </Rows>
-            </li>
-          ))}
-        </Rows>
-      </nav>
+                <p
+                  id={`${labelId}-${g.key}`}
+                  className={
+                    collapsed ? 'sr-only' : 'px-3 pb-0.5 text-[11px] leading-4 font-medium text-muted-foreground'
+                  }
+                  data-slot="nav-group-label"
+                >
+                  {g.label}
+                </p>
+                <Rows aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5 pointer-coarse:gap-0">
+                  {g.sections.map(item)}
+                </Rows>
+              </li>
+            ))}
+          </Rows>
+        </ScrollDown>
+        {!collapsed && <FindHits find={find} onChoose={picked} scrolls className="absolute inset-0 px-2 py-1.5" />}
+      </div>
       <div data-slot="admin-foot" className="grid shrink-0 gap-0.5 border-t p-2">
         {version}
         {/* Back and fold share one row of small items; on the folded rail they stack, as icons. */}
@@ -469,7 +514,7 @@ function Crumbs({
   const page = tab && tab !== label ? tab : undefined
   const trail: { key: string; label: string; to?: string; scope?: boolean; pending?: boolean }[] = []
   if (scope) trail.push({ key: 'scope', label: scope.name, scope: true, pending: scope.pending })
-  trail.push({ key: 'section', label, to: (page || detail) && section ? path(section.key) : undefined })
+  trail.push({ key: 'section', label, to: (page || detail) && section ? (section.to ?? path(section.key)) : undefined })
   if (page) trail.push({ key: 'tab', label: page })
   if (detail) trail.push({ key: 'detail', label: detail })
   return (

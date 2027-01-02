@@ -8,6 +8,7 @@ import { MOVE_SECONDS, sceneOfMove } from '@/api/fixtures/data/moves'
 import { pollMs } from '@/api/manage'
 import { tg } from '@/i18n/manage'
 import { momentText } from '@/lib/time'
+import { formatBytes } from '@/lib/bytes'
 import { tm } from '@/i18n/moves'
 import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
@@ -85,7 +86,7 @@ describe("a tenant's spaces to move", () => {
           scene(d)
         },
       },
-      entries: () => [own ? '/admin/storage/moves' : `/admin/t/${tenant}/storage/moves`],
+      entries: () => [own ? '/admin/storage/pending' : `/admin/t/${tenant}/storage/pending`],
     })
     await settle(() => slot('tenant-storage-moves') !== null, 'the moves part')
   }
@@ -98,7 +99,7 @@ describe("a tenant's spaces to move", () => {
     expect(slot('moves-effective')!.textContent).toBe(tm.list.moveTo(tm.to.tenant))
     expect(slot('moves-total')!.textContent).toBe(tm.list.left(2))
     expect(rows().some((r) => r.textContent!.includes(tm.to.tenant))).toBe(false)
-    expect(text()).toContain(tc.tabs.storage.moves)
+    expect(text()).toContain(tc.tabs.storage.pending)
     expect(
       m!.requests.some((r) => r.url.startsWith(`/api/admin/tenants/${tenant}/storage/moves`) && r.method === 'GET'),
     ).toBe(true)
@@ -292,6 +293,83 @@ describe("a tenant's spaces to move", () => {
       Object.assign(sceneOfMove(d, '01MVSPACE3', 'running', Date.now()), { id: `JBNEWER${i}`, state: 'done' })
     delete d.admin.storageMoves['01MVSPACE3']
   }
+
+  describe('with attachments on the server', () => {
+    const SIZE = 2 * 1024 * 1024
+    const apart = (d: FixtureData) =>
+      void (d.spaces.find((s) => s.info.id === '01MVSPACE1')!.apart = { files: 3, bytes: SIZE })
+    const sent = (url: string) =>
+      m!.requests.filter((r) => r.method === 'POST' && r.url === url).map((r) => JSON.parse(r.body!))
+
+    it('says so in a question before one space moves, and sends the word only with the answer', async () => {
+      await open(apart)
+      await settle(() => rows().length === 2, 'two spaces')
+      await click(buttonIn(row('读书笔记'), tm.move))
+      const asked = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+      await settle(() => asked() !== null, 'the question')
+      expect(asked()!.textContent).toContain(tm.stay.move(tm.to.tenant, 3, formatBytes(SIZE)))
+      const url = '/api/spaces/01MVSPACE1/storage/move'
+      expect(sent(url)).toEqual([{ mode: 'tenant' }])
+      await click(buttonIn(asked(), tm.stay.moveConfirm))
+      await settle(() => sent(url).length === 2, 'the confirmed request')
+      expect(sent(url)[1]).toEqual({ mode: 'tenant', attachments: 'stay' })
+    })
+
+    it('does not say of attachments that move along that they stay', async () => {
+      await open((d) => {
+        d.spaces.find((s) => s.info.id === '01MVSPACE1')!.apart = { files: 3, bytes: SIZE, attachments: 'move' }
+        d.spaces.find((s) => s.info.id === '01MVSPACE2')!.apart = { files: 1, bytes: 1024 }
+      })
+      await settle(() => rows().length === 2, 'two spaces')
+      await click(buttonIn(slot('moves-card'), tm.moveAll))
+      await settle(() => dialog()?.querySelector('#bulk-count') != null, 'the plan')
+      const lines = [...dialog()!.querySelectorAll('[data-slot="plan-line"]')].map((l) => l.textContent)
+      expect(lines[0]).toContain(tm.stay.planLineMove(3, formatBytes(SIZE)))
+      expect(lines[0]).not.toContain(tm.stay.planLine(3, formatBytes(SIZE)))
+      expect(lines[1]).toContain(tm.stay.planLine(1, formatBytes(1024)))
+      expect(dialog()!.querySelector('[data-slot="attachments-stay"]')!.textContent).toBe(
+        tm.stay.bulk(1, 1, formatBytes(1024)),
+      )
+    })
+
+    it('asks for no word when all of them move along', async () => {
+      await open(
+        (d) =>
+          void (d.spaces.find((s) => s.info.id === '01MVSPACE1')!.apart = {
+            files: 3,
+            bytes: SIZE,
+            attachments: 'move',
+          }),
+      )
+      await settle(() => rows().length === 2, 'two spaces')
+      await click(buttonIn(slot('moves-card'), tm.moveAll))
+      await settle(() => dialog()?.querySelector('#bulk-count') != null, 'the plan')
+      expect(dialog()!.querySelector('[data-slot="attachments-stay"]')).toBeNull()
+      await type(dialog()!.querySelector<HTMLInputElement>('#bulk-count')!, '2')
+      await click(buttonIn(dialog(), tg.bulk.confirm))
+      await settle(() => sent('/api/admin/bulk').length === 1, 'the bulk action')
+      expect(sent('/api/admin/confirm')).toHaveLength(1)
+    })
+
+    it('says so in the plan of many, and confirms that plan with the word', async () => {
+      await open(apart)
+      await settle(() => rows().length === 2, 'two spaces')
+      await click(buttonIn(slot('moves-card'), tm.moveAll))
+      await settle(() => dialog()?.querySelector('#bulk-count') != null, 'the plan')
+      expect(dialog()!.textContent).toContain(tm.stay.planLine(3, formatBytes(SIZE)))
+      expect(dialog()!.querySelector('[data-slot="attachments-stay"]')!.textContent).toBe(
+        tm.stay.bulk(1, 3, formatBytes(SIZE)),
+      )
+      expect(sent('/api/admin/confirm')).toHaveLength(1)
+      expect(sent('/api/admin/confirm')[0]).not.toHaveProperty('attachments')
+      await type(dialog()!.querySelector<HTMLInputElement>('#bulk-count')!, '2')
+      await click(buttonIn(dialog(), tm.stay.moveConfirm))
+      await settle(() => sent('/api/admin/bulk').length === 1, 'the bulk action')
+      expect(sent('/api/admin/confirm')[1]).toMatchObject({ action: 'move_storage', attachments: 'stay' })
+      await settle(() => dialog()?.querySelector('[data-slot="job"][data-state="done"]') != null, 'the job')
+      expect(dialog()!.querySelector('[data-slot="job-failed"]')).toBeNull()
+    })
+  })
 
   it('follows the moves of a bulk action whose dialog was closed while it queued them', async () => {
     await open()

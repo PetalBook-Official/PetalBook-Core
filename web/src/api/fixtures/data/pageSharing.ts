@@ -2,21 +2,33 @@
 // page, what the settings make of it, and what the manager's routes and a reader who has only the page are told.
 
 import type { GeneralAccess, GeneralWho, PageLevel, PageSharing, SharedPage } from '../../types.ts'
+import { isNewerFormat } from '../../../lib/pageFormat.ts'
 import { hash, newId, rfc3339 } from '../kit.ts'
 import { attachmentTypesOf } from './attachmentTypes.ts'
 import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
 import type { FixtureData, PageSharingRec, SpaceData, StoredPage } from './model.ts'
 import { blockedBy } from './blocks.ts'
-import { accessOf, generalOf, isMember, maxEditOf, maxOpenOf, numberOf } from './sharing.ts'
+import {
+  accessOf,
+  effectOf,
+  byLink,
+  generalOf,
+  isMember,
+  linkGives,
+  maxEditOf,
+  maxOpenOf,
+  numberOf,
+  settingOf,
+} from './sharing.ts'
 import { pageTexts, refusedIn } from './words.ts'
 
 export const STEPS: GeneralWho[] = ['members', 'organization', 'signedIn', 'anyone']
 export const rankOf = (w: GeneralWho) => STEPS.indexOf(w)
 export const isLinkStep = (w: GeneralWho) => w === 'signedIn' || w === 'anyone'
-// Editing can be given at the two steps in the middle.
+// Editing can be given at every step but the first.
 export const pairOf = (who: GeneralWho, access: PageLevel = 'read'): GeneralAccess => ({
   who,
-  access: who === 'members' ? '' : who === 'anyone' ? 'read' : access,
+  access: who === 'members' ? '' : access,
 })
 
 export const hasOrganization = (s: SpaceData) => tenantOfSpace(s) !== HOME_ID && !s.info.personal
@@ -42,9 +54,13 @@ export const mayOpen = (d: FixtureData, s: SpaceData, insider: boolean) => {
   const max = rankOf(maxOpenOf(d, tenantOfSpace(s)).value as GeneralWho)
   return max >= rankOf(insider ? 'organization' : 'signedIn')
 }
+export const guestsMayEdit = (d: FixtureData, s: SpaceData) =>
+  settingOf(d, tenantOfSpace(s), 'sharing.guestEdit').value === 'true' && mayEdit(d, s, false)
 // What a step can give now.
 const levelsAt = (d: FixtureData, s: SpaceData, who: GeneralWho): PageLevel[] =>
-  who === 'members' || who === 'anyone' || !mayEdit(d, s, who === 'organization') ? ['read'] : ['read', 'edit']
+  who === 'members' || (who === 'anyone' && !guestsMayEdit(d, s)) || !mayEdit(d, s, who === 'organization')
+    ? ['read']
+    : ['read', 'edit']
 export const pairAllowed = (d: FixtureData, s: SpaceData, g: GeneralAccess) =>
   allowed(d, s).includes(g.who) && (g.access === '' || levelsAt(d, s, g.who).includes(g.access))
 
@@ -93,7 +109,7 @@ export function pageSharingOf(
   return {
     organization: hasOrganization(s) && tenant ? { id: tenant.id, name: tenant.name } : null,
     general: pairOf(rec.who, rec.access),
-    inEffect: pairOf(now, rec.access === 'edit' && mayEdit(d, s, hasOrganization(s)) ? 'edit' : 'read'),
+    inEffect: pairOf(now, rec.access === 'edit' && levelsAt(d, s, now).includes('edit') ? 'edit' : 'read'),
     choices: allowed(d, s).map((who) => ({ who, access: who === 'members' ? [''] : levelsAt(d, s, who) })),
     reason:
       max.value !== 'anyone'
@@ -141,7 +157,7 @@ export function pageSharingOf(
     },
     // The words that keep the public version from being served.
     site: { ...site, withheld: site.on ? (refusedIn(d, tenantOfSpace(s), pageTexts(s, p))?.words ?? []) : [] },
-    space: { members: Math.max(1, d.area.members[s.info.id]?.length ?? 1), general: generalOf(accessOf(d, s)) },
+    space: { members: Math.max(1, d.area.members[s.info.id]?.length ?? 1), general: generalOf(effectOf(d, s)) },
     can: { people: may('members'), link },
     narrowOnly: !isMember(s) && may('members'),
   }
@@ -158,7 +174,8 @@ export function standsIn(d: FixtureData, s: SpaceData): 'active' | 'suspended' |
   return !m ? null : m.state === 'active' ? 'active' : 'suspended'
 }
 export const readsSpace = (d: FixtureData, s: SpaceData) =>
-  !!d.auth.signedIn && (isMember(s) || (standsIn(d, s) === 'active' && accessOf(d, s) !== 'none'))
+  !!d.auth.signedIn &&
+  (isMember(s) || (standsIn(d, s) === 'active' && accessOf(d, s) !== 'none') || linkGives(d, s) !== 'none')
 
 // What lets the one who asks read the page, if anything does.
 export function readingOf(d: FixtureData, s: SpaceData, page: string, now: number): Reading {
@@ -187,10 +204,11 @@ export function editingOf(
 ): { edit: boolean; title: boolean } {
   const rec = s.pageSharing?.[page]
   const insider = standsIn(d, s) === 'active'
-  if (!rec || !reading || reading === 'guest' || !mayEdit(d, s, insider)) return { edit: false, title: false }
+  if (rec && reading === 'guest') return { edit: rec.access === 'edit' && guestsMayEdit(d, s), title: false }
+  if (!rec || !reading || !mayEdit(d, s, insider)) return { edit: false, title: false }
   const named = rec.people?.some((x) => x.user === d.auth.signedIn && x.access === 'edit') ?? false
   const step = inEffect(d, s, rec)
-  const open = rec.access === 'edit' && step !== 'members' && step !== 'anyone' && (insider || reading === 'link')
+  const open = rec.access === 'edit' && step !== 'members' && (insider || reading === 'link')
   return { edit: named || open, title: named }
 }
 
@@ -208,7 +226,8 @@ export const inviteOf = (d: FixtureData, s: SpaceData, page: string, now: number
 
 // What opening the link by its key does: how the page is read then, that an account is needed, or nothing.
 export function openByLink(d: FixtureData, link: string, key: string, now: number) {
-  for (const s of [...d.spaces, ...d.admin.otherSpaces])
+  for (const s of [...d.spaces, ...d.admin.otherSpaces]) {
+    if (s.sharing?.link?.id === link) return openSpaceByLink(d, s, key, now)
     for (const [page, rec] of Object.entries(s.pageSharing ?? {})) {
       if (rec.link?.id !== link) continue
       const step = inEffect(d, s, rec)
@@ -227,7 +246,25 @@ export function openByLink(d: FixtureData, link: string, key: string, now: numbe
       else rec.openers.unshift({ user: who, at: now, link, blocked: false })
       return { space: s.info.id, page, guest: false }
     }
+  }
   return null
+}
+
+// The same for the link of a whole space, which is never read without an account.
+function openSpaceByLink(d: FixtureData, s: SpaceData, key: string, now: number) {
+  const { link, openers } = s.sharing!
+  const who = d.auth.signedIn
+  if (link!.key !== key || !(link!.ends === null || link!.ends > now) || !byLink(effectOf(d, s)) || s.info.disabled)
+    return null
+  if (!who) return 'sign_in' as const
+  const stands = standsIn(d, s)
+  const was = openers.find((o) => o.user === who)
+  if (stands === 'suspended' || (!stands && was?.blocked && !isMember(s))) return null
+  if (!stands && !was?.blocked) {
+    if (was) Object.assign(was, { link: link!.id, at: now })
+    else openers.unshift({ user: who, at: now, link: link!.id, blocked: false })
+  }
+  return { space: s.info.id, page: '', guest: false }
 }
 
 const codeOf = (s: SpaceData, dest: string) => `hidden:${hash(`${s.info.id} ${dest}`).slice(0, 22)}`
@@ -265,7 +302,10 @@ export function sharedPageOf(d: FixtureData, s: SpaceData, p: StoredPage, readin
   }
   const cover = typeof p.meta.cover === 'string' ? p.meta.cover : ''
   const named = reading !== 'guest' && standsIn(d, s) === 'active'
-  const { edit, title } = editingOf(d, s, p.id, reading)
+  const { edit: may, title } = editingOf(d, s, p.id, reading)
+  const newerFormat = isNewerFormat(p)
+  const paused = reading === 'guest' && may && d.guests.refuses === 'full'
+  const edit = may && !newerFormat && !paused
   const hidden = (body: string) => body.replace(DEST, (_, dest: string) => `](${hide(dest)})`)
   const rev = hash(JSON.stringify([p.meta, p.body]))
   const draft = s.drafts[p.id]
@@ -283,29 +323,33 @@ export function sharedPageOf(d: FixtureData, s: SpaceData, p: StoredPage, readin
     updated: rfc3339(p.updated),
     rev,
     access: edit ? 'edit' : 'read',
+    ...(newerFormat && { newerFormat }),
     ...(edit
       ? {
           editTitle: title,
           storeAfter: reading === 'link' && !named ? 6 : 2,
-          maxUpload: s.maxUpload ?? 10 << 20,
-          attachmentTypes: attachmentTypesOf(d, tenantOfSpace(s)),
-          ...(draft
-            ? {
-                draft: {
-                  version: draft.version,
-                  baseRev: draft.baseRev,
-                  title: String(draft.meta.title ?? ''),
-                  body: hidden(draft.body),
-                  updated: rfc3339(draft.updated),
-                  stale: draft.baseRev !== rev,
-                },
-              }
-            : swept
-              ? { committed: { version: swept.version, rev: swept.rev, textRev: swept.rev } }
-              : {}),
+          ...(reading === 'guest'
+            ? { guestEdit: 'on' as const }
+            : { maxUpload: s.maxUpload ?? 10 << 20, attachmentTypes: attachmentTypesOf(d, tenantOfSpace(s)) }),
+          ...(!draft && swept ? { committed: { version: swept.version, rev: swept.rev, textRev: swept.rev } } : {}),
+        }
+      : {}),
+    ...(paused ? { guestEdit: 'full' as const } : {}),
+    // (A guest has theirs also when they can only read by now.)
+    ...(draft && (edit || reading === 'guest')
+      ? {
+          draft: {
+            version: draft.version,
+            baseRev: draft.baseRev,
+            title: String(draft.meta.title ?? ''),
+            body: hidden(draft.body),
+            updated: rfc3339(draft.updated),
+            stale: draft.baseRev !== rev,
+          },
         }
       : {}),
     guest: reading === 'guest',
     openLinks,
+    canExport: s.info.canExport !== false,
   }
 }

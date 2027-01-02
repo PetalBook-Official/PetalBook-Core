@@ -12,7 +12,7 @@ import { tt } from '@/i18n/tenants'
 import { ts } from '@/i18n/storage'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { savePage } from '@/testing/settingsPage'
+import { openLine, savePage } from '@/testing/settingsPage'
 import { formatBytes } from '@/lib/bytes'
 import { AdminGate } from './AdminGate'
 import SettingsRoute from '../settings/SettingsRoute'
@@ -43,8 +43,16 @@ const text = () => document.body.textContent ?? ''
 const slot = (s: string) => document.querySelector<HTMLElement>(`[data-slot="${s}"]`)
 const button = (label: string, root: ParentNode = document) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
+const dialog = () => document.querySelector<HTMLElement>('[data-slot="bucket-dialog"]')
 const field = (name: string) =>
-  document.querySelector<HTMLInputElement>(`[data-slot="site-bucket"] form input[name="${name}"]`)
+  document.querySelector<HTMLInputElement>(`[data-slot="bucket-dialog"] form input[name="${name}"]`)
+const value = (id: string) =>
+  document.querySelector(`[data-setting-id="bucket:${id}"] [data-slot="setting-value"]`)?.textContent
+// The form is in a dialog, behind "Set up" or "Edit".
+async function openDialog(label: string) {
+  await click(button(label))
+  await settle(() => field('endpoint') !== null, 'the form')
+}
 const alert = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/storage/bucket')
 
@@ -54,20 +62,21 @@ async function open(scene: (d: FixtureServer['data']) => void = () => {}) {
     fixtures: { mode: 'accounts', data: (d) => scene(d) },
     entries: ['/admin/storage/bucket'],
   })
-  await settle(() => slot('site-bucket') !== null && field('endpoint') !== null, 'the bucket part')
+  await settle(() => slot('site-bucket') !== null, 'the bucket part')
 }
 const withBucket = (d: FixtureServer['data'], extra: Parameters<typeof siteBucket>[0] = {}) => {
   d.admin.siteBucket.bucket = siteBucket(extra)
 }
 
 describe("the site's bucket part", () => {
-  it('is a tab of the site console, and not of an organization’s', async () => {
+  it('is a line of the site console’s connections, and not of an organization’s', async () => {
+    const line = () => document.querySelector('[data-setting-id="storage:bucket"]')
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => void tenancyOn(d) },
-      entries: ['/admin/storage/manage'],
+      entries: ['/admin/storage/connections'],
     })
-    await settle(() => text().includes(tc.tabs.storage.bucket), 'the tab')
+    await settle(() => line() !== null, 'the line')
     await m.unmount()
     let tenant = ''
     m = await mount(routes, {
@@ -79,23 +88,53 @@ describe("the site's bucket part", () => {
           tenant = addTenant(d, 'acme', 'Acme').id
         },
       },
-      entries: () => [`/admin/t/${tenant}/storage/manage`],
+      entries: () => [`/admin/t/${tenant}/storage/connections`],
     })
+    await settle(
+      () => document.querySelector('[data-slot="admin-page-content"] [data-slot="skeleton"]') === null,
+      'read',
+    )
     await settle(() => text().includes(tc.tabs.storage.manage), 'the organization console')
-    expect(text()).not.toContain(tc.tabs.storage.bucket)
+    expect(line()).toBeNull()
   })
 
-  it('has none to begin with: says so and asks for the endpoint and the keys', async () => {
+  it('has none to begin with: says so, and asks for the endpoint and the keys in a dialog', async () => {
     await open()
+    expect(text()).toContain(tb.notSet)
     expect(text()).toContain(tb.none)
     expect(slot('current-bucket')).toBeNull()
+    expect(document.querySelector('[data-slot="site-bucket"] input')).toBeNull()
+    await openDialog(tb.setUp)
     expect(field('accessKey')).not.toBeNull()
     expect(field('secretKey')!.type).toBe('password')
+    for (const name of ['endpoint', 'region', 'bucket', 'accessKey', 'secretKey'])
+      expect(field(name)!.getAttribute('aria-required')).toBe('true')
     expect(button(tb.save)!.disabled).toBe(true)
+  })
+
+  it('asks before closing a dialog with something typed, and not one with nothing', async () => {
+    await open()
+    await openDialog(tb.setUp)
+    await click(button(tb.cancel, dialog()!))
+    await settle(() => dialog() === null, 'closed with no question')
+    await openDialog(tb.setUp)
+    await type(field('endpoint')!, 'https://s3.example.com')
+    await click(button(tb.cancel, dialog()!))
+    await settle(() => alert() !== null, 'the question')
+    expect(alert()!.textContent).toContain(tb.discard.title)
+    await click(alert()!.querySelector('[data-answer="keep"]'))
+    await settle(() => alert() === null, 'kept')
+    expect(field('endpoint')!.value).toBe('https://s3.example.com')
+    await click(button(tb.cancel, dialog()!))
+    await settle(() => alert() !== null, 'the question')
+    await click(alert()!.querySelector('[data-answer="discard"]'))
+    await settle(() => dialog() === null, 'closed')
+    expect(puts()).toHaveLength(0)
   })
 
   it('sets it with its keys, and does not show them again', async () => {
     await open()
+    await openDialog(tb.setUp)
     await type(field('endpoint')!, 'https://s3.example.com')
     await type(field('region')!, 'eu-1')
     await type(field('bucket')!, 'petalbook')
@@ -103,7 +142,7 @@ describe("the site's bucket part", () => {
     await type(field('accessKey')!, 'AKIA-TEST')
     await type(field('secretKey')!, 'secret-test')
     await click(button(tb.save))
-    await settle(() => slot('current-bucket') !== null, 'the bucket')
+    await settle(() => slot('current-bucket') !== null && dialog() === null, 'the bucket')
     expect(JSON.parse(puts()[0].body!)).toEqual({
       endpoint: 'https://s3.example.com',
       region: 'eu-1',
@@ -114,31 +153,38 @@ describe("the site's bucket part", () => {
       secretKey: 'secret-test',
     })
     expect(slot('current-bucket')!.textContent).toContain(tb.states.ok)
+    expect(value('accessKey')).toBe(tb.keySet)
+    expect(value('secretKey')).toBe(tb.saved)
     // Set: the keys are not asked again and not in the page.
-    await settle(() => slot('keys-set') !== null, 'the keys are marked as set')
+    await openDialog(tb.edit)
+    expect(slot('keys-set')!.textContent).toContain(tb.keySet)
     expect(field('accessKey')).toBeNull()
     expect(text()).not.toContain('AKIA-TEST')
     expect(text()).not.toContain('secret-test')
   })
 
-  it('asks for both keys, and says what a bucket that fails its check was refused for', async () => {
+  it('asks for both keys, and says in the dialog what a bucket that fails its check was refused for', async () => {
     await open((d) => (d.admin.siteBucket.fails = 'The bucket could not be reached.'))
+    await openDialog(tb.setUp)
     await type(field('endpoint')!, 'https://s3.example.com')
     await type(field('region')!, 'eu-1')
     await type(field('bucket')!, 'petalbook')
     await type(field('accessKey')!, 'AKIA-TEST')
     await click(button(tb.save))
-    await settle(() => text().includes(tb.keysRequired), 'the keys are required')
+    await settle(() => dialog()!.textContent!.includes(tb.keysRequired), 'the keys are required')
     expect(puts()).toHaveLength(0)
     await type(field('secretKey')!, 'secret-test')
     await click(button(tb.save))
-    await settle(() => text().includes('The bucket could not be reached.'), 'the reason')
-    expect(text()).toContain(tb.errors.bucket_check_failed)
+    await settle(() => dialog()!.textContent!.includes('The bucket could not be reached.'), 'the reason')
+    expect(dialog()!.textContent).toContain(tb.errors.bucket_check_failed)
+    // What was typed is still there.
+    expect(field('accessKey')!.value).toBe('AKIA-TEST')
     expect(slot('current-bucket')).toBeNull()
   })
 
   it('keeps the keys when only the place is edited, and sends new ones only when they are replaced', async () => {
     await open((d) => withBucket(d))
+    await openDialog(tb.edit)
     expect(slot('keys-set')!.textContent).toContain(tb.keySet)
     expect(field('endpoint')!.value).toBe('https://s3.example.com')
     await type(field('prefix')!, 'other/')
@@ -151,9 +197,8 @@ describe("the site's bucket part", () => {
       prefix: 'other/',
       pathStyle: true,
     })
-    // The save's answer closes the key fields (in the same step that says it was
-    // saved): wait for that before opening them.
-    await settle(() => (document.body.textContent ?? '').includes(tb.saved), 'the save to finish')
+    await settle(() => dialog() === null && value('prefix') === 'other/', 'the save to finish')
+    await openDialog(tb.edit)
     await click(button(tb.replaceKeys))
     await settle(() => field('accessKey') !== null, 'the key fields')
     await type(field('accessKey')!, 'NEW-KEY')
@@ -161,7 +206,7 @@ describe("the site's bucket part", () => {
     await click(button(tb.change))
     await settle(() => puts().length === 2, 'the second save')
     expect(JSON.parse(puts()[1].body!)).toMatchObject({ accessKey: 'NEW-KEY', secretKey: 'new-secret' })
-    await settle(() => field('accessKey') === null, 'the key fields are gone')
+    await settle(() => dialog() === null, 'the key fields are gone')
   })
 
   it('shows the bucket: place, state, spaces, bytes and when it was checked; and the reason it fails', async () => {
@@ -169,21 +214,25 @@ describe("the site's bucket part", () => {
       withBucket(d, { spaces: 3, bytes: 5 * 1024 * 1024, state: 'failing', reason: 'Access was denied.' }),
     )
     const cur = slot('current-bucket')!
-    expect(cur.textContent).toContain('petalbook / pb/')
-    expect(cur.textContent).toContain('https://s3.example.com')
+    expect(value('bucket')).toBe('petalbook')
+    expect(value('prefix')).toBe('pb/')
+    expect(value('region')).toBe('eu-1')
+    expect(value('endpoint')).toBe('https://s3.example.com')
+    expect(value('pathStyle')).toBe(tt.settings.on)
+    expect(value('check')).toContain(tb.states.failing)
     expect(cur.getAttribute('data-state')).toBe('failing')
     expect(slot('bucket-reason')!.textContent).toContain('Access was denied.')
-    expect(slot('bucket-counts')!.textContent).toContain(tb.spaces(3))
-    expect(slot('bucket-counts')!.textContent).toContain(tb.bytes(formatBytes(5 * 1024 * 1024)))
+    expect(value('usage')).toContain(tb.spaces(3))
+    expect(value('usage')).toContain(tb.bytes(formatBytes(5 * 1024 * 1024)))
   })
 
   it('checks it again', async () => {
     await open((d) => withBucket(d, { checkedAt: null, state: 'failing', reason: 'Access was denied.' }))
-    expect(slot('bucket-counts')!.textContent).toContain(tb.neverChecked)
+    expect(value('check')).toContain(tb.neverChecked)
     await click(button(tb.check))
     await settle(() => slot('current-bucket')!.getAttribute('data-state') === 'ok', 'the check passes')
     expect(m!.requests.some((r) => r.method === 'POST' && r.url === '/api/admin/storage/bucket/check')).toBe(true)
-    expect(slot('bucket-reason')).toBeNull()
+    await settle(() => slot('bucket-reason') === null, 'the reason gone')
   })
 
   it('cannot be removed while spaces keep attachments in it, and says so', async () => {
@@ -227,9 +276,10 @@ describe('where attachments go (storage.assets)', () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => scene(d) },
-      entries: ['/admin/settings/storage'],
+      entries: ['/admin/storage/settings'],
     })
     await settle(() => settingsRow() !== null, 'the setting')
+    await openLine('site:storage.assets')
   }
 
   it('offers the bucket only while the site has one', async () => {

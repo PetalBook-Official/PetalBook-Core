@@ -5,7 +5,7 @@
 // Nothing goes before the sign-out is certain. That one was begun is noted before it is asked for, and the note stays until
 // somebody signs in: a window that was closed or killed in between leaves the rest to the next start, and any window that
 // learns that nobody is signed in, or writes a copy of the server's text as its editor goes, clears it away as well. A
-// session that ended by itself is no sign-out, and takes nothing away.
+// session that ended by itself is no sign-out, and takes nothing away until somebody else signs in.
 
 import { clearDraftIf, DRAFT_MAX_AGE_MS, onDraftChange } from '@/editor/draftStore'
 import { pruneLetGo } from '@/editor/letGo'
@@ -20,29 +20,47 @@ export const TEXT_KEYS = [
   'pb.note-sent.',
   'pb.template-draft.',
   'pb.todo-out.',
+  'pb.shared.',
 ] as const
 
 // The id of who is signing out; '' once they have.
 const LEAVING = 'pb.signing-out'
+// The id of who signed in last, for the next one: after a session that ended by itself all of theirs is still here.
+const LAST_IN = 'pb.last-in'
+// Who the use without an account is: no person who comes after another.
+const NOBODYS = 'local'
 
 /** What belongs to the device: the state of its storage, and choices that say nothing of a person's content. Whole keys. */
 export const DEVICE_KEYS: readonly string[] = [
-  ...['pb.changes', 'pb.signedIn', LEAVING],
+  ...['pb.changes', 'pb.signedIn', LEAVING, LAST_IN],
   // (`pb.lang.of` says whose choice the language is, or the next person would get it for their own.)
   ...['pb.lang', 'pb.lang.default', 'pb.lang.of', 'pb.palette', 'theme'],
   ...['pb.page.width', 'pb.peek.width', 'pb.split.ratio', 'pb.sidebar.desktop', 'pb.sidebar.tablet'],
   ...['pb.admin.chartsAsTable', 'pb.backlinks', 'pb.bar.swipe', 'pb.editor.mode', 'pb.favorites.open'],
-  ...['pb.files.details', 'pb.files.mixed', 'pb.home.variety', 'pb.peek.click', 'pb.storage.pageDays'],
+  ...[
+    'pb.files.details',
+    'pb.files.mixed',
+    'pb.help',
+    'pb.home.variety',
+    'pb.linkIcons',
+    'pb.peek.click',
+    'pb.storage.pageDays',
+  ],
   ...['pb.update.later', 'pb.update.news', 'pb.update.seen', 'pb.upload.original'],
+  // Whose the browser's push subscription is: the browser keeps that through a sign-out until it is ended.
+  'pb.push.owner',
+  // What this device's system did with the last notice (lib/browserNotify).
+  'pb.notify.system',
   // A hash of the address that signed in last (lib/lastAccount), for the page a sign-out leads to.
   'petalbook.signinWay',
 ]
 
 /**
  * Answers that are asked once, by the person's id: what was asked here is never asked again, whoever signs out meanwhile
- * (docs/design/apps.md §6.8). They hold an id and a mark.
+ * (docs/design/apps.md §6.8). They hold an id and a mark. So do two of notifications (lib/pushSubscription): that the
+ * browser's question was put to them, and that they turned notifications off for this browser.
  */
-export const ASKED_ONCE_KEYS: readonly string[] = ['pb.keep-asked.', 'pb.onboarding.']
+export const ASKED_ONCE_KEYS: readonly string[] = ['pb.keep-asked.', 'pb.onboarding.', 'pb.push.off.', 'pb.push.asked.']
 export const isAskedOnce = (key: string): boolean => ASKED_ONCE_KEYS.some((k) => key.startsWith(k))
 
 /**
@@ -70,19 +88,19 @@ export const staysHere = (key: string, raw: string | null): boolean =>
     ? !isOnServer(key, raw)
     : isAskedOnce(key) || DEVICE_KEYS.includes(key) || key.startsWith(LET_GO_KEYS) || !/^(pb|petalbook)\./.test(key)
 
-function noted(): string | null {
+function noted(key = LEAVING): string | null {
   if (viewAsId() !== null) return null
   try {
-    return lastingStorage()?.getItem(LEAVING) ?? null
+    return lastingStorage()?.getItem(key) ?? null
   } catch {
     return null
   }
 }
-function note(who: string | null): void {
+function note(who: string | null, key = LEAVING): void {
   if (viewAsId() !== null) return
   try {
-    if (who === null) lastingStorage()?.removeItem(LEAVING)
-    else lastingStorage()?.setItem(LEAVING, who)
+    if (who === null) lastingStorage()?.removeItem(key)
+    else lastingStorage()?.setItem(key, who)
   } catch {
     // No room: a window that is killed now leaves its copies until the next sign-out.
   }
@@ -102,6 +120,7 @@ export function stayedIn(who: string): void {
 /** They are. */
 export function signedOutHere(): void {
   note('')
+  note(null, LAST_IN)
   nobodyIsIn()
 }
 /** Nobody is signed in, as the server or the device says. Clears what is left, if that is so by a sign-out. */
@@ -115,19 +134,24 @@ export function nobodyIsIn(): void {
 /** `who` is signed in, as the server says. */
 export function somebodyIsIn(who: string): void {
   const before = noted()
+  const last = noted(LAST_IN)
   over = false
-  if (before === null) return
   // The sign-out that was begun did not happen if it is the same person: they go on.
-  if (before !== who) clearLeft()
-  note(null)
+  if (before !== null && before !== who) clearLeft()
+  // Nobody signed out: what the last one set and did not send waits for them, as their texts do.
+  if (who === NOBODYS) return void (before !== null && note(null))
+  if (before === null && last !== null && last !== who) clearLeft((key) => key.startsWith(UNSENT_PREFS))
+  if (before !== null) note(null)
+  if (last !== who) note(who, LAST_IN)
 }
 
-function clearLeft(): void {
+const UNSENT_PREFS = 'pb.prefs.unsent/'
+function clearLeft(waits: (key: string) => boolean = () => false): void {
   try {
     const storage = lastingStorage()
     if (!storage) return
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? '')
-    const doomed = keys.filter((key) => key !== '' && !staysHere(key, storage.getItem(key)))
+    const doomed = keys.filter((key) => key !== '' && !waits(key) && !staysHere(key, storage.getItem(key)))
     // What was copied from the person's file of preferences is theirs, whatever it is (lib/syncedPrefs).
     const copied = prefsCopied(storage.getItem('pb.prefs.mirror')).filter(
       (k) => !isText(k) && !isAskedOnce(k) && !STATE.includes(k),
@@ -138,7 +162,7 @@ function clearLeft(): void {
     // The next start tries again.
   }
 }
-const STATE = ['pb.changes', 'pb.signedIn', LEAVING]
+const STATE = ['pb.changes', 'pb.signedIn', LEAVING, LAST_IN]
 function prefsCopied(mirror: string | null): string[] {
   try {
     const { keys } = JSON.parse(mirror ?? '{}') as { keys?: unknown }

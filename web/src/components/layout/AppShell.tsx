@@ -11,6 +11,7 @@ import { BrowserNotifier } from '@/components/notifications/BrowserNotifier'
 import { AppSidebar } from './AppSidebar'
 import { BottomBar } from './BottomBar'
 import { QuickCaptureProvider } from './QuickCapture'
+import { SharedNoteProvider } from './SharedNote'
 import { DropShortcut } from '@/components/drop/DropShortcut'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useTenant } from './TenantProvider'
@@ -74,9 +75,12 @@ export function AppShell() {
   // (On a touch screen it starts open from another width than the class's.)
   const at = `${cls} ${useWideTouch()}`
   const [seen, setSeen] = useState(at)
+  // It is as it is by the width, until it is pressed (ui/sidebar moves it otherwise then).
+  const [byWidth, setByWidth] = useState(false)
   if (seen !== at) {
     setSeen(at)
     setOpen(sidebarOpenAt(cls))
+    setByWidth(true)
   }
   return (
     <SidebarProvider
@@ -87,55 +91,59 @@ export function AppShell() {
       onOpenChange={(next) => {
         rememberSidebar(cls, next)
         setOpen(next)
+        setByWidth(false)
       }}
+      byWidth={byWidth}
     >
       <QuickCaptureProvider>
-        <SearchDialogProvider>
-          <FileOpsProvider>
-            {/* Between the app and the administration a copy of the page left fades off the new one. */}
-            <Crossover realm={realmOf(page)} root={wrapper} main={main}>
-              <CloseMobileOnNavigate />
-              <MenuCommands />
-              <DropShortcut />
-              {/* None of these in a view as a person: the notices and the tour are the
-                administrator's own, or the person's (lib/viewAs). */}
-              {viewAsId() === null && !emergency && (
-                <>
-                  <BrowserNotifier />
-                  <OnboardingHost />
-                  <CopyHost />
-                </>
-              )}
-              {(!isMobile || !inAdmin) && (
-                <AppSidebar app={!inAdmin}>
-                  <div ref={setSideHost} className="contents" />
-                </AppSidebar>
-              )}
-              {/* The page is a container: what is inside it follows its own width, not the screen's. */}
-              <SidebarInset
-                ref={setMain}
-                // Focus comes here when what had it is gone with a crossing, and the page's name is then read.
-                tabIndex={-1}
-                aria-label={inAdmin ? tc.title : undefined}
-                // Beside an open sidebar the page does not reach the window's left edge (titlebar.css).
-                className="@container/main min-w-0 outline-none max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
-              >
-                <SideHost value={sideHost}>
-                  <AdminAbsent value={setAbsent}>
-                    <MainWidthProvider el={main}>
-                      <ErrorBoundary>
-                        {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
-                        {notFound ? <NotFoundPage /> : <Outlet />}
-                      </ErrorBoundary>
-                    </MainWidthProvider>
-                  </AdminAbsent>
-                </SideHost>
-              </SidebarInset>
-              {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}
-              {!emergency && <BottomBar />}
-            </Crossover>
-          </FileOpsProvider>
-        </SearchDialogProvider>
+        <SharedNoteProvider>
+          <SearchDialogProvider>
+            <FileOpsProvider>
+              {/* Between the app and the administration a copy of the page left fades off the new one. */}
+              <Crossover realm={realmOf(page)} root={wrapper} main={main}>
+                <CloseMobileOnNavigate />
+                <MenuCommands />
+                <DropShortcut />
+                {/* None of these in a view as a person: the notices and the tour are the
+                  administrator's own, or the person's (lib/viewAs). */}
+                {viewAsId() === null && !emergency && (
+                  <>
+                    <BrowserNotifier />
+                    <OnboardingHost />
+                    <CopyHost />
+                  </>
+                )}
+                {(!isMobile || !inAdmin) && (
+                  <AppSidebar app={!inAdmin}>
+                    <div ref={setSideHost} className="contents" />
+                  </AppSidebar>
+                )}
+                {/* The page is a container: what is inside it follows its own width, not the screen's. */}
+                <SidebarInset
+                  ref={setMain}
+                  // Focus comes here when what had it is gone with a crossing, and the page's name is then read.
+                  tabIndex={-1}
+                  aria-label={inAdmin ? tc.title : undefined}
+                  // Beside an open sidebar the page does not reach the window's left edge (titlebar.css).
+                  className="@container/main min-w-0 outline-none max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
+                >
+                  <SideHost value={sideHost}>
+                    <AdminAbsent value={setAbsent}>
+                      <MainWidthProvider el={main}>
+                        <ErrorBoundary>
+                          {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
+                          {notFound ? <NotFoundPage /> : <Outlet />}
+                        </ErrorBoundary>
+                      </MainWidthProvider>
+                    </AdminAbsent>
+                  </SideHost>
+                </SidebarInset>
+                {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}
+                {!emergency && <BottomBar />}
+              </Crossover>
+            </FileOpsProvider>
+          </SearchDialogProvider>
+        </SharedNoteProvider>
       </QuickCaptureProvider>
     </SidebarProvider>
   )

@@ -12,8 +12,8 @@ type Space struct {
 	// controls by these, never by the role's name.
 	Permissions []string `json:"permissions"`
 	// CanExport: the caller may download an export of the space (the layered
-	// setting exports.members, see "Exports and downloads"). The web hides the
-	// download choices when it is false; print stays.
+	// setting exports.members, see "Exports and downloads"). The web offers no
+	// copy of a page when it is false, printing included.
 	CanExport bool   `json:"canExport"`
 	Personal  bool   `json:"personal"`
 	Sync      string `json:"sync"`
@@ -51,18 +51,24 @@ type Space struct {
 	// of the caller's permissions. Added: the caller is no member and put the
 	// open space in their list. OpenTo is what the organization has now,
 	// null when the space is not open (see "Sharing: a space open to its
-	// organization"). A local space has no organization: false, false, null.
+	// organization"). ViaLink: the link of the space is part of them (see "A whole
+	// space by its link"). A local space has neither: false, false, false, null.
 	ViaOrganization bool         `json:"viaOrganization"`
+	ViaLink         bool         `json:"viaLink"`
 	Added           bool         `json:"added"`
 	OpenTo          *SpaceOpenTo `json:"openTo"`
+	// StoreAfter is how many seconds a client waits at least between two stores of
+	// a draft; only for who writes by the link.
+	StoreAfter int `json:"storeAfter,omitempty"`
 	// ReadOnly is null, or the byte or page quota that makes the space read
 	// only for everyone who writes in it (see "Read-only over a quota"). The
 	// engine of one local space has no quotas: always null.
 	ReadOnly *ReadOnly `json:"readOnly"`
 }
 
-// SpaceOpenTo is who may open a space beside its members, and what they may do
-// there: Access is "read" or "edit".
+// SpaceOpenTo is who may open a space beside its members, "organization" or
+// "signedIn" (also who has its link), and what they may do there: Access is
+// "read" or "edit".
 type SpaceOpenTo struct {
 	Who    string `json:"who"`
 	Access string `json:"access"`
@@ -83,10 +89,19 @@ type SpaceStorage struct {
 	Cache  string      `json:"cache"`
 	Assets string      `json:"assets"`
 	Remote *RemoteNote `json:"remote"`
+	// AssetsRemote is Remote for the attachments.
+	AssetsRemote *RemoteNote `json:"assetsRemote"`
+	// AssetsRequired is what an attachment repository of the space has to be, "any" or a provider's id, whether the
+	// space has one yet or not; left out while nothing is asked, and told like Bytes.
+	AssetsRequired string `json:"assetsRequired,omitempty"`
 	// Bytes is the space's measured size on the server, left out when it was
 	// never measured; only a caller with manage is told it. The local engine leaves
 	// it unset.
 	Bytes *int64 `json:"bytes,omitempty"`
+	// RemovedBytes is what attachments a cleanup removed still take on the server until
+	// their 30 days end, in none of the sizes; left out when there are none. Told like
+	// Bytes.
+	RemovedBytes *int64 `json:"removedBytes,omitempty"`
 	// ArchivedAt is when the space was archived (cache "archived" or "restoring").
 	ArchivedAt *string `json:"archivedAt,omitempty"`
 	// Restore is where a restore that runs for the space stands.
@@ -105,4 +120,13 @@ type RemoteNote struct {
 	Required string `json:"required"`
 	Deadline string `json:"deadline"`
 	Overdue  bool   `json:"overdue"`
+	// Administrators are the people who can connect the space's organization to a
+	// platform; only the answer to whoever made the space names them.
+	Administrators []PersonRef `json:"administrators,omitempty"`
+}
+
+// PersonRef names a person.
+type PersonRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }

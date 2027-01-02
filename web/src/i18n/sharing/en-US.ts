@@ -45,6 +45,11 @@ export const sharingEn: SharingMessages = {
   what: 'What they can do',
   canReadAbout: 'Read all pages, attachments, and history.',
   canEditAbout: 'Also add, change, move, and delete pages.',
+  // The step of the space's link: what each level gives, and who and what in one sentence.
+  canReadLinkAbout: 'Read all pages and attachments.',
+  canEditLinkAbout: 'Also add, change, move, and delete pages, and see their history.',
+  linkRead: 'Anyone signed in with the link can read',
+  linkEdit: 'Anyone signed in with the link can edit',
   read: (org) => `Everyone in ${org} can read`,
   edit: (org) => `Everyone in ${org} can edit`,
   canRead: 'Can read',
@@ -74,6 +79,14 @@ export const sharingEn: SharingMessages = {
   editTitle: (space, org) => `Let everyone in ${org} edit “${space}”?`,
   editText: (org) => `Everyone in ${org} can read, change, move, and delete all its pages.`,
   allow: 'Allow',
+  linkTitle: 'Share the whole space?',
+  linkText: (space) =>
+    `Anyone signed in with the link can read all pages and attachments of “${space}”, including pages added later. Any account on this server is enough. The link can be passed on.`,
+  linkEditText: (space) =>
+    `Anyone signed in with the link can read, change, move, and delete all pages of “${space}”, including pages added later, and see their attachments and history. Any account on this server is enough. The link can be passed on.`,
+  // The question before somebody who opened the link of the space is blocked.
+  blockText: 'They will not be able to open this space by any link of it. Access they have as a member stays.',
+  openedNote: 'People who manage the sharing of this space can see that you opened it.',
   back: 'Back',
   cancel: 'Cancel',
   saved: 'General access changed',
@@ -86,6 +99,9 @@ export const sharingEn: SharingMessages = {
   // Where the organization's name is not known (a view as a person).
   readNameless: 'Everyone in the organization can read',
   editNameless: 'Everyone in the organization can edit',
+  // Over the pages of a space the person has by its link.
+  byLinkRead: 'You can read by link',
+  byLinkEdit: 'You can edit by link',
 
   // "All spaces": the tabs, and the list of the spaces that are open.
   mine: 'My spaces',

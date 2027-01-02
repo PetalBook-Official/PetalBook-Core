@@ -70,6 +70,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"notifications are listed newest first", notificationsList},
 		{"notifications are read and counted", notificationsRead},
 		{"notifications are the tenant's", notificationsTenant},
+		{"notifications of the tenant alone", notificationsTenantOnly},
 		{"the seen marks of derived notifications", notificationsSeen},
 		{"a transaction commits or rolls back", transactions},
 	}
@@ -520,10 +521,11 @@ func draftsDeleted(t *testing.T, b Backend) {
 		t.Fatalf("%d", count())
 	}
 	put("P1", "A")
-	must(t, userstate.DeletePageDrafts(ctx, b.Q, "S1", "P1"))
-	if count() != 0 {
-		t.Fatalf("a page's drafts: %d", count())
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", "A", []string{"P1"}))
+	if count() != 1 {
+		t.Fatalf("another person's draft of the page: %d", count())
 	}
+	must(t, userstate.DeleteDraft(ctx, b.Q, "S1", "P1", "B"))
 	put("P1", "A")
 	put("P1", "B")
 	put("P2", "A")
@@ -532,16 +534,17 @@ func draftsDeleted(t *testing.T, b Backend) {
 	for i := range 1200 { // more than one statement asks for
 		many = append(many, fmt.Sprint("NONE", i))
 	}
-	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S2", many))
-	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", nil))
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S2", "A", many))
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", "A", nil))
 	if count() != 4 {
 		t.Fatalf("another space, and no page: %d", count())
 	}
-	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", many))
-	if count() != 1 {
-		t.Fatalf("the drafts of many pages: %d", count())
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", "A", many))
+	if count() != 2 {
+		t.Fatalf("one person's drafts of many pages: %d", count())
 	}
-	must(t, userstate.DeletePageDrafts(ctx, b.Q, "S1", "P2"))
+	must(t, userstate.DeleteDraft(ctx, b.Q, "S1", "P2", "A"))
+	must(t, userstate.DeleteDraft(ctx, b.Q, "S1", "P1", "B"))
 }
 
 // --- favorites ----------------------------------------------------------------
@@ -867,6 +870,33 @@ func notificationsTenant(t *testing.T, b Backend) {
 	}
 	if n, err := userstate.UnreadCapped(ctx, b.Q, "A", "ORG0000002", 99); err != nil || n != 1 {
 		t.Fatalf("the other organization's is left: %d %v", n, err)
+	}
+}
+
+func notificationsTenantOnly(t *testing.T, b Backend) {
+	home := userstate.DefaultTenantID
+	org := "ORG0000001"
+	b.seedRows(t, Rows{Users: []string{"A"}, Tenants: []string{org}})
+	notify(t, b, "n1", "A", home, userstate.NotifyInvite, false)
+	notify(t, b, "n2", "A", org, userstate.NotifyInvite, false)
+	notify(t, b, "n3", "A", org, userstate.NotifyInvite, false)
+	const only = userstate.TenantOnly
+	l, err := userstate.ListNotifications(ctx, b.Q, "A", org, userstate.NotifyFilter{}, only)
+	must(t, err)
+	if ids(l) != "[n3 n2]" {
+		t.Fatalf("the organization's alone: %s", ids(l))
+	}
+	if n, err := userstate.UnreadCapped(ctx, b.Q, "A", org, 99, only); err != nil || n != 2 {
+		t.Fatalf("count: %d %v", n, err)
+	}
+	if n, err := userstate.MarkNotificationsRead(ctx, b.Q, "A", org, []string{"n1", "n2"}, at(1), only); err != nil || n != 1 {
+		t.Fatalf("marked by id: %d %v", n, err)
+	}
+	if n, err := userstate.MarkAllNotificationsRead(ctx, b.Q, "A", org, "", at(1), only); err != nil || n != 1 {
+		t.Fatalf("marked: %d %v", n, err)
+	}
+	if n, err := userstate.UnreadCapped(ctx, b.Q, "A", home, 99); err != nil || n != 1 {
+		t.Fatalf("the account's is left unread: %d %v", n, err)
 	}
 }
 

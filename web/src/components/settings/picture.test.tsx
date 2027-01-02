@@ -61,10 +61,11 @@ const png = (size = 100, name = 'me.png', type = 'image/png') => new File([new U
 const error = () => section()?.querySelector('[role="alert"]')?.textContent ?? ''
 
 describe('the picture of the account', () => {
-  it('starts with the initials: no remove button, and the picker takes PNG, JPEG, WebP and GIF', async () => {
+  it('starts with the initials: no remove button, no lines about files, and the picker takes PNG, JPEG, WebP and GIF', async () => {
     await open()
     expect(profile()!.querySelectorAll('[data-slot="avatar"]')).toHaveLength(1)
-    expect(section()!.querySelector('[data-slot="picture-hint"]')!.textContent).toBe(w.hint)
+    expect(section()!.querySelector('[data-slot="picture-hint"]')).toBeNull()
+    expect(section()!.textContent).not.toContain(w.accept)
     // No separate button: the avatar is the control (named for what it does), and there is no menu until there is
     // something to remove or take.
     expect(buttons()).not.toContain(w.choose)

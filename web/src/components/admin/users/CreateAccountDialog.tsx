@@ -33,8 +33,16 @@ const LINK_DAYS = 7
 
 // An administrator makes an account by hand (docs/api.md, "Creating an account"), which is the way in when the
 // registration mode is closed. The administrator never learns a password: the answer carries a one-time link that sets it,
-// shown here once. Across the site the tenant is chosen; inside a tenant's scope the request carries the scope.
-export function CreateAccountDialog({ across, onClose }: { across: boolean; onClose: () => void }) {
+// shown here once. Across the site the tenant is chosen; an organization's members list names its own.
+export function CreateAccountDialog({
+  across,
+  organization,
+  onClose,
+}: {
+  across: boolean
+  organization?: string
+  onClose: () => void
+}) {
   const qc = useQueryClient()
   const inScope = useInScope()
   const tenants = useTenants(across, true)
@@ -73,7 +81,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
           name: name.trim() || undefined,
           email: email.trim() || undefined,
           role,
-          tenant: across && chosen ? chosen : undefined,
+          tenant: across ? chosen || undefined : organization,
           siteAdmin: asksSiteAdmin ? wholeServer : undefined,
         }),
       )

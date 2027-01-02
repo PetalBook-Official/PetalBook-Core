@@ -199,7 +199,7 @@ describe('the Feedback page of the site’s console', () => {
     expect(panel()!.querySelector('[data-slot="feedback-empty"]')!.textContent).toBe(tfba.empty.open)
   })
 
-  it('is not offered to a person who holds no key for it', async () => {
+  it('is not offered to a person who holds no key for it: the section has its settings alone', async () => {
     await open(
       'site',
       (d) => {
@@ -207,9 +207,11 @@ describe('the Feedback page of the site’s console', () => {
       },
       false,
     )
-    // The rest of the console is there; this page is not.
+    // The rest of the console is there; this page is not, only the setting that turns feedback on.
     expect(document.querySelector('nav')!.textContent).toContain(tc.sections.audit)
-    expect(document.querySelector('nav')!.textContent).not.toContain(tc.sections.feedback)
+    await settle(() => document.querySelector('[data-key="features.feedback"]') !== null, 'the setting')
+    expect(panel()).toBeNull()
+    expect(document.querySelector('a[href="/admin/feedback/feedback"]')).toBeNull()
   })
 
   it('names the client that sent it, with the user agent and the interface build in words', async () => {

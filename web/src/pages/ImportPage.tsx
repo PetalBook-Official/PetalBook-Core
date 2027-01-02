@@ -11,10 +11,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileText, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, currentUserId } from '@/api/client'
+import { useNoConsole } from '@/api/admin'
 import { invalidateListings, useActiveSpace, useSession, useSpaceApiOf, useSpaces } from '@/api/hooks'
-import { canWrite } from '@/lib/permissions'
+import { byLinkOnly, canWrite } from '@/lib/permissions'
 import { can } from '@/lib/access'
 import { LeftOut, useLeftOut } from '@/components/import/LeftOut'
+import { SkippedList } from '@/components/import/SkippedList'
 import type { ImportReport } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
@@ -34,6 +36,7 @@ import { useMaxImport } from '@/lib/useMaxImport'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { CARD_EDGE } from '@/lib/density'
+import { calledOff, patiently } from '@/lib/patiently'
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
 
 export default function ImportPage() {
@@ -44,6 +47,7 @@ export default function ImportPage() {
   const qc = useQueryClient()
   const client = useSpaceApiOf(space)
   const session = useSession().data
+  const noConsole = useNoConsole()
   const spaces = useSpaces()
   // The space in use, which for an administrator may be one they are not a member of.
   const { spaces: usable, resolving } = useActiveSpace()
@@ -61,6 +65,11 @@ export default function ImportPage() {
   const [partial, setPartial] = useState<ImportReport | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
+  // The server asked to wait before it takes the file.
+  const [waiting, setWaiting] = useState(false)
+  // Canceled: the file on its way still arrives, and no other is sent. (So a single one is canceled only while it waits.)
+  const [canceling, setCanceling] = useState(false)
+  const cancel = useRef<AbortController | null>(null)
   // Leaving in the middle would stop the import after some of the files: closing the tab, going elsewhere in the app
   // and signing out ask first. A page that the app takes away without asking says that the import was interrupted.
   const busyRef = useRef(false)
@@ -74,6 +83,7 @@ export default function ImportPage() {
       if (busyRef.current && !agreed.current && theirs)
         toast.error(t.import.interrupted, { id: 'import-interrupted', duration: Infinity, closeButton: true })
       abort.current?.abort()
+      cancel.current?.abort()
     }
   }, [])
   useEffect(() => {
@@ -114,7 +124,8 @@ export default function ImportPage() {
       />,
     )
   if (!current) return asking(<NotFoundPage message={t.editor.spaceMissing} />)
-  // An import makes pages.
+  // An import makes pages; who has the space by its link alone has no route for it.
+  if (byLinkOnly(current)) return asking(<NotFoundPage message={t.editor.spaceMissing} />)
   if (!canWrite(current)) return asking(<NotFoundPage message={t.permissions.readOnlyNote} />)
 
   const picked = classifyFiles(files)
@@ -163,25 +174,43 @@ export default function ImportPage() {
     agreed.current = false
     const ctl = new AbortController()
     abort.current = ctl
+    const stop = new AbortController()
+    cancel.current = stop
+    setCanceling(false)
     let total = emptyReport()
     let done = 0
     let unknown = false
     try {
       for (const file of send) {
+        if (stop.signal.aborted) throw new DOMException('Canceled.', 'AbortError')
         setRunning({ at: done + 1, of: send.length })
-        total = addReports(total, await client.importMarkdown(file, { folder: target, name: file.name }, ctl.signal))
+        const report = await patiently(
+          async () => {
+            setWaiting(false)
+            try {
+              return await client.importMarkdown(file, { folder: target, name: file.name }, ctl.signal)
+            } catch (e) {
+              setWaiting(e instanceof ApiError && e.status === 429)
+              throw e
+            }
+          },
+          { signal: stop.signal, tries: Infinity },
+        )
+        total = addReports(total, report)
         done++
       }
       setReport({ total, folder: target })
       setFiles([])
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return
+      // The page was left.
+      if (ctl.signal.aborted) return
+      const canceled = calledOff(err)
       const tooBig = fileTooLargeText(err)
       const why = err instanceof Error ? err.message : ''
       // No answer came: it may have been imported, so it is not said to have failed, and the lists are read again.
       unknown = err instanceof ApiError && err.lost === 'unknown'
       const text = tooBig ?? (unknown ? why : t.fmt.labeled(t.import.failed, why))
-      setError(done > 0 ? `${text} ${t.import.failedAfter(done, send.length)}` : text)
+      if (!canceled) setError(done > 0 ? `${text} ${t.import.failedAfter(done, send.length)}` : text)
       // What the files before it brought (and left out) is still shown.
       if (done > 0) setPartial(total)
       // What was imported before the failure is already there: those files leave
@@ -299,7 +328,7 @@ export default function ImportPage() {
                   <LeftOut
                     names={leftOut}
                     rule={current.attachmentTypes!}
-                    mayChange={can(session.user, 'tenant.settings.write')}
+                    mayChange={!noConsole && can(session.user, 'tenant.settings.write')}
                   />
                 )}
               </Reveal>
@@ -334,38 +363,26 @@ export default function ImportPage() {
                   </p>
                 )}
               </Reveal>
-              <div>
+              <div className="flex flex-wrap gap-2">
                 <Button type="submit" busy={busy && t.import.running} disabled={files.length === 0}>
                   {leftOut.length > 0 ? t.import.leftOut.start : t.import.start}
                 </Button>
+                {running && (running.of > 1 || waiting) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={canceling}
+                    onClick={() => (setCanceling(true), cancel.current?.abort())}
+                  >
+                    {t.import.cancel}
+                  </Button>
+                )}
               </div>
             </form>
           )}
         </Swap>
       </div>
     </>,
-  )
-}
-
-// What an import left out, and why.
-function SkippedList({ report }: { report: ImportReport }) {
-  const listed = report.skipped.length
-  if (listed === 0) return null
-  return (
-    <div className="grid gap-1.5">
-      <h3 className="text-sm font-medium">{t.import.skippedTitle(listed + (report.skippedMore ?? 0))}</h3>
-      <ul tabIndex={0} className="max-h-64 divide-y divide-border/60 overflow-y-auto rounded-md border text-sm">
-        {report.skipped.map((s, i) => (
-          <li key={`${s.path}:${i}`} className={`grid gap-0.5 px-3 py-2 ${CARD_EDGE}`}>
-            <span className="break-all">{s.path}</span>
-            <span className="text-xs text-muted-foreground">{s.reason}</span>
-          </li>
-        ))}
-      </ul>
-      {report.skippedMore ? (
-        <p className="text-xs text-muted-foreground">{t.import.skippedMore(report.skippedMore)}</p>
-      ) : null}
-    </div>
   )
 }
 

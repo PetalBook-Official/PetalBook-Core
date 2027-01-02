@@ -1,11 +1,12 @@
 // The one table of how an announcement looks (docs/api.md, "Announcements", "Levels"): its icon goes by the level, its
 // colors by `color`. The bar, the editor's preview and choices, the level badge, the notification row and the dialog
-// with the full text all read it.
+// with the full text all read it, and so do the notices at the top of a page (NOTICE_TONES, below).
 import { Info, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { cn } from 'cn'
 import type { AnnouncementColor, AnnouncementKind } from '@/api/announcements'
 import { Badge } from '@/components/ui/badge'
 import { tan } from '@/i18n/announcements'
+import type { NoticeTone } from '@/lib/notices'
 
 export const KINDS: AnnouncementKind[] = ['general', 'warning', 'urgent']
 export const ICON: Record<AnnouncementKind, LucideIcon> = {
@@ -27,10 +28,8 @@ const ON_COLOR = {
   menu: 'text-current hover:bg-white/15 hover:text-current aria-expanded:bg-white/15 aria-expanded:text-current dark:hover:bg-white/15',
   icon: '',
 }
-// What sets a pale bar apart from the page: a shadow too for the line, as a border would take a pixel from the row.
-export const HAIR_LINE = 'shadow-[0_1px_0_var(--border),0_2px_8px_rgb(0_0_0/0.08)]'
 const BLUE_TINT = 'text-blue-700 dark:text-blue-400'
-// (Also for the bar that says there is no connection, components/OfflineBar.) A pale ground has dark words (light words on a deep ground in a dark theme). Its buttons take the words' color, their
+// A pale ground has dark words (light words on a deep ground in a dark theme). Its buttons take the words' color, their
 // focus ring too.
 export const ON_PALE = {
   button:
@@ -57,13 +56,13 @@ export const LOOK: Record<
 > = {
   blue: {
     ...ON_PALE,
-    bar: `bg-[#dce9fd] text-[#1e3f7a] dark:bg-[#16294a] dark:text-[#a9c8f8] ${HAIR_LINE}`,
+    bar: 'bg-[#dce9fd] text-[#1e3f7a] dark:bg-[#16294a] dark:text-[#a9c8f8]',
     tint: BLUE_TINT,
     badge: 'info',
     swatch: 'border border-muted-foreground bg-[#dce9fd]',
   },
   white: {
-    bar: `bg-background text-foreground dark:bg-card ${HAIR_LINE}`,
+    bar: `bg-background text-foreground dark:bg-card`,
     button:
       'border-input bg-transparent text-foreground hover:bg-muted hover:text-foreground dark:bg-transparent dark:hover:bg-muted',
     close: 'text-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted',
@@ -75,7 +74,7 @@ export const LOOK: Record<
   },
   amber: {
     ...ON_PALE,
-    bar: `bg-[#fdeec8] text-[#6b4000] dark:bg-[#3d2e10] dark:text-[#f7d488] ${HAIR_LINE}`,
+    bar: 'bg-[#fdeec8] text-[#6b4000] dark:bg-[#3d2e10] dark:text-[#f7d488]',
     // On the page's own grounds the pale bar would not be seen: an amber with 3:1 there.
     tint: 'text-[#b86e00] dark:text-amber-400',
     badge: 'warning',
@@ -83,11 +82,42 @@ export const LOOK: Record<
   },
   red: {
     ...ON_COLOR,
-    bar: 'bg-red-700 text-white shadow-sm dark:bg-red-900',
+    bar: 'bg-red-700 text-white dark:bg-red-900',
     tint: 'text-red-700 dark:text-red-400',
     badge: 'danger',
     swatch: 'bg-red-700',
   },
+}
+
+// The looks of a notice at the top of a page (components/layout/Notice): the announcements' own, and beside them that a
+// space is read-only (pale red with red words, not the urgent one's), no connection (gray), connected again (green) and
+// somebody else's eyes (violet).
+interface Tone {
+  // The row's ground and words.
+  bar: string
+  button: string
+  close: string
+  // The menu button of a window without a title bar.
+  menu: string
+  icon: string
+}
+const pale = (bar: string): Tone => ({ ...ON_PALE, bar })
+const of = ({ bar, button, close, menu, icon }: (typeof LOOK)[AnnouncementColor]) => ({
+  bar,
+  button,
+  close,
+  menu,
+  icon,
+})
+export const NOTICE_TONES: Record<NoticeTone, Tone> = {
+  general: of(LOOK.blue),
+  white: of(LOOK.white),
+  warning: of(LOOK.amber),
+  urgent: of(LOOK.red),
+  readonly: pale('bg-[#fde4e4] text-[#a11b1b] dark:bg-[#43191b] dark:text-[#ffb4b4]'),
+  quiet: pale('bg-[#e8e9eb] text-[#33363b] dark:bg-[#34363a] dark:text-[#d9dbdf]'),
+  back: pale('bg-[#d8f0de] text-[#1b5130] dark:bg-[#17392a] dark:text-[#a3dfb9]'),
+  view: pale('bg-[#ece5fd] text-[#4a2596] dark:bg-[#2c1f4f] dark:text-[#d3c4fa]'),
 }
 
 // The level's icon where the level is named beside it or for screen readers: the picture itself says nothing to them.

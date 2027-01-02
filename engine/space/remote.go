@@ -94,6 +94,15 @@ type RemoteOptions struct {
 	// the space take the remote's content. It does not change a clone that is
 	// full already, and a space that is partial is found out by its clone.
 	Partial bool
+	// Again is the first commit of a new history that the remote's branch was
+	// given (gitstore.BeginAgain): connecting leaves the space's own history for
+	// it. What the space has now goes on top when it is not the same any more.
+	// Only a branch that is still at this commit is taken.
+	Again string
+	// OnAgain, which may be nil, is told the commit that goes on top of Again
+	// before it is pushed: when the answer to that push is lost, the caller knows
+	// it for the space's own and connects again with Again set to it.
+	OnAgain func(commit string) error
 	// OnPush is told the commit (HEAD) after each push of the space's own
 	// changes to the remote went through. The server uses it to tell a push it
 	// made itself from one made elsewhere. It must not call back into the space.
@@ -167,7 +176,7 @@ type remote struct {
 	// is how many make the next one (0 means DefaultMaintainEvery); both under s.mu.
 	sincePack, packEvery int
 
-	mu          sync.Mutex
+	mu          sync.Mutex // also of url, once the space is open
 	st          RemoteStatus
 	persisted   RemoteStatus
 	persistedAt time.Time
@@ -286,7 +295,32 @@ func (s *Space) RemoteInfo() (url, branch string, ok bool) {
 	if r == nil {
 		return "", "", false
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return r.url, r.branch, true
+}
+
+// Readdress has the space follow the same repository at another address (it was
+// renamed on its host). Nothing else changes: not the branch, the credential or
+// what is known of its history. The caller has made sure that it is the same
+// repository.
+func (s *Space) Readdress(ctx context.Context, url string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.rem.Load()
+	if r == nil {
+		return ErrNoRemote
+	}
+	r.fetchMu.Lock() // not while a fetch reads the address
+	defer r.fetchMu.Unlock()
+	if err := r.repo.SetRemote(ctx, url); err != nil {
+		return err
+	}
+	r.failedAt, r.failErr = time.Time{}, nil // the next sync asks at once
+	r.mu.Lock()
+	r.url = url
+	r.mu.Unlock()
+	return nil
 }
 
 func (s *Space) newRemote(o *RemoteOptions) *remote {
@@ -1136,9 +1170,11 @@ type txn struct {
 	undo []func() []string
 	// parent is the commit the change started from (a remote space).
 	parent string
-	// assets are uploads that go to the attachment repository before the
-	// change is committed (attachments.go).
+	// assets are uploads that go to where the attachments are kept before the
+	// change is committed, and wrote says that the change has written or
+	// journaled something of the space (pushAssets).
 	assets []pendingAsset
+	wrote  bool
 	// txs are the journal transactions of the change: an undo gives them up.
 	txs []uint64
 	// writes are the transactions of journalFiles (see endWrites).
@@ -1170,11 +1206,15 @@ func (t *txn) runUndo() {
 }
 
 // record journals what the change is about to do, as the change of its author.
-func (t *txn) record(recs ...jrec) error { return t.s.cm.Record(t.by, recs...) }
+func (t *txn) record(recs ...jrec) error {
+	t.wrote = true
+	return t.s.cm.Record(t.by, recs...)
+}
 
 // prepareBuild journals a transaction put together file by file
 // (committer.PrepareBuild) as one of the change.
 func (t *txn) prepareBuild(b *txBuild) (uint64, error) {
+	t.wrote = true
 	for _, f := range b.files() {
 		if err := t.s.serversOwn(f.Path); err != nil {
 			b.discard()
@@ -1320,6 +1360,7 @@ func (s *Space) removeFileIn(tx *txn, rel string) error {
 // prepare journals the files the change is about to write as one transaction
 // (committer.Prepare). journaled is false only for a space with no journal.
 func (t *txn) prepare(files []txFile) (tx uint64, journaled bool, err error) {
+	t.wrote = true
 	for _, f := range files {
 		if err := t.s.serversOwn(f.path); err != nil {
 			return 0, false, err
@@ -1337,6 +1378,7 @@ func (t *txn) prepare(files []txFile) (tx uint64, journaled bool, err error) {
 }
 
 func (t *txn) touch(paths ...string) {
+	t.wrote = true
 	if !t.remote {
 		t.s.cm.Touch(t.by, paths...)
 		return
@@ -1381,14 +1423,19 @@ func mutate[T any](s *Space, by Author, op func(*txn) (T, error)) (T, error) {
 // Everything up to that point, and the push, runs under the space's own
 // context.
 func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T, error)) (T, error) {
+	return mutateGated(rctx, s, s.gate, by, op)
+}
+
+// mutateGated is mutateIn for a change that asks gate, nil for none.
+func mutateGated[T any](rctx context.Context, s *Space, gate func() error, by Author, op func(*txn) (T, error)) (T, error) {
 	var zero T
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return zero, ErrClosed
 	}
-	if s.gate != nil {
-		if err := s.gate(); err != nil {
+	if gate != nil {
+		if err := gate(); err != nil {
 			return zero, err
 		}
 	}
@@ -2133,6 +2180,9 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 	if err != nil {
 		return fail(err)
 	}
+	if !has && o.Again != "" {
+		return ErrDiverged
+	}
 	if !has {
 		// A new, empty repository: the space's history goes there.
 		if repo.Head(ctx) == "" {
@@ -2178,6 +2228,10 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 			return nil
 		}
 		switch {
+		case o.Again != "":
+			if err := s.beginAgainLocked(ctx, repo, prev, o, oldHead, tip); err != nil {
+				return fail(err)
+			}
 		case ahead == 0 && behind == 0:
 		case ahead == 0: // the remote contains the space: move it forward
 			if err := prefetch(); err != nil {
@@ -2227,11 +2281,80 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 	if prev != nil {
 		s.stopPusherLocked(prev)
 	}
+	if o.Again != "" {
+		s.wholeAgain(ctx, repo)
+	}
 	s.rem.Store(nr)
 	s.enterPartial(ctx, nr)
 	s.startPusher(nr)
 	ok = true
 	return nil
+}
+
+// beginAgainLocked moves the space to the new history that begins with o.Again,
+// which the remote's branch is at (tip). The files stay as they are: a version
+// that is not that of the commit is committed on top of it and pushed. prev is
+// the remote followed until now, nil for none.
+func (s *Space) beginAgainLocked(ctx context.Context, repo gitstore.Repository, prev *remote, o RemoteOptions, head, tip string) error {
+	ps, ok := gitstore.Partial(repo)
+	if !ok {
+		return errors.New("the repository backend cannot start a history again")
+	}
+	if tip != o.Again {
+		return ErrDiverged
+	}
+	to, tree := tip, ps.TreeOf(ctx, head)
+	if tree == "" {
+		return errors.New("the space has no version to start again from")
+	}
+	if ps.TreeOf(ctx, tip) != tree {
+		author, committer := s.cm.git.identities(Author{})
+		var err error
+		if to, err = ps.CommitTreeOn(ctx, tree, tip, "Changes made meanwhile", author, committer); err != nil {
+			return err
+		}
+	}
+	if prev != nil { // the reset asks nobody
+		if err := s.unchangedLocked(prev); err != nil {
+			return err
+		}
+	}
+	changes, err := s.moveFiles(ctx, repo, head, to, true, func(ctx context.Context) error { return repo.ResetHard(ctx, to) })
+	if err != nil {
+		return err
+	}
+	s.applyChanges(ctx, changes, nil)
+	if to != tip {
+		if o.OnAgain != nil {
+			if err := o.OnAgain(to); err != nil {
+				return err
+			}
+		}
+		if err := repo.Push(ctx, o.Branch); err != nil {
+			return err
+		}
+		if err := repo.Fetch(ctx, o.Branch, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// wholeAgain makes a clone that began a new history an ordinary one: nothing of
+// that history is missing. It stays partial when a commit that was kept aside
+// still lacks something. Only once the old history is given up for good.
+func (s *Space) wholeAgain(ctx context.Context, repo gitstore.Repository) {
+	ps, ok := gitstore.Partial(repo)
+	if !ok || !ps.IsPartial(ctx) {
+		return
+	}
+	ids, err := ps.MissingAll(ctx)
+	if err == nil && len(ids) == 0 {
+		err = ps.LeavePartial(ctx)
+	}
+	if err != nil {
+		s.log.Warn("a clone that began a new history stays partial", "error", err)
+	}
 }
 
 // pristineLocked reports that nothing has ever been made in the space: no

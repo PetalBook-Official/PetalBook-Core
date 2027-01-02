@@ -14,7 +14,7 @@ import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEditor } from '@tiptap/react'
 import { toast } from 'sonner'
-import { api, isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
+import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
 import { isRestoring } from '@/lib/navPlaces'
@@ -41,7 +41,7 @@ import {
   useTree,
   useUrls,
 } from '@/api/hooks'
-import type { Page, PageMeta } from '@/api/types'
+import type { MergeAttribution, Page, PageMeta } from '@/api/types'
 import type { VersionContent } from '@/diff'
 import { docToMarkdown, markdownToDoc, type DocJSON } from '@/markdown'
 import { planRestore, planReturn, type Content, type RestorePlan, type UnreadPlan } from '@/editor/draftRestore'
@@ -65,15 +65,16 @@ import {
   fieldsOf,
   othersOf,
   SaveController,
+  storePace,
   sameData,
   waitForSaves,
   type ConflictInfo,
   type Fields,
-  type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import { actingPersonId } from '@/lib/currentPerson'
 import { tenantOfClient } from '@/lib/tenantClient'
+import { useNewerText } from '@/lib/newerPage'
 import { noteFiled } from '@/lib/ownTexts'
 import { holdPage, isHere, isKept, keepsAnswersOf, onSides, sideOf } from '@/lib/deviceSides'
 import { loadMode, saveMode, type EditMode } from '@/source/editMode'
@@ -103,7 +104,9 @@ import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { remindersChanged, remindsHere } from '@/lib/reminders'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
-import { UnderBar } from '@/components/editor/UnderBar'
+import { Notice } from '@/components/layout/Notice'
+import { GuestTextsNotice } from '@/components/guests/GuestTextsNotice'
+import { History, TriangleAlert } from 'lucide-react'
 import { TopBar } from '@/components/layout/TopBar'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
 import { FOLD, hideFrom } from '@/components/layout/topBarFold'
@@ -145,6 +148,7 @@ import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { PageActions } from '@/components/editor/PageActions'
 import { coverKey, headKey, TitleRow } from '@/components/editor/PageHead'
 import { useFileOps } from '@/components/files/FileOps'
+import { copyInput } from '@/editor/copyPage'
 import { PageText } from '@/components/editor/PageText'
 import { PANEL_WAITING, PropertyPanel } from '@/components/editor/propertyPanelPart'
 import { fieldsKey, subtitleKey, textKey } from '@/components/editor/stillPage'
@@ -158,8 +162,13 @@ import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { useTypeRule } from '@/lib/refusedTypes'
 import { failureText } from '@/lib/failure'
 import { readAhead } from '@/lib/staleChunk'
-import { inShell } from '@/lib/shell'
+import { inShell, sharesPdf } from '@/lib/shell'
+import { byLinkOnly, seesHistory } from '@/lib/permissions'
+import { pageAttachments, sendsFiles } from '@/lib/sendOut'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
+import { attachmentsRefused, sayAttachmentsRefused } from '@/lib/storageErrors'
+import { useOpenSettings } from '@/components/settings/useSettings'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
@@ -168,6 +177,7 @@ import { onPageSaved } from '@/lib/pageEvents'
 import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
 import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
+import { FORMAT_KEY, isNewerFormat } from '@/lib/pageFormat'
 import { LostAccess } from '@/components/sharing/lostAccess'
 import { LostBar } from '@/components/sharing/LostBar'
 import { useCanShare } from '@/components/sharing/ShareButton'
@@ -234,6 +244,28 @@ const underPane: Under = (bar) => ({ box: bar.parentElement, window: false })
 const underPanel: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: false })
 const underPage: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: true })
 
+// A page that a newer version made is shown as it is, whatever text of the person's there is besides.
+function besideNewer(file: Page, plan: RestorePlan): { restore: RestorePlan; own: Content | null } {
+  const { draft: _draft, ...bare } = file
+  void _draft
+  const { seed } = planRestore(bare, null, docToMarkdown, (md) => md)
+  return {
+    restore: { kind: 'file', dropLocal: 'dropLocal' in plan && plan.dropLocal, seed },
+    own: plan.kind === 'file' ? null : plan.content,
+  }
+}
+
+// A text of the person's as a page of its own, to be copied: the header with what they wrote in it, and the body.
+function wholeText(page: Page, fields: Fields, body: string): string {
+  const {
+    id: _id,
+    [FORMAT_KEY]: _format,
+    ...meta
+  } = buildSave(page, { ...fields, body: undefined }, () => page.body)?.meta ?? page.meta
+  void [_id, _format]
+  return composeFile(headerText(meta), body)
+}
+
 // One page being edited: its draft, its saves, and everything shown of it. It runs as the full page (`frame` of kind
 // 'page') or in a side peek beside a listing ('peek'), where it is rich text only, leaves the window's title and the
 // focus alone, and hands whatever would leave the page (a link, the history, a delete) to the panel.
@@ -244,6 +276,7 @@ export function EditorSession({
   unread,
   onRead,
   onRefused,
+  onNewer,
   frame,
   tap,
 }: {
@@ -255,6 +288,8 @@ export function EditorSession({
   // That page has been read since; or it was refused, and nobody had typed on it.
   onRead?: () => void
   onRefused?: () => void
+  // Whether a newer version made the page, as it is by now.
+  onNewer: (newer: boolean) => void
   frame: EditorFrame
   // A tap into the text of the page while it slid in.
   tap?: StillTap
@@ -263,6 +298,8 @@ export function EditorSession({
   const inPeek = peek !== null
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const openSettings = useOpenSettings()
+  const storagePage = useReachable()(STORAGE_BUDGET_PATH)
   const location = useLocation()
   const urls = useUrls()
   const client: SpaceApi = useSpaceApiOf(space)
@@ -297,33 +334,27 @@ export function EditorSession({
   // Somebody who can only read the space, and whom the page itself lets edit: its text, and its title where that is given
   // (docs/api.md, "Editing in the space"). The rest of the header is as for a reader.
   const [byPage] = useState(() => (canWrite ? undefined : initial.pageAccess))
-  const write = canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable))
-  // Saving a version is refused while the space is read only over a quota; drafts are not.
-  const versions = canWrite || !!byPage
-  const readOnly = !write
-  const headerFixed = readOnly || !!byPage
-  const readOnlyRef = useRef(readOnly)
-  const versionsRef = useRef(versions)
-  useEffect(() => {
-    readOnlyRef.current = readOnly
-    versionsRef.current = versions
-  })
+  const mayWrite = canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable))
   // What this browser kept is the text of someone who could write; it is not offered back.
-  const [{ local, others }] = useState(() => (write ? draftsToOpen(ref) : { local: null, others: [] }))
-  const [{ restore, unreadable }] = useState(
-    (): { restore: RestorePlan | UnreadPlan; unreadable: StoredDraft | null } => {
+  const [{ local, others }] = useState(() => (mayWrite ? draftsToOpen(ref) : { local: null, others: [] }))
+  // `own`: the person's text that is not in a page that a newer version made. The page is shown, and that is offered beside it.
+  const [{ restore, unreadable, own }] = useState(
+    (): { restore: RestorePlan | UnreadPlan; unreadable: StoredDraft | null; own?: Content | null } => {
       if (unread) return { restore: planUnread(unread), unreadable: null }
       const plan = (draft: StoredDraft | null) =>
-        planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+        planRestore(mayWrite ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
       try {
+        if (isNewerFormat(initial)) return { ...besideNewer(file, plan(local)), unreadable: null }
         return { restore: plan(local), unreadable: null }
       } catch (e) {
         if (!local) throw e
         // A draft with a body this version cannot read: the page opens as if there were none.
+        if (isNewerFormat(initial)) return { ...besideNewer(file, plan(null)), unreadable: local }
         return { restore: plan(null), unreadable: local }
       }
     },
   )
+  const [ownText, setOwnText] = useState(own ?? null)
   const content: Content | null = restore.kind === 'file' ? null : restore.content
   const [fields, setFields] = useState<Fields>(() => (content ? content.fields : fieldsOf(initial.meta)))
   // What has been typed, readable when a request runs (see LiveDraft).
@@ -331,14 +362,18 @@ export function EditorSession({
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
-  // The Share dialog, and the space as it is shared: not in a peek, which has the bar of a side panel.
+  // The Share dialog, and the space as it is shared. The button of the bar is an account's, and not in a peek, which has
+  // the bar of a side panel; the page's menu has "Share…" wherever the space is the person's.
   const [shareOpen, setShareOpen] = useState(false)
   const shared = useActiveSpace().spaces.find((s) => s.id === space)
   const lost = useContext(LostAccess)
-  const canShare = useCanShare() && !peek && !!shared && !lost
+  // Who only reads a space by its link is not shown what was taken out of a page before.
+  const history = !lost && seesHistory(shared)
+  // By the link alone the dialog has only the copy of the page: nothing to open where no copy may be made.
+  const sharable = !!shared && !lost && !(byLinkOnly(shared) && shared.canExport === false)
+  const canShare = useCanShare() && !peek && sharable
   // The reminder picker of the page: opened by the bell of the bar, the page's menu and the reminder line.
   const [remindOpen, setRemindOpen] = useState(false)
-  const remindBell = useRef<HTMLButtonElement>(null)
   const remindAvailable = useTodosAvailable() && remindsHere() && !peek
   const [deleteOpen, setDeleteOpen] = useState(false)
   // The full page opens with its history when it was asked for from a peek ("History" there opens the full page).
@@ -358,7 +393,7 @@ export function EditorSession({
     )
   }, [location, navigate])
   // In a peek the history is the full page's: there is no room for it in the panel.
-  const openHistory = () => (peek ? peek.onExpand({ openHistory: true }) : setHistoryOpen(true))
+  const openHistory = history ? () => (peek ? peek.onExpand({ openHistory: true }) : setHistoryOpen(true)) : undefined
   const subtitleRef = useRef<HTMLTextAreaElement>(null)
   const phone = useIsMobile()
   // What the bar of a phone watches to name the page (BarPageTitle): the big title, and the tools stuck under the bar.
@@ -374,8 +409,7 @@ export function EditorSession({
   // Called when another tab or device changed the server's copy and this one has
   // nothing unsaved.
   const [reload] = useState(() => new LateBound<[Page]>())
-  const [mergeShown] = useState(() => new LateBound<[Merge]>())
-  const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
+  const [mergeShown] = useState(() => new LateBound<[MergeAttribution | undefined]>())
   const [wasRead] = useState(() => new LateBound<[Page, RestorePlan, boolean]>())
   const [refused] = useState(() => new LateBound<[]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
@@ -398,6 +432,8 @@ export function EditorSession({
         draft: initial.draft,
         seed: restore.seed,
         draftToken: restore.kind === 'file' ? undefined : restore.token,
+        // Who writes by the space's link is told how long to wait between two stores.
+        ...(shared?.storeAfter ? storePace(shared.storeAfter) : {}),
         unread: unread && {
           error: unread.error,
           copy: unread.copy,
@@ -414,7 +450,6 @@ export function EditorSession({
         },
         onExternalChange: reload.call,
         onMerge: mergeShown.call,
-        onSavedOn: savedOnMerge.call,
         reachable: () => connection.state() !== 'away' || sideOf(space, initial.id) === 'device',
         read: live.read,
         api: {
@@ -463,6 +498,21 @@ export function EditorSession({
     return () => void setTimeout(() => void waitForSaves(space, initial.id).finally(release))
   }, [space, initial, unread])
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  // A newer version made the page: it is only read here (lib/pageFormat), and its file can be moved and deleted. It can
+  // become one while it is open.
+  const { newer } = controller
+  useLayoutEffect(() => onNewer(newer), [onNewer, newer])
+  const write = !newer && mayWrite
+  // Saving a version is refused while the space is read only over a quota; drafts are not.
+  const versions = !newer && (canWrite || !!byPage)
+  const readOnly = !write
+  const headerFixed = readOnly || !!byPage
+  const readOnlyRef = useRef(readOnly)
+  const versionsRef = useRef(versions)
+  useEffect(() => {
+    readOnlyRef.current = readOnly
+    versionsRef.current = versions
+  })
   const onDevice = useSyncExternalStore(onSides, () => sideOf(space, initial.id) === 'device')
   // Left, what was kept of the page is older than what was written here: kept is what the file has, once it has it all.
   useEffect(
@@ -549,13 +599,17 @@ export function EditorSession({
         onTypesRefused: types.onTypesRefused,
         upload: (file, name) => client.uploadAsset(initial.id, file, name),
         getOriginal: getUploadOriginal,
-        notify: (message, error) =>
+        notify: (message, error) => {
+          // Attachments past their day, the text is not: one sentence, and the way to connect.
+          const connect = manage && attachmentsRefused(error)
+          if (connect) return sayAttachmentsRefused(() => void openSettings('sync', space))
           void toast.error(
             message,
-            isStorageCause(error)
-              ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(STORAGE_BUDGET_PATH) } }
+            isStorageCause(error) && storagePage
+              ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(storagePage) } }
               : undefined,
-          ),
+          )
+        },
         beforeInsert: settleRich.call,
         afterInsert: uploadLanded.call,
       },
@@ -1040,7 +1094,9 @@ export function EditorSession({
     }
     reload.bind((fresh) => {
       const parked = park()
-      const plan = planRestore(fresh, null, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+      const found = planRestore(fresh, null, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+      const { restore: plan, own = null } = isNewerFormat(fresh) ? besideNewer(fresh, found) : { restore: found }
+      setOwnText(own)
       if (plan.kind === 'file') showContent(fieldsOf(fresh.meta), fresh.body)
       else {
         showContent(plan.content.fields, plan.content.markdown ?? fresh.body)
@@ -1311,30 +1367,15 @@ export function EditorSession({
     trying,
     ask,
   } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
-  const [mergeReads] = useState(() => ({
-    history: (limit: number) => client.history(initial.id, { limit }),
-    spaces: () => api.spaces(),
-    session: () => api.session(),
-  }))
   const saidAway = useSaidAway()
   // Not over the text while the top bar is away: it is said when the bar is back.
-  const {
-    show: showMerge,
-    savedOn,
-    ...merged
-  } = useMergeNews(
+  const { show: showMerge, ...merged } = useMergeNews(
     low || saidAway || sv.broken || shownSave.state === 'error' || shownSave.state === 'conflict',
-    space,
-    mergeReads,
   )
   useEffect(() => {
     mergeShown.bind(showMerge)
-    savedOnMerge.bind(savedOn)
-    return () => {
-      mergeShown.bind(null)
-      savedOnMerge.bind(null)
-    }
-  }, [mergeShown, showMerge, savedOnMerge, savedOn])
+    return () => mergeShown.bind(null)
+  }, [mergeShown, showMerge])
   const saveState = {
     snapshot: shownSave,
     draftSafe: !controller.hasUnsaved(),
@@ -1346,6 +1387,16 @@ export function EditorSession({
     trying,
     merge: merged.news,
   }
+  // The person's text that a page of a newer version is without: what is on screen where it became one under their hands.
+  const typedHere = controller.hasUnsaved() || snapshot.state === 'error' || snapshot.state === 'conflict'
+  const ownNow = !newer
+    ? null
+    : typedHere
+      ? () => wholeText(page, fields, readMarkdown())
+      : ownText &&
+        (() => wholeText(page, ownText.fields, ownText.doc ? docToMarkdown(ownText.doc) : (ownText.markdown ?? '')))
+  // (The row at the top offers it: components/OfflineBar.)
+  useNewerText(lost ? null : ownNow || null)
   const saveIcon = readOnly ? null : (
     <SaveIndicator
       {...saveState}
@@ -1404,12 +1455,12 @@ export function EditorSession({
               <PageActions
                 id={page.id}
                 readOnly={readOnly}
+                why={newer ? t.permissions.newerFormat : undefined}
                 versions={versions}
                 over={historyOpen}
                 bell={
                   remindAvailable && (
                     <ReminderBell
-                      ref={remindBell}
                       onOpen={() => setRemindOpen(true)}
                       className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
                     />
@@ -1434,12 +1485,11 @@ export function EditorSession({
                     created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
                     readOnly={headerFixed || !versions}
                     canErase={erase}
+                    canMove={newer ? canWrite : undefined}
                     canSave={canSave}
                     backlinksOpen={backlinksOpen}
                     peek={peek}
                     readText={readBodyText}
-                    readMarkdown={readMarkdown}
-                    pageTitle={fields.title.trim()}
                     cover={coverAddress !== ''}
                     onCover={openCover}
                     onRemoveCover={removeCover}
@@ -1448,8 +1498,9 @@ export function EditorSession({
                     onHistory={openHistory}
                     onBacklinks={peek ? undefined : toggleBacklinks}
                     onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
-                    onShare={canShare ? () => setShareOpen(true) : undefined}
+                    onShare={sharable ? () => setShareOpen(true) : undefined}
                     onSave={() => void controller.commit()}
+                    onCopy={() => void ops?.copyPage(copyInput(page.folder, fields, page.meta, readMarkdown()))}
                     onMove={() => setMoveOpen(true)}
                     onDelete={() => setDeleteOpen(true)}
                   />
@@ -1479,10 +1530,7 @@ export function EditorSession({
             </>
           )}
         </TopBar>
-        <UnderBar />
-        <Reveal edge open={lost} className="shrink-0">
-          {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
-        </Reveal>
+        <LostBar open={lost} text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />
 
         {/* On a wide screen the backlinks stand to the right of the page and make room for themselves. */}
         <div
@@ -1525,42 +1573,44 @@ export function EditorSession({
             data-full-height={!peek && !historyOpen && mode !== 'rich' ? '' : undefined}
             inert={historyOpen}
           >
-            <Reveal edge open={mode !== 'rich' && !!sv.problem} className="shrink-0">
-              {sv.problem && (
-                <div role="alert" className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm">
-                  <span className="font-medium text-destructive">
-                    {t.fmt.labeled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}
-                  </span>
-                  {sv.problem.code === 'bad_yaml' && (
-                    <span className="ml-2 font-mono text-xs text-muted-foreground">{sv.problem.message}</span>
-                  )}
-                  <span className="ml-2 text-muted-foreground">{t.modes.problemHelp}</span>
-                  <button type="button" className="ml-2 underline underline-offset-4" onClick={sv.discardBroken}>
-                    {t.modes.discardBroken}
-                  </button>
-                </div>
-              )}
-            </Reveal>
-            <Reveal edge open={staleRaw} className="shrink-0">
-              <div role="status" className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
-                <span>{t.modes.staleRaw}</span>
-                {/* Source text is finished in the source view, which only the full page has. */}
-                {peek ? (
-                  <button type="button" className="ml-2 underline underline-offset-4" onClick={() => peek.onExpand()}>
-                    {t.peek.openFull}
-                  </button>
-                ) : (
+            {canWrite && !peek && shared && <GuestTextsNotice space={shared} page={initial.id} open={!historyOpen} />}
+            <Notice
+              open={mode !== 'rich' && !!sv.problem && !historyOpen}
+              placed={false}
+              kind="source-problem"
+              tone="readonly"
+              role="alert"
+              slot="source-problem"
+              icon={<TriangleAlert />}
+              title={sv.problem?.code === 'bad_yaml' ? sv.problem.message : undefined}
+              text={
+                sv.problem && (
                   <>
-                    <button type="button" className="ml-2 underline underline-offset-4" onClick={resumeRaw}>
-                      {t.modes.staleRawResume}
-                    </button>
-                    <button type="button" className="ml-2 underline underline-offset-4" onClick={dropRaw}>
-                      {t.modes.staleRawDrop}
-                    </button>
+                    {t.fmt.labeled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}{' '}
+                    {t.modes.problemHelp}
                   </>
-                )}
-              </div>
-            </Reveal>
+                )
+              }
+              actions={[{ label: t.modes.discardBroken, onClick: sv.discardBroken }]}
+            />
+            <Notice
+              open={staleRaw && !historyOpen}
+              placed={false}
+              kind="stale-source"
+              tone="warning"
+              slot="stale-source"
+              icon={<History />}
+              text={t.modes.staleRaw}
+              // Source text is finished in the source view, which only the full page has.
+              actions={
+                peek
+                  ? [{ label: t.peek.openFull, onClick: () => peek.onExpand() }]
+                  : [
+                      { label: t.modes.staleRawResume, onClick: resumeRaw },
+                      { label: t.modes.staleRawDrop, onClick: dropRaw },
+                    ]
+              }
+            />
             <div
               ref={splitGrid}
               style={mode === 'split' ? ({ '--split': splitRatio } as CSSProperties) : undefined}
@@ -1731,12 +1781,6 @@ export function EditorSession({
                         values={propValues}
                         open={remindOpen}
                         onOpenChange={setRemindOpen}
-                        anchor={() => {
-                          // The bell when the bar shows it, else the page's menu button it was folded into.
-                          const bell = remindBell.current
-                          if (bell && bell.getClientRects().length > 0) return bell
-                          return document.querySelector<HTMLElement>(`button[aria-label="${t.editor.more}"]`)
-                        }}
                       />
                     )}
                   </div>
@@ -1744,7 +1788,7 @@ export function EditorSession({
                     <>
                       {/* What Tiptap floats over the text (the bubble over a selection, a link's and an image's popover)
                           is a child of this box: placed in it, it scrolls with the text whatever it is that scrolls. */}
-                      <div data-stands="same" data-same={textKey(initial)}>
+                      <div data-stands="same" data-same={textKey(initial)} className="relative">
                         <PageText editor={editor} className="relative" />
                       </div>
                       {!readOnly && (
@@ -1781,7 +1825,7 @@ export function EditorSession({
           ref={setBarSlot}
           data-bar-slot
           data-ahead={(barAhead && !keyboardBar) || undefined}
-          className="shrink-0 empty:hidden data-ahead:invisible data-ahead:h-0 data-ahead:overflow-clip data-ahead:[--view-under:0px] group-data-[moving]/shell:relative group-data-[moving]/shell:z-40"
+          className="shrink-0 empty:hidden data-ahead:invisible data-ahead:h-0 data-ahead:overflow-clip data-ahead:[--view-under:0px] group-data-[moving]/shell:z-40"
         />
       </div>
 
@@ -1803,15 +1847,25 @@ export function EditorSession({
       <LeaveQuestion asks={losesText(controller)} lost={losing} leaves={leaves} agreed={agreed} />
       {conflict && (
         <ConflictDialog
-          open={conflictOpen}
+          open={conflictOpen && !newer}
           onOpenChange={setConflictOpen}
           info={conflict}
           onKeepMine={keepMine}
           onUseTheirs={useTheirs}
         />
       )}
-      {canShare && shared && (
+      {shared && !lost && (
         <PageShareDialog
+          copy={() => ({
+            space,
+            page: initial.id,
+            title: fields.title.trim(),
+            readMarkdown,
+            unsaved: canSave,
+            files: sendsFiles() ? pageAttachments(readMarkdown(), space, page.folder) : [],
+            sheetPdf: sharesPdf() && !peek,
+            onPrint: () => void navigate(urls.print(page.id)),
+          })}
           open={shareOpen}
           onOpenChange={setShareOpen}
           space={shared}

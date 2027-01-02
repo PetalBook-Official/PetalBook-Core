@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"petalbook.app/core/client/localapi"
 )
@@ -26,6 +27,10 @@ const prefix = "/device"
 // is the server's business, not the device's, and the engine has nothing that
 // a browser would have to ask about again.
 var passed = []string{"Accept", "Accept-Language", "Range", "If-Range", "Content-Type", localapi.RequestHeader}
+
+// lastWord is how long a request that ends by itself when the engine closes may
+// still answer and be read.
+const lastWord = time.Second
 
 // Request is a request of the web app.
 type Request struct {
@@ -111,7 +116,14 @@ func (d *desk) handle(ctx context.Context, r Request) (*Response, error) {
 		cancel()
 		return nil, ErrClosed
 	}
-	un := context.AfterFunc(d.stop, cancel)
+	un := context.AfterFunc(d.stop, func() {
+		// A delete of what another account left says what it freed (storage.go).
+		if r.Method == http.MethodDelete && strings.HasPrefix(u.Path, prefix+"/api/storage/others/") {
+			time.AfterFunc(lastWord, cancel)
+			return
+		}
+		cancel()
+	})
 	in, out := io.Pipe()
 	// A reader that is gone, or an end of ctx, lets the handler go.
 	context.AfterFunc(ctx, func() { out.CloseWithError(context.Cause(ctx)) })

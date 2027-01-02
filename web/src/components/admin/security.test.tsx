@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act } from 'react'
 import { Route, Routes } from 'react-router'
-import { keys } from '@/api/hooks'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { ta } from '@/i18n/admin'
@@ -12,7 +10,6 @@ import { tsg } from '@/i18n/setup'
 import { tg } from '@/i18n/groups'
 import {
   byLabel,
-  byText,
   click,
   installDomShims,
   locationText,
@@ -28,9 +25,8 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { makeProvider } from '@/api/fixtures/data/admin'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { ProviderInput, AuthProvider, SecurityNotice } from '@/api/types'
-import { addPerson, addProvider, setSite } from '@/testing/adminScene'
-import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
-import { tt } from '@/i18n/tenants'
+import { addProvider, setSite } from '@/testing/adminScene'
+import { openLine, pressSave, saveBar } from '@/testing/settingsPage'
 import { ssoErrorMessage } from '@/pages/auth/LoginPage'
 import { AdminGate } from './AdminGate'
 import { buildSteps, draftOf } from './securityDraft'
@@ -54,11 +50,12 @@ const routes = (
     </Routes>
   </SidebarProvider>
 )
+const line = (name: string) => q(`[data-setting-id="security:${name}"]`)!
+const openOne = (name: string) => openLine(`security:${name}`)
 const text = () => document.body.textContent ?? ''
 const q = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)
 const buttonWith = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === label)
-const section = (id: string) => q(`section[aria-labelledby="${id}"]`)!
 const dialog = () => q('[role="alertdialog"], [role="dialog"]')!
 const calls = (method: string, url: string) => m!.requests.filter((r) => r.method === method && r.url.startsWith(url))
 
@@ -99,19 +96,6 @@ const sceneOf = (o: Scene) => (d: FixtureData) => {
   o.data?.(d)
 }
 
-async function open(o: Scene = {}) {
-  m = await mount(routes, {
-    entries: (fx) => {
-      o.setup?.(fx)
-      return ['/admin/security']
-    },
-    signIn: true,
-    delay: o.delay,
-    fixtures: { mode: 'accounts', data: sceneOf(o) },
-  })
-  // (The first one loads the whole administration.)
-  await settle(() => q('[data-slot="security-form"]') !== null, 'the security form', 750)
-}
 // The providers and the audit log are pages of their own.
 async function openAt(path: string, o: Scene = {}) {
   m = await mount(routes, {
@@ -134,110 +118,27 @@ const writes = () =>
       r.url.startsWith(SETTING) ? JSON.parse(r.body!).value : JSON.parse(r.body!).captcha,
     ])
 
-describe('the draft of the form', () => {
-  const server: SecuritySettings = {
-    login: { mode: 'dual', effectiveMode: 'dual', ssoOnly: false, ssoOnlyInEffect: false, ssoAvailable: true },
-    passkeys: { enabled: true, available: true, requireRoles: [], required: 0, requiredWithout: 0 },
-    captcha: {
-      provider: 'image',
-      siteKey: '',
-      hasSecret: false,
-      contexts: {
-        login: { on: false, when: 'after_failures', failures: 3 },
-        invite: { on: false, when: 'after_failures', failures: 3 },
-        setup: { on: false, when: 'after_failures', failures: 3 },
-        forgot: { on: false, when: 'after_failures', failures: 3 },
-        register: { on: false, when: 'after_failures', failures: 3 },
-      },
-    },
-    lockout: { enabled: false, minutes: 15, scope: 'ip_account' },
-    limits: { perMinute: 10, maxFailures: 10, windowMinutes: 15, sessionIdleDays: 30, sessionMaxDays: 90 },
-    passwordAdmins: 1,
-    notices: [],
-  }
-  it('makes no writes when nothing changed, and one per setting that changed otherwise', () => {
-    expect(buildSteps(server, draftOf(server))).toEqual([])
-    const d = draftOf(server)
-    d.mode = 'sso_first'
-    d.contexts.login.on = true
-    d.lockMinutes = '30'
-    d.limits.perMinute = '20'
-    expect(buildSteps(server, d)).toEqual([
-      { key: 'signin.mode', value: 'sso_first' },
-      { key: 'captcha.contexts', value: { login: { on: true } } },
-      { key: 'signin.lockout.minutes', value: 30 },
-      { key: 'signin.perMinute', value: 20 },
-    ])
-  })
-  it('sends the captcha keys only when they were touched: a new secret, or "" to clear', () => {
-    const third: SecuritySettings = { ...server, captcha: { ...server.captcha, provider: 'turnstile', siteKey: 'k' } }
-    const d = draftOf(third)
-    expect(buildSteps(third, d)).toEqual([])
-    d.secret = ''
-    expect(buildSteps(third, d)).toEqual([{ credentials: { secret: '' } }])
-    d.secret = 'new'
-    d.siteKey = 'k2'
-    expect(buildSteps(third, d)).toEqual([{ credentials: { siteKey: 'k2', secret: 'new' } }])
-  })
-  it('turns the roles choice into the lists the server takes, switching passkeys on before requiring and off after lifting', () => {
-    const d = draftOf(server)
-    d.pkRoles = 'admins'
-    expect(buildSteps(server, d)).toEqual([{ key: 'signin.passkeyRoles', value: ['admin'] }])
-    d.pkRoles = 'everyone'
-    expect(buildSteps(server, d)).toEqual([{ key: 'signin.passkeyRoles', value: ['admin', 'member'] }])
-    const off = draftOf(server)
-    off.pkEnabled = false
-    off.pkRoles = 'none'
-    const required: SecuritySettings = { ...server, passkeys: { ...server.passkeys, requireRoles: ['admin'] } }
-    expect(buildSteps(required, off)).toEqual([
-      { key: 'signin.passkeyRoles', value: [] },
-      { key: 'features.passkeys', value: false },
-    ])
-    const on: SecuritySettings = { ...server, passkeys: { ...server.passkeys, enabled: false } }
-    const back = draftOf(on)
-    back.pkEnabled = true
-    back.pkRoles = 'admins'
-    expect(buildSteps(on, back)).toEqual([
-      { key: 'features.passkeys', value: true },
-      { key: 'signin.passkeyRoles', value: ['admin'] },
-    ])
-  })
-  it('turns the contexts off before another provider takes over, then its keys, then the contexts that come on', () => {
-    const on: SecuritySettings = {
-      ...server,
+describe('the captcha service form', () => {
+  it('turns the contexts off before another provider takes over, then its keys, then the contexts as they were', () => {
+    const on = {
       captcha: {
-        ...server.captcha,
         provider: 'turnstile',
         siteKey: 'k',
         hasSecret: true,
-        contexts: { ...server.captcha.contexts, login: { on: true, when: 'always', failures: 3 } },
+        contexts: { login: { on: true, when: 'always', failures: 3 }, invite: { on: false } },
       },
-    }
+    } as unknown as SecuritySettings
     const d = draftOf(on)
+    expect(buildSteps(on, d)).toEqual([])
     d.provider = 'hcaptcha'
     d.siteKey = 'h'
     d.secret = 'hs'
+    on.captcha.contexts.setup = on.captcha.contexts.forgot = on.captcha.contexts.register = { on: false } as never
     expect(buildSteps(on, d)).toEqual([
       { key: 'captcha.contexts', value: { login: { on: false } } },
       { key: 'captcha.provider', value: 'hcaptcha' },
       { credentials: { siteKey: 'h', secret: 'hs' } },
       { key: 'captcha.contexts', value: { login: { on: true } } },
-    ])
-  })
-  it('raises the longer session lifetime first and lowers it last', () => {
-    const d = draftOf(server)
-    d.limits.sessionMaxDays = '120'
-    d.limits.sessionIdleDays = '100'
-    expect(buildSteps(server, d).map((x) => ('key' in x ? x.key : ''))).toEqual([
-      'sessions.maxDays',
-      'sessions.idleDays',
-    ])
-    const e = draftOf(server)
-    e.limits.sessionMaxDays = '40'
-    e.limits.sessionIdleDays = '20'
-    expect(buildSteps(server, e).map((x) => ('key' in x ? x.key : ''))).toEqual([
-      'sessions.idleDays',
-      'sessions.maxDays',
     ])
   })
 })
@@ -252,259 +153,83 @@ describe('the audit detail as key=value', () => {
   })
 })
 
-describe('the security page', () => {
-  it('is a section of the administration, after the daily text', async () => {
-    await open()
+describe('the captcha service page', () => {
+  const openCaptcha = async (o: Scene = {}) => {
+    await openAt('/admin/security/captcha', o)
+    await settle(() => q('[data-slot="security-form"]') !== null, 'the captcha form', 750)
+  }
+
+  it('is a tab of sign-in and security', async () => {
+    await openCaptcha()
     expect(document.querySelector('nav[aria-label="' + tc.nav + '"] [aria-current="page"]')?.textContent).toBe(
       tc.sections.security,
     )
+    expect(line('provider').textContent).toContain(tsec.captcha.imageShort)
   })
 
-  it('loads the settings into the form', async () => {
-    await open({ mode: 'sso_first', lockMinutes: 20, perMinute: 7, providers: [company] })
-    expect(q<HTMLSelectElement>('#security-mode')!.value).toBe('sso_first')
-    expect(q<HTMLInputElement>('#security-lock-minutes')!.value).toBe('20')
-    expect(q<HTMLInputElement>('#security-limit-perMinute')!.value).toBe('7')
-    expect(q('[data-slot="passkeys-required"]')!.textContent).toBe(tsec.passkeys.required(0, 0))
-    // The four modes are all offered.
-    expect([...q<HTMLSelectElement>('#security-mode')!.options].map((o) => o.value)).toEqual([
-      'dual',
-      'sso_first',
-      'sso_redirect',
-      'local_only',
-    ])
-  })
-
-  it('saves only what was changed, and shows what the server answered', async () => {
-    await open({ providers: [company] })
-    // Nothing changed: no bar, no Save of the form's own.
-    expect(saveBar()).toBeNull()
-    expect(buttonWith(tsec.save)).toBeUndefined()
-    await type(q<HTMLSelectElement>('#security-mode')!, 'sso_redirect')
-    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '12')
-    // The bar counts the parts changed (sign-in, limits), and each changed field is marked.
-    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
-    expect(q('#security-mode')!.closest('[data-slot="settings-row"]')!.hasAttribute('data-changed')).toBe(true)
-    expect(q('#security-lock-minutes')!.closest('[data-slot="settings-row"]')!.hasAttribute('data-changed')).toBe(false)
-    await pressSave()
-    await settle(() => writes().length === 2, 'the save')
-    expect(writes()).toEqual([
-      ['signin.mode', 'sso_redirect'],
-      ['signin.maxFailures', 12],
-    ])
-    await settle(() => saveBar() === null, 'saved')
-    expect(q<HTMLSelectElement>('#security-mode')!.value).toBe('sso_redirect')
-  })
-
-  it('disables the form while the page saves, so that nothing typed is lost', async () => {
-    await open({ delay: (method) => (method === 'PUT' ? 300 : 0) })
-    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '12')
-    await pressSave()
-    await settle(() => q<HTMLInputElement>('#security-limit-maxFailures')!.disabled, 'the field is disabled')
-    expect(q<HTMLSelectElement>('#security-mode')!.disabled).toBe(true)
-    await settle(() => saveBar() === null, 'saved')
-    expect(q<HTMLInputElement>('#security-limit-maxFailures')!.disabled).toBe(false)
-  })
-
-  it('is back to the server after a save whose numbers the server shows another way ("05" is 5)', async () => {
-    await open()
-    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '05')
-    await savePage()
-    await settle(() => writes().length === 1, 'the save')
-    expect(writes()).toEqual([['signin.maxFailures', 5]])
-    await settle(() => saveBar() === null, 'no change is left')
-    expect(q<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('5')
-    expect(document.querySelector('[data-changed]')).toBeNull()
-  })
-
-  it('after a partly refused save keeps the part that was refused and drops what went through', async () => {
-    await open({
-      setup: (fx) => fx.fail('PUT', '/api/admin/settings/sessions.idleDays', 400, { code: 'invalid', message: 'idle' }),
-    })
-    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '05')
-    await type(q<HTMLSelectElement>('#security-mode')!, 'sso_redirect')
-    await type(q<HTMLInputElement>('#security-limit-sessionIdleDays')!, '9999')
-    await savePage()
-    await settle(() => text().includes('idle'), 'the refusal')
-    // The sign-in part went through and is no longer a change; the limits part is kept as typed.
-    await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one part is left')
-    expect(q<HTMLInputElement>('#security-limit-sessionIdleDays')!.value).toBe('9999')
-    expect(q('#security-mode')!.closest('[data-slot="settings-row"]')!.hasAttribute('data-changed')).toBe(false)
-  })
-
-  it('Discard puts every field back, the secret too, and the bar goes', async () => {
-    await open({ captcha: { provider: 'turnstile', siteKey: 'site-1', hasSecret: true } })
-    await settle(() => q('[data-slot="secret-saved"]') !== null, 'the stored secret')
-    await type(q<HTMLSelectElement>('#security-mode')!, 'local_only')
-    await type(q<HTMLInputElement>('#security-sitekey')!, 'other')
-    await click(buttonWith(tsec.captcha.clear))
-    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
-    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
-    expect(saveBar()).toBeNull()
-    expect(q<HTMLSelectElement>('#security-mode')!.value).toBe('dual')
-    expect(q<HTMLInputElement>('#security-sitekey')!.value).toBe('site-1')
-    expect(q('[data-slot="secret-saved"]')).not.toBeNull()
-    expect(writes()).toEqual([])
-  })
-
-  it('shows a notice when no provider is enabled and the page differs from the choice', async () => {
-    await open({ mode: 'sso_redirect' })
-    const note = q('[data-slot="no-provider"]')!
-    expect(note.textContent).toContain(tsec.login.noProvider(tsec.login.modes.local_only.name))
-  })
-
-  it('local_admin_required: the refusal is in words, next to the sign-in settings, and nothing is saved', async () => {
-    // The only administrator has no password any more (a person whose account single sign-on made): the server refuses.
-    await open({
-      providers: [company],
-      setup: (fx) => fx.fail('PUT', '/api/admin/settings/signin.ssoOnly', 409, { code: 'local_admin_required' }),
-    })
-    await click(q('#security-ssoonly'))
-    await pressSave()
-    await settle(() => text().includes(tsec.errors.local_admin_required), 'the refusal')
-    expect(section('security-login').textContent).toContain(tsec.errors.local_admin_required)
-    expect(writes()).toEqual([['signin.ssoOnly', true]])
-    expect(m!.requests.filter((r) => r.method === 'GET' && r.url === '/api/admin/settings').length).toBeGreaterThan(0)
-  })
-
-  it('passkeys cannot be switched off while someone is required to have one', async () => {
-    // Someone is required to have one (this person has none yet): the server refuses to switch passkeys off.
-    await open({
-      data: (d) => void addPerson(d, 'carol', { passkeyRequired: true }),
+  it('a third-party service needs a site key and a secret; a refusal keeps what was typed, and the secret is write-only', async () => {
+    await openCaptcha({
       setup: (fx) =>
-        fx.fail('PUT', '/api/admin/settings/features.passkeys', 409, { code: 'passkey_requirement_unsatisfiable' }),
+        fx.fail('PUT', '/api/admin/settings/captcha.provider', 409, { code: 'captcha_needs_public_url' }, { times: 1 }),
     })
-    await click(q('#security-pk-enabled'))
-    await pressSave()
-    await settle(() => text().includes(tsec.errors.passkey_requirement_unsatisfiable), 'the refusal')
-  })
-
-  it('a third-party captcha needs a site key and a secret; each refusal keeps what was typed, and the secret is write-only', async () => {
-    // The server wants a site key before the contexts come on, then a secret (the last asked is the first registered).
-    await open({
-      setup: (fx) => {
-        fx.fail('PUT', '/api/admin/settings/captcha.contexts', 409, { code: 'captcha_secret_required' }, { times: 1 })
-        fx.fail('PUT', '/api/admin/settings/captcha.contexts', 409, { code: 'captcha_site_key_required' }, { times: 1 })
-      },
-    })
+    await openOne('provider')
     await type(q<HTMLSelectElement>('#security-captcha-provider')!, 'turnstile')
-    // A phone shows the fields of a place only while it asks for a captcha.
-    const when = () => q('[data-context="login"] select')!.parentElement!.className
-    expect(when()).toContain('phone:hidden')
-    await click(q('[data-context="login"] [role="switch"]'))
-    expect(when()).not.toContain('phone:hidden')
     await pressSave()
-    await settle(() => text().includes(tsec.errors.captcha_site_key_required), 'site key refusal')
-    // The provider was written before the refusal; the form is made again with what was typed.
-    expect(writes()).toEqual([
-      ['captcha.provider', 'turnstile'],
-      ['captcha.contexts', { login: { on: true } }],
-    ])
-    expect(section('security-captcha').textContent).toContain(tsec.errors.captcha_site_key_required)
+    await settle(() => text().includes(tsec.errors.captcha_needs_public_url), 'the refusal')
+    expect(line('provider').textContent).toContain(tsec.errors.captcha_needs_public_url)
     expect(q<HTMLSelectElement>('#security-captcha-provider')!.value).toBe('turnstile')
-    expect(q('[data-context="login"] [role="switch"]')!.getAttribute('aria-checked')).toBe('true')
+    await openOne('siteKey')
     await type(q<HTMLInputElement>('#security-sitekey')!, 'site-1')
-    await pressSave()
-    await settle(() => text().includes(tsec.errors.captcha_secret_required), 'secret refusal')
+    await openOne('secret')
     await type(q<HTMLInputElement>('#security-secret')!, 'secret-1')
     await pressSave()
+    await settle(() => saveBar() === null, 'saved')
+    await openOne('secret')
     await settle(() => q('[data-slot="secret-saved"]') !== null, 'the secret is saved')
-    expect(writes().at(-2)).toEqual(['credentials', { secret: 'secret-1' }])
+    expect(writes().at(-1)).toEqual(['credentials', { siteKey: 'site-1', secret: 'secret-1' }])
     // Never shown again.
     expect(document.body.innerHTML).not.toContain('secret-1')
-    // Clearing it with the contexts on is refused; it is sent as "".
-    const before = writes().length
-    await click(buttonWith(tsec.captcha.clear))
-    await pressSave()
-    await settle(() => writes().length === before + 1, 'the clearing')
-    expect(writes().at(-1)).toEqual(['credentials', { secret: '' }])
   })
 
-  it('changing the captcha provider away from the stored one clears its site key, and coming back restores it', async () => {
-    await open({ captcha: { provider: 'turnstile', siteKey: 'site-1', hasSecret: true } })
-    await settle(() => q<HTMLInputElement>('#security-sitekey')?.value === 'site-1', 'the stored site key')
+  it('another service clears the site key, and coming back restores it', async () => {
+    await openCaptcha({ captcha: { provider: 'turnstile', siteKey: 'site-1', hasSecret: true } })
+    expect(line('siteKey').textContent).toContain('site-1')
+    await openOne('provider')
     await type(q<HTMLSelectElement>('#security-captcha-provider')!, 'hcaptcha')
-    expect(q<HTMLInputElement>('#security-sitekey')!.value).toBe('')
+    expect(line('siteKey').textContent).toContain(tsec.notFilled)
+    await openOne('provider')
     await type(q<HTMLSelectElement>('#security-captcha-provider')!, 'turnstile')
-    expect(q<HTMLInputElement>('#security-sitekey')!.value).toBe('site-1')
+    expect(line('siteKey').textContent).toContain('site-1')
   })
 
   it('the site key and the secret are marked required, and a stored secret reads "saved · change"', async () => {
-    await open({ captcha: { provider: 'turnstile', siteKey: 'site-1', hasSecret: true } })
-    await settle(() => q('[data-slot="secret-saved"]') !== null, 'the stored secret')
-    const label = (id: string) => q(`label[for="${id}"]`)!
-    expect(label('security-sitekey').querySelector('[data-slot="required-mark"]')?.textContent).toBe('*')
+    await openCaptcha({ captcha: { provider: 'turnstile', siteKey: 'site-1', hasSecret: true } })
+    const mark = (name: string) => line(name).querySelector('[data-slot="required-mark"]')
+    expect(mark('siteKey')?.textContent).toBe('*')
+    expect(mark('secret')).not.toBeNull()
+    expect(mark('provider')).toBeNull()
+    await openOne('siteKey')
     expect(q('#security-sitekey')!.getAttribute('aria-required')).toBe('true')
-    expect(
-      q(
-        '[data-slot="settings-row"]:has(#security-secret), [data-slot="settings-row"]:has([data-slot="secret-saved"])',
-      )!.querySelector('[data-slot="required-mark"]'),
-    ).not.toBeNull()
-    expect(label('security-captcha-provider').querySelector('[data-slot="required-mark"]')).toBeNull()
+    await openOne('secret')
     expect(q('[data-slot="secret-saved"]')!.textContent).toBe(`${tsec.captcha.secretSaved} · ${tsec.captcha.replace}`)
     expect(tsec.captcha.replace).toBe(ta.daily.headerChange)
   })
 
-  it('lockout by username warns, asks to confirm, and is only chosen after that', async () => {
-    await open()
-    const scope = q<HTMLSelectElement>('#security-lock-scope')!
-    await type(scope, 'account')
-    await settle(() => text().includes(tsec.lockout.confirmTitle), 'the confirmation')
-    // Canceled: nothing changed.
-    await click(byText('button', tsec.lockout.cancel))
-    await settle(() => !text().includes(tsec.lockout.confirmTitle), 'closed')
-    expect(q('[data-slot="scope-warning"]')).toBeNull()
-    await type(scope, 'account')
-    await settle(() => text().includes(tsec.lockout.confirmTitle), 'the confirmation again')
-    await click(byText('button', tsec.lockout.confirm))
-    await settle(() => q('[data-slot="scope-warning"]') !== null, 'the warning')
-    expect(q('[data-slot="scope-warning"]')!.textContent).toBe(tsec.lockout.accountWarning)
-    await pressSave()
-    await settle(() => writes().length === 1, 'saved')
-    expect(writes()).toEqual([['signin.lockout.scope', 'account']])
-  })
-
-  it("a number out of range is refused with the server's message, not clamped", async () => {
-    // The server refuses a number out of range, and says which setting.
-    await open({
-      setup: (fx) =>
-        fx.fail('PUT', '/api/admin/settings/sessions.idleDays', 400, {
-          code: 'invalid',
-          message: 'sessions.idleDays must be between 1 and 365',
-        }),
-    })
-    await type(q<HTMLInputElement>('#security-limit-sessionIdleDays')!, '9999')
-    await pressSave()
-    await settle(() => section('security-limits').querySelector('[role="alert"]') !== null, 'the refusal')
-    expect(section('security-limits').querySelector('[role="alert"]')!.textContent).toContain('sessions.idleDays')
-    expect(q<HTMLInputElement>('#security-limit-sessionIdleDays')!.value).toBe('9999')
-  })
-
-  it('passkeys: requiring a role is refused while passkeys cannot work, and the page says why', async () => {
-    await open({
-      passkeysAvailable: false,
-      setup: (fx) => fx.fail('PUT', '/api/admin/settings/signin.passkeyRoles', 409, { code: 'passkey_unavailable' }),
-    })
-    expect(text()).toContain(tsec.passkeys.unavailable)
-    await type(q<HTMLSelectElement>('#security-pk-roles')!, 'admins')
-    await pressSave()
-    await settle(() => text().includes(tsec.errors.passkey_unavailable), 'the refusal')
-  })
-
-  it('shows the notices the server has', async () => {
-    await open({
-      notices: [{ code: 'secret_unreadable', message: 'x', slug: 'company' }],
-    })
-    const notices = q('[data-slot="security-notices"]')!.textContent!
-    expect(notices).toContain(tsec.notices.secret_unreadable)
-    expect(notices).toContain('company')
-  })
-
-  it('counts the people a passkey is required of', async () => {
-    await open({ data: (d) => void addPerson(d, 'carol') })
-    m!.fx.data.auth.users.find((u) => u.username === 'carol')!.passkeyRequired = true
-    await act(async () => void (await m!.qc.invalidateQueries({ queryKey: keys.adminSecurity })))
-    await settle(() => q('[data-slot="passkeys-required"]')!.textContent === tsec.passkeys.required(1, 1), 'the count')
+  it('undoes a provider together with its key and secret', async () => {
+    await openCaptcha({ captcha: { provider: 'turnstile', siteKey: 'site-1', hasSecret: true } })
+    await openOne('provider')
+    await type(q<HTMLSelectElement>('#security-captcha-provider')!, 'hcaptcha')
+    await openOne('siteKey')
+    await type(q<HTMLInputElement>('#security-sitekey')!, 'other')
+    await click(line('siteKey').querySelector('[data-slot="undo-row"]'))
+    expect(saveBar()).toBeNull()
+    expect(line('provider').textContent).toContain(tsec.captcha.providers.turnstile)
+    expect(line('secret').textContent).toContain(tsec.captcha.secretSaved)
+    await openOne('secret')
+    await click(buttonWith(tsec.captcha.clear))
+    expect(line('secret').textContent).toContain(tsec.captcha.secretClearing)
+    await click(line('secret').querySelector('[data-slot="undo-row"]'))
+    expect(saveBar()).toBeNull()
   })
 })
 

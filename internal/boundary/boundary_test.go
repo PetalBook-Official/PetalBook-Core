@@ -43,7 +43,7 @@ var enginePackages = []string{
 	// Exports: a page, a folder or a space as files (Markdown, HTML, a static site), streamed as a zip.
 	"engine/export",
 	// Leaf helpers the engine uses; they carry no server concept either.
-	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
+	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile", "internal/convert",
 	"internal/osfile",
 	// Files for the person's account alone (the key ssh reads): the standard library, x/sys and osfile.
 	"internal/secretfile",
@@ -71,7 +71,7 @@ var knownExceptions = map[string]string{}
 // testSupportPackages are packages only tests of the engine and client sets
 // may import. They move out with those sets, so a test using one still needs
 // nothing of the server.
-var testSupportPackages = []string{"testguard", "testguard/notemp", "client/userstate/userstatetest", "client/todos/todostest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable"}
+var testSupportPackages = []string{"testguard", "testguard/notemp", "client/userstate/userstatetest", "client/todos/todostest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable", "internal/convert/converttest"}
 
 // testExternalOK are the standard-library paths the tests of the engine set
 // may import although the engine itself may not: the git storage's tests serve
@@ -222,9 +222,13 @@ func chain(parent map[string]string, to string) string {
 // The server imports them too; they import nothing of the server. Keep in step
 // with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
-	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/todos", "client/spaces", "client/copies", "client/diskuse", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages", "internal/thirdparty",
+	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/todos", "client/todos/repeat", "client/spaces", "client/copies", "client/diskuse", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages", "internal/thirdparty",
 	"client/phone", "client/phone/wire",
 }
+
+// sharedPackages keep to the rules of the client set, but only the server
+// imports them: the apps have the same in their own languages.
+var sharedPackages = []string{"client/push"}
 
 // phoneRoot is what the apps on phones are built from in place of the command,
 // which reaches it too ("account").
@@ -260,13 +264,13 @@ func TestClientTestsDoNotImportServer(t *testing.T) { checkClient(t, true) }
 func checkClient(t *testing.T, tests bool) {
 	readModule(t)
 	const root = "cmd/petalbook-engine"
-	roots := append(append([]string{root}, enginePackages...), clientPackages...)
+	roots := append(append(append([]string{root}, enginePackages...), clientPackages...), sharedPackages...)
 	if tests {
 		roots = append(roots, testSupportPackages...)
 	}
 	graph := importGraph(t, roots, tests)
 	allowed := map[string]bool{}
-	for _, p := range append(append([]string{}, enginePackages...), clientPackages...) {
+	for _, p := range append(append(append([]string{}, enginePackages...), clientPackages...), sharedPackages...) {
 		allowed[module+p] = true
 	}
 	if tests {
@@ -355,7 +359,7 @@ func TestEveryPackageIsInASet(t *testing.T) {
 		t.Fatalf("go list %s...: %v", module, err)
 	}
 	known := map[string]bool{}
-	for _, set := range [][]string{enginePackages, clientPackages, testSupportPackages, outsideTheSets} {
+	for _, set := range [][]string{enginePackages, clientPackages, sharedPackages, testSupportPackages, outsideTheSets} {
 		for _, p := range set {
 			known[p] = true
 		}

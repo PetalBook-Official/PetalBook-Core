@@ -5,7 +5,9 @@ import { fieldsOf } from '@/editor/saveController'
 import { StaticBody } from '@/components/reading/StaticBody'
 import { editorColumn } from '@/components/layout/frames'
 import { ToolbarRoom, type KnownHead } from '@/components/skeletons'
-import { Swap, useStays } from '@/components/ui/motion'
+import { Notice } from '@/components/layout/Notice'
+import { useStays } from '@/components/ui/motion'
+import { useAppTooOld } from '@/lib/appTooOld'
 import { momentText } from '@/lib/time'
 import type { PageWidth } from '@/lib/pageWidth'
 import { tcn } from '@/i18n/connection'
@@ -88,24 +90,31 @@ export interface KeptNote {
   // It is in the editor. That what is written is kept and sent later stands in the bar at the top of the window.
   open?: boolean
 }
-/** The line under the bar of a page that is shown as it was kept. */
-export function KeptBar({ note }: { note: KeptNote }) {
+/** The notice of a page that is shown as it was kept. It keeps its words while it goes. */
+export function KeptBar({ note }: { note: KeptNote | null }) {
   const { kept } = tcn
-  const next = note.open ? '' : note.asking ? kept.asking : note.write ? kept.later : ''
+  const old = useAppTooOld()
+  const [last, setLast] = useState(note)
+  if (note && note !== last) setLast(note)
+  if (!last) return null
+  const later = old === 'interface' ? tcn.old.interface.later : old ? tcn.old.later : kept.later
+  const next = last.open ? '' : last.asking ? kept.asking : last.write ? later : ''
   return (
-    <div
-      role="status"
-      data-slot="kept-bar"
-      className="flex min-w-0 items-start gap-2 border-b bg-muted px-4 py-2 max-[359px]:px-3 text-sm text-muted-foreground"
-    >
-      <History className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <p className="min-w-0 flex-1 break-words">
-        <Swap on={next}>
-          {kept.at(momentText(new Date(note.at).toISOString()))}
+    <Notice
+      open={!!note}
+      placed={false}
+      kind="kept"
+      tone="quiet"
+      slot="kept-bar"
+      icon={<History />}
+      on={next}
+      text={
+        <>
+          {kept.at(momentText(new Date(last.at).toISOString()))}
           {next && <> {next}</>}
-        </Swap>
-      </p>
-    </div>
+        </>
+      }
+    />
   )
 }
 

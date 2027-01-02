@@ -15,6 +15,7 @@ import (
 	"petalbook.app/core/engine/images"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
 )
 
 // CodeOnlineOnly refuses, with 409, what an engine on a phone leaves to the
@@ -29,10 +30,24 @@ const CodeDeviceFull = "device_full"
 // to be sent take all the room that attachments may have.
 const CodeDeviceFilesFull = "device_files_full"
 
+// NewerMessage goes with 503 newer: a later version of the app made what the request
+// needs, and this one leaves it as it is (docs/api.md, "Errors").
+const NewerMessage = "A newer version of the app saved what is on this device. Update the app to open it."
+
 // BadQuery is a listing parameter that cannot be used: 400 invalid.
 type BadQuery string
 
 func (e BadQuery) Error() string { return string(e) }
+
+// draftConflict is the body of a draft's 409.
+func draftConflict(dc *drafts.Conflict) DraftConflictBody {
+	var draft *DraftResp
+	if dc.Draft != nil {
+		draft = ToDraftResp(dc.Draft)
+	}
+	return DraftConflictBody{Error: "conflict", Message: "The draft on the server is not the one you meant; here is what there is.",
+		Draft: draft, Current: ToPage(dc.Current), Committed: ToCommittedResp(dc.Committed)}
+}
 
 // Fail answers err: the errors of the engine packages and of this one, each
 // with its status and code, and anything else as a 500 that is logged. A host
@@ -76,12 +91,7 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 	)
 	switch {
 	case errors.As(err, &dc):
-		var draft *DraftResp
-		if dc.Draft != nil {
-			draft = ToDraftResp(dc.Draft)
-		}
-		WriteJSON(w, http.StatusConflict, DraftConflictBody{Error: "conflict",
-			Message: "The draft on the server is not the one you meant; here is what there is.", Draft: draft, Current: ToPage(dc.Current), Committed: ToCommittedResp(dc.Committed)})
+		WriteJSON(w, http.StatusConflict, draftConflict(dc))
 	case errors.As(err, &itl):
 		what, reason := "The image is larger than "+SizeText(itl.Limit)+", the most an image may be.", "bytes"
 		if itl.Pixels {
@@ -121,6 +131,8 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		WriteError(w, http.StatusForbidden, "no_permission", err.Error())
 	case errors.Is(err, space.ErrServerKeeps):
 		WriteError(w, http.StatusConflict, CodeOnlineOnly, "This is available when you are online.")
+	case errors.Is(err, convert.ErrNewer): // whichever file it was, and also inside an UnavailableError
+		WriteError(w, http.StatusServiceUnavailable, "newer", NewerMessage)
 	case errors.As(err, &ue):
 		WriteError(w, http.StatusServiceUnavailable, "unavailable", ue.Msg)
 	case errors.As(err, &urle):
@@ -143,6 +155,8 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		WriteError(w, http.StatusConflict, "conflict", "The folder holds pages; remove them first, or ask for them to go with it.")
 	case errors.Is(err, space.ErrNotFound):
 		WriteError(w, http.StatusNotFound, "not_found", "No such page.")
+	case errors.Is(err, space.ErrNewerFormat):
+		WriteError(w, http.StatusConflict, "page_format_newer", "This page was made by a newer version of PetalBook, and this version cannot change it.")
 	case errors.Is(err, space.ErrExists), errors.Is(err, fs.ErrExist):
 		WriteError(w, http.StatusConflict, "exists", "It already exists.")
 	case errors.As(err, &bre):

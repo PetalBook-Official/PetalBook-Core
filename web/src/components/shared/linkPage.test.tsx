@@ -197,6 +197,66 @@ describe('a page opened by its link', () => {
     expect(text()).not.toContain('See the other')
   })
 
+  describe('on paper', () => {
+    const paper = () => document.querySelector('body > [data-slot="no-copies-print"]')?.textContent
+    const marked = () => 'noCopies' in document.documentElement.dataset
+    const space = (fx: FixtureServer) => fx.data.spaces.find((s) => s.info.name === 'Layoffs 2027')!
+    const ask = (mounted: FxMounted) =>
+      act(async () => void (await mounted.qc.refetchQueries({ queryKey: ['shared', 'state'] })))
+
+    it('is the page itself where copies may be made', async () => {
+      await open('anyone')
+      await says('See the other')
+      expect(marked()).toBe(false)
+      expect(paper()).toBeUndefined()
+    })
+
+    it('is only a sentence where they may not, for a visitor and for a person who is signed in', async () => {
+      for (const signIn of [false, true]) {
+        const mounted = await open('anyone', { signIn, before: (fx) => void (space(fx).info.canExport = false) })
+        await says('See the other')
+        expect(marked()).toBe(true)
+        expect(paper()).toBe(tps.reader.noCopies)
+        await mounted.unmount()
+        expect(marked()).toBe(false)
+        expect(paper()).toBeUndefined()
+      }
+    })
+
+    it('is only the sentence where the server does not say', async () => {
+      const [page, state] = [api.sharedPage, api.sharedPageState]
+      const without = <T extends object>(v: T) => {
+        const rest = { ...v } as T & { canExport?: boolean }
+        delete rest.canExport
+        return rest as T
+      }
+      vi.spyOn(api, 'sharedPage').mockImplementation(async (...a) => without(await page(...a)))
+      vi.spyOn(api, 'sharedPageState').mockImplementation(async (...a) => without(await state(...a)))
+      await open('anyone')
+      await says('See the other')
+      expect(marked()).toBe(true)
+      expect(paper()).toBe(tps.reader.noCopies)
+    })
+
+    it('follows a change while the page is open, both ways, and does not read the page again for it', async () => {
+      let fx!: FixtureServer
+      const mounted = await open('anyone', { before: (v) => void (fx = v) })
+      await says('See the other')
+      const reads = () => mounted.requests.filter((r) => r.url.endsWith(`/${PAGE}`)).length
+      const before = reads()
+      space(fx).info.canExport = false
+      await ask(mounted)
+      await settle(marked, 'the sentence')
+      expect(paper()).toBe(tps.reader.noCopies)
+      expect(text()).toContain('See the other')
+      space(fx).info.canExport = true
+      await ask(mounted)
+      await settle(() => !marked(), 'the page again')
+      expect(paper()).toBeUndefined()
+      expect(reads()).toBe(before)
+    })
+  })
+
   it('takes who can read the space to the page there', async () => {
     await open('anyone', {
       signIn: true,

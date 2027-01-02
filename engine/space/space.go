@@ -84,6 +84,12 @@ type Options struct {
 	// its own (space.yml, the repair of links); it only finishes what an
 	// earlier run was making.
 	WriteGate func() error
+	// RemovalGate, when set, is asked in WriteGate's place by a change that only
+	// takes attachments out or brings removed ones back.
+	RemovalGate func() error
+	// PrefsGate, when set, is asked in WriteGate's place by a change of the
+	// preferences.
+	PrefsGate func() error
 	// NoServiceWrites: Open and Join write and commit nothing of the
 	// service's own (space.yml, the repair of links), only what a person
 	// changed. For a copy of a space whose own commits go nowhere
@@ -95,7 +101,7 @@ type Options struct {
 	// is refused with ErrServerKeeps, before anything is touched.
 	ServerKeeps bool
 	// Assets is what SetAssets gives the space, known from the start: Open
-	// judges which attachments are missing.
+	// judges which attachments are missing, and finishes changes.
 	Assets AssetBackend
 	// OnRebuild, when set, is told the phases of a big sync of the index that
 	// Open makes (index.PhaseWaiting while it waits for one of the server's
@@ -140,6 +146,8 @@ type Space struct {
 
 	// gate is Options.WriteGate.
 	gate func() error
+	// removalGate and prefsGate are Options.RemovalGate and PrefsGate, or gate.
+	removalGate, prefsGate func() error
 	// noServiceWrites is Options.NoServiceWrites.
 	noServiceWrites bool
 	// serverKeeps is Options.ServerKeeps.
@@ -241,6 +249,9 @@ var (
 	// ErrClosed: the space has been closed (the server is shutting down) and
 	// takes no more changes; nothing was written.
 	ErrClosed = errors.New("the space is closed")
+	// ErrNewerFormat: the page, or the text that was sent, is of a format above
+	// page.Format. Nothing was written.
+	ErrNewerFormat = errors.New("the page was made by a newer version of PetalBook and cannot be changed by this one")
 )
 
 // InvalidError is a request the space refuses because of its content.
@@ -567,6 +578,12 @@ func Open(opt Options) (_ *Space, rerr error) {
 	}
 	idx.SetLog(log)
 	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), mb: openMergeBases(stateDir), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, serverKeeps: opt.ServerKeeps, moving: moving, stuck: stuck, unflushed: true}
+	if s.removalGate = opt.RemovalGate; s.removalGate == nil {
+		s.removalGate = s.gate
+	}
+	if s.prefsGate = opt.PrefsGate; s.prefsGate == nil {
+		s.prefsGate = s.gate
+	}
 	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and
@@ -864,6 +881,7 @@ func OpenIndexOnly(opt Options) (*Space, error) {
 		return nil, err
 	}
 	s := &Space{root: root, stateDir: stateDir, name: opt.Name, idx: idx, log: log, now: time.Now, evicted: true}
+	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	return s, nil
 }

@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -147,7 +148,8 @@ func (s *Store) openCopy(ctx context.Context) (*sql.DB, error) {
 	if s.own != nil {
 		sql, tables = schema+ownSchema, append(slices.Clone(tables), "seen")
 	}
-	db, _, err := openFile(ctx, s.dbPath(), layoutVersion, sql, tables...)
+	// One step: a file of an earlier layout is built anew.
+	db, _, err := openFile(ctx, s.dbPath(), convert.Steps{First: layoutVersion, SQL: []string{sql}}, tables...)
 	return db, err
 }
 

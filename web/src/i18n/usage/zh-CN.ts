@@ -13,10 +13,10 @@ export const usageZhCN = {
   readOnly: {
     // The bar at the top of a space that is read only over a quota.
     title: (quota: string, scope: string) =>
-      `此空间当前为只读：${scope === 'tenant' ? '你所在的组织' : '其所属用户（第一位所有者）'}的${quota === 'bytes' ? '磁盘' : '页数'}已超出上限`,
+      `${scope === 'tenant' ? '组织' : '所有者'}${quota === 'bytes' ? '磁盘' : '页数'}超限，空间只读。`,
     body: (used: string, limit: string) =>
       `已用 ${used}，上限 ${limit}。可以阅读，也可以删除页面、文件夹和标签，但不能保存或添加；正在编辑的草稿会保留。`,
-    ways: '可采取的措施',
+    ways: '解决办法',
     free: (quota: string) =>
       quota === 'bytes'
         ? '删除不再需要的空间：其占用的磁盘立即释放。删除页面不会减少磁盘占用（历史记录保留）；附件和页面的数字将在下一次测量后更新。'
@@ -35,7 +35,8 @@ export const usageZhCN = {
     loadFailed: '无法读取用量',
     tenants: '组织',
     people: '每位用户',
-    peopleHelp: '按磁盘用量从多到少排序。点击用户名旁的「编辑上限」可修改其个人上限。',
+    peopleHelp: '按磁盘用量从多到少排序。',
+    peopleHelpEdit: '点击用户名旁的「编辑上限」可修改其个人上限。',
     tenantFilter: '组织',
     allTenants: '所有组织',
     overOnly: '仅显示超出上限的',
@@ -58,17 +59,17 @@ export const usageZhCN = {
   },
   own: {
     title: '此用户自己的上限',
-    help: '留空则沿用组织和站点的设置；填写后只对此用户生效。超过组织上限的数值只有站点管理员能设置。空间数填 0 表示不限。',
+    help: '留空则按组织和全站的设置；填写后只对此用户生效。超过组织上限的数值只有站点管理员能设置。空间数填 0 表示不限。',
     spaces: '空间数',
     bytes: '磁盘（字节）',
     bytesGb: '磁盘（GB）',
     pages: '页面数',
-    spacesHelp: '此用户最多可拥有的空间数。留空则沿用组织和站点的设置；0 表示不限。',
-    bytesHelp: '此用户最多可使用的磁盘空间。留空则沿用组织和站点的设置。',
-    pagesHelp: '此用户最多可拥有的页数。留空则沿用组织和站点的设置。',
+    spacesHelp: '此用户最多可拥有的空间数。留空则按组织和全站的设置；0 表示不限。',
+    bytesHelp: '此用户最多可使用的磁盘空间。留空则按组织和全站的设置。',
+    pagesHelp: '此用户最多可拥有的页数。留空则按组织和全站的设置。',
     fileMb: '单个文件（MB）',
-    fileHelp: '此用户可上传或保存的单个文件的大小上限，最大 256 MB。留空则沿用组织和站点的设置。',
-    follow: '沿用组织和站点的设置',
+    fileHelp: '此用户可上传或保存的单个文件的大小上限，最大 256 MB。留空则按组织和全站的设置。',
+    follow: '按组织和全站的设置',
     save: '保存上限',
     saving: '正在保存…',
     saved: '已保存',

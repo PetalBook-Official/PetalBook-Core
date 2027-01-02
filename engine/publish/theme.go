@@ -144,6 +144,16 @@ footer{padding-top:12px;padding-bottom:32px;color:var(--mute);font-size:.85rem}f
 input[type=checkbox]{margin-right:.4em}
 body.wide header,body.wide main,body.wide footer{max-width:52rem}body.full header,body.full main,body.full footer{max-width:none}`
 
+// alertCSS is for the pages that have a callout: every page carries its style with it.
+const alertCSS = `
+.alert{border-left-color:var(--a);color:inherit}.alert:before{display:block;color:var(--a);font-size:.9em;font-weight:600}
+.alert.note{--a:#0b5fd1}.alert.note:before{content:"Note"}:lang(zh) .alert.note:before{content:"说明"}:lang(zh-TW) .alert.note:before{content:"說明"}
+.alert.tip{--a:#1a7f37}.alert.tip:before{content:"Tip"}:lang(zh) .alert.tip:before{content:"提示"}
+.alert.important{--a:#8250df}.alert.important:before{content:"Important"}:lang(zh) .alert.important:before{content:"重要"}
+.alert.warning{--a:#8a5a00}.alert.warning:before{content:"Warning"}:lang(zh) .alert.warning:before{content:"警告"}
+.alert.caution{--a:#c62828}.alert.caution:before{content:"Caution"}:lang(zh) .alert.caution:before{content:"注意"}
+@media (prefers-color-scheme:dark){.alert.note{--a:#7fb2ff}.alert.tip{--a:#5fd07f}.alert.important{--a:#b794ff}.alert.warning{--a:#e3b341}.alert.caution{--a:#ff8a80}}`
+
 var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="{{.Lang}}">
 <head>
@@ -213,6 +223,7 @@ func rows(s Site, entries []Entry) []pageRow {
 var footers = map[string]struct{ made, report string }{
 	locale.EnUS: {"Made with PetalBook", "Report this page"},
 	locale.ZhCN: {"使用 PetalBook 制作", "举报此页面"},
+	locale.ZhTW: {"使用 PetalBook 製作", "檢舉此頁面"},
 }
 
 type pageData struct {
@@ -271,6 +282,9 @@ func Page(s Site, v View) []byte {
 		}
 	}
 	d.Math = v.Body.HasMath
+	if v.Body.HasAlert {
+		d.CSS += alertCSS
+	}
 	d.Content = template.HTML(v.Body.HTML) //nolint:gosec // rendered by Body: raw HTML is dropped
 	return render(d)
 }

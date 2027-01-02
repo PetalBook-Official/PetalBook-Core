@@ -8,6 +8,8 @@ export interface PetalbookShell {
   bridge: 1
   platform: 'desktop' | 'ios' | 'android'
   os: 'windows' | 'macos' | 'linux' | 'ios' | 'android'
+  // The app's version: 1 to 4 numbers, with a pre-release or without (`1.4.0`, `1.4.0-beta.2`). An older shell has none.
+  version?: string
   place: 'local' | 'account'
   calls: string[]
   events: string[]
@@ -30,9 +32,9 @@ function current(): PetalbookShell | null {
 }
 
 // What the shell is and runs on, without asking it: null in a browser.
-export function shellIdentity(): { platform: string; os: string; bridge: number } | null {
+export function shellIdentity(): { platform: string; os: string; bridge: number; version?: unknown } | null {
   const s = current()
-  return s && { platform: s.platform, os: s.os, bridge: s.bridge }
+  return s && { platform: s.platform, os: s.os, bridge: s.bridge, version: s.version }
 }
 
 // `shell.info` (apps.md §7.2): null in a browser, where the shell does not list it, and where it fails.
@@ -172,14 +174,15 @@ export async function listPlaces(): Promise<Place[]> {
   }
 }
 // Shows another place, at `path` of the interface or where it was last. The page has saved what it holds before this.
-// True: the shell takes over, and the page goes. False: nothing was done.
-export async function openPlace(id: string, path?: string): Promise<boolean> {
-  if (!has('places.open')) return false
+// `opened`: the shell takes over, and the page goes. `newer`: a newer version of the app made what is there, and only an
+// update opens it. In both other cases nothing was done.
+export async function openPlace(id: string, path?: string): Promise<'opened' | 'newer' | 'failed'> {
+  if (!has('places.open')) return 'failed'
   try {
     await current()!.call('places.open', path === undefined ? { id } : { id, path })
-    return true
-  } catch {
-    return false
+    return 'opened'
+  } catch (e) {
+    return (e as { code?: unknown } | null)?.code === 'newer' ? 'newer' : 'failed'
   }
 }
 // The page is the local place of a phone, for what its engine alone needs: there everything it asks for is below
@@ -210,12 +213,16 @@ export interface Reminding {
 }
 export const remindsByShell = () => has('reminders.set') && has('reminders.settings')
 // `items` is the whole list of this place, soonest first, at most 100; [] clears it. `ask`: the person has just set a
-// time, so the system's question may be asked. Null: there is no such shell, or it failed, and nothing is known.
-export async function setReminders(items: ReminderItem[], ask?: boolean): Promise<Reminding | null> {
+// time, so the system's question may be asked. `asOf`: the server's time of the account's list, for the server's own notices
+// to a phone. Null: there is no such shell, or it failed, and nothing is known.
+export async function setReminders(items: ReminderItem[], ask?: boolean, asOf?: string): Promise<Reminding | null> {
   if (!remindsByShell()) return null
   try {
-    const a = (await current()!.call('reminders.set', ask ? { items, ask: true } : { items })) as
-      Partial<Reminding> | null | undefined
+    const a = (await current()!.call('reminders.set', {
+      items,
+      ...(ask ? { ask: true } : {}),
+      ...(asOf ? { asOf } : {}),
+    })) as Partial<Reminding> | null | undefined
     const notices = a?.notices
     if (notices !== 'on' && notices !== 'off' && notices !== 'unasked') return null
     return { notices, exact: a?.exact === true }
@@ -223,6 +230,73 @@ export async function setReminders(items: ReminderItem[], ask?: boolean): Promis
     return null
   }
 }
+// --- notices of the system (apps.md §7.2, "Notices") ---
+export interface Notice {
+  // The shell shows each once, whichever window it hears of it from.
+  id: string
+  title: string
+  body: string
+  // Where a click leads.
+  path: string
+}
+export const noticesByShell = () => has('notify.show')
+export const showNotice = (notice: Notice) => call('notify.show', notice)
+// Whether the person wants notices, and what the bell says: while no window of the place is open, the shell looks itself.
+export const watchNotices = (on: boolean, unread: number) => call('notify.watch', { on, unread })
+// What the system does with notices, by its own setting, or by what became of the last one where that cannot be read
+// (docs/design/apps.md, "Notices"); `unknown`: nothing tells. Only of a shell that lists `notices.state`; null: it
+// does not, or it failed, and nothing is known.
+const NOTICES_STATES = ['on', 'off', 'unknown'] as const
+export type NoticesState = (typeof NOTICES_STATES)[number]
+const noticesStateOf = (a: unknown) =>
+  NOTICES_STATES.find((s) => s === (a as { state?: unknown } | null)?.state) ?? null
+export const tellsNoticesState = () => has('notices.state')
+export async function noticesState(): Promise<NoticesState | null> {
+  if (!tellsNoticesState()) return null
+  try {
+    return noticesStateOf(await current()!.call('notices.state'))
+  } catch {
+    return null
+  }
+}
+export function onNoticesState(handler: (state: NoticesState) => void): (() => void) | null {
+  if (!tellsNoticesState() || !hasEvent('notices.stateChanged')) return null
+  return current()!.on('notices.stateChanged', (payload) => {
+    const state = noticesStateOf(payload)
+    if (state) handler(state)
+  })
+}
+
+// --- notices to a closed app (apps.md §7.2, "Push") ---
+//
+// The app registers itself with the server; the page only says when, and shows how it stands. `unasked`: the system's
+// question was never answered; `unavailable`: the device has no service that brings notices, or the server none for it.
+const PUSH_STATES = ['on', 'off', 'unasked', 'unavailable'] as const
+export type PushState = (typeof PUSH_STATES)[number]
+export const pushesByShell = () => has('push.state') && has('push.enable')
+// Null: there is no such shell, or it failed, and nothing is known.
+async function pushAnswer(name: 'push.state' | 'push.enable'): Promise<PushState | null> {
+  if (!pushesByShell()) return null
+  try {
+    const a = (await current()!.call(name)) as { state?: unknown } | null | undefined
+    return PUSH_STATES.find((s) => s === a?.state) ?? null
+  } catch {
+    return null
+  }
+}
+export const pushState = () => pushAnswer('push.state')
+// Asks the system's one question where it was never answered, and registers.
+export const enablePush = () => pushAnswer('push.enable')
+// The notices still unread: the app takes the others off the screen.
+export const keepsNotices = () => has('notices.keep')
+export const keepNotices = (unread: string[]) => {
+  if (keepsNotices()) void call('notices.keep', { unread })
+}
+// A notice arrived while the page is up: the bell is read again.
+export function onNoticesChanged(handler: () => void): (() => void) | null {
+  return hasEvent('notices.changed') ? current()!.on('notices.changed', () => handler()) : null
+}
+
 // The system's page for the app's notices, or Android's for exact times.
 export const openReminderSettings = (of: 'notices' | 'exact') => void call('reminders.settings', { of })
 // A tapped notice, or a link, leads to `path` in the page that is up.
@@ -331,13 +405,22 @@ export const renewSession = () => account('account.renew')
 // one takes everything of the person away.
 // `changes`: what becomes of changes in the spaces kept here that the server does not have, for a shell that keeps spaces
 // (below). `send`: there are none, as the page has sent them; the shell refuses while there is one. `export`: it saves them
-// as files first, and rejects when that was not done. `discard`: the person deletes them.
-export type LeaveChanges = 'send' | 'export' | 'discard'
+// as files first, and rejects when that was not done. `discard`: the person deletes them, as they were shown them.
+// `everything`: they were told that nothing can be shown, and have all of it deleted. Only a shell that says so is told; it
+// passes that on at once, and never notes it (docs/design/apps.md, §7.2).
+// `leave`: a newer version of the app made what is kept, which nobody can look at here. The spaces stay on the device as they
+// are, and the person is signed out. For a shell that says so.
+export type LeaveChanges = 'send' | 'export' | 'discard' | 'leave'
 export const signsOutByShell = () => has('account.signOut')
 export const keepsAtSignOut = () => !signsOutByShell() || has('account.signOut.keep')
 export const exportsAtSignOut = () => keepsSpaces() && has('account.signOut.export')
-export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'send'): Promise<void> {
-  const said = { ...(has('account.signOut.keep') ? { keep } : {}), ...(keepsSpaces() ? { changes } : {}) }
+export const leavesAtSignOut = () => keepsSpaces() && has('account.signOut.leave')
+export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'send', everything = false): Promise<void> {
+  const said = {
+    ...(has('account.signOut.keep') ? { keep } : {}),
+    ...(keepsSpaces() ? { changes } : {}),
+    ...(everything && keepsSpaces() && has('account.signOut.everything') ? { everything } : {}),
+  }
   await (Object.keys(said).length ? current()!.call('account.signOut', said) : current()!.call('account.signOut'))
 }
 
@@ -452,6 +535,8 @@ export interface NavBar {
   // Whether the page keeps the bar's height free, also while the bar is not on the screen (under a dialog). False on
   // a document page and from 768 px.
   room?: boolean
+  // A new version of the app is ready and was not put off: the dot on "Me".
+  updateReady?: boolean
 }
 export const setNavBar = (bar: NavBar) => void call('nav.bar', bar)
 
@@ -570,6 +655,15 @@ export function onKeyboard(handler: (message: KeyboardMessage) => void): (() => 
       curve: curveOf(curve),
       age: late > 0 && late <= LATEST ? late : 0,
     })
+  })
+}
+
+// Whether a keyboard of its own is connected to the device, so that none comes on the screen (apps.md §7.8).
+export function onHardwareKeyboard(handler: (present: boolean) => void): (() => void) | null {
+  if (!hasEvent('keyboard.hardware')) return null
+  return current()!.on('keyboard.hardware', (payload) => {
+    const present = (payload as { present?: unknown } | null | undefined)?.present
+    if (typeof present === 'boolean') handler(present)
   })
 }
 
@@ -831,10 +925,10 @@ export function setShareTargets({ spaces, folders, ...rest }: ShareTargets) {
   return call('share.targets', { ...rest, spaces: told, ...(recent && { folders: recent }) })
 }
 
-// The app's own updates (PetalBook-Desktop, docs/updates.md): a desktop's app that lists every one of these keeps
-// itself up to date, and only there is anything of it shown.
+// The app's own updates (docs/design/apps.md §7.9): an app that lists every one of these keeps itself up to date,
+// whatever it runs on, and only there is anything of it shown. It may list `update.store` too, and then its own updates
+// are what the page offers.
 export const hasUpdates = () =>
-  current()?.platform === 'desktop' &&
   has('update.state') &&
   has('update.check') &&
   has('update.download') &&
@@ -854,5 +948,14 @@ export async function updateCall(name: 'update.state' | 'update.check' | 'update
     return null
   }
 }
+// An app from a store is updated there: the shell opens its own page in it. It knows which; the page never does.
+export const opensStore = () => has('update.store')
+export const openStore = (): Promise<boolean> =>
+  current()!
+    .call('update.store')
+    .then(
+      () => true,
+      () => false,
+    )
 // Restarts into the version that is ready. The answer may not come, as the page is closed; a refusal is thrown.
 export const restartToUpdate = () => current()!.call('update.restart')

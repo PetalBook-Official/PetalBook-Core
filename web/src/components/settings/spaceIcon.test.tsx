@@ -9,7 +9,7 @@ import type { SpaceInfo } from '@/api/types'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { openLines, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The icon section of a space's settings: an emoji or an icon from the picker, an image checked before it goes, back
@@ -37,7 +37,11 @@ const w = tp.spaceIcon
 const section = () => document.querySelector<HTMLElement>('section[aria-labelledby="space-icon-title"]')
 const button = (label: string) =>
   [...(section()?.querySelectorAll<HTMLElement>('button') ?? [])].find((b) => b.textContent?.includes(label))
-const labels = () => [...(section()?.querySelectorAll('button') ?? [])].map((b) => b.textContent?.trim() ?? '')
+// (The "?" of the heading is not one of the section's actions.)
+const actions = () => [
+  ...(section()?.querySelectorAll('button:not([data-slot="help-popover"], [data-spot-opens])') ?? []),
+]
+const labels = () => actions().map((b) => b.textContent?.trim() ?? '')
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && /\/icon$/.test(r.url))
 const spaceInList = () => m!.qc.getQueryData<{ spaces: SpaceInfo[] }>(keys.spaces)?.spaces[0]
 // The settings are a dialog too: the picker is the last one.
@@ -52,6 +56,7 @@ async function open(scene: (d: FixtureData) => void = () => undefined) {
     fixtures: { mode: 'accounts', data: scene },
   })
   await settle(() => section() !== null, 'the icon section')
+  await openLines(section()!)
 }
 async function choose(file: File) {
   const input = section()!.querySelector<HTMLInputElement>('input[type="file"]')!
@@ -74,7 +79,7 @@ describe("a space's icon in its settings", () => {
     await click(button(w.pick))
     await settle(() => document.querySelector(`input[aria-label="${t.icons.emoji}"]`) !== null, 'the picker')
     // No colors are offered for an emoji.
-    expect(document.querySelector('[role="radiogroup"]')).toBeNull()
+    expect(picker().querySelector('[role="radiogroup"]')).toBeNull()
     expect(picker().textContent).toContain(w.pickTitle)
     await type(document.querySelector<HTMLInputElement>(`input[aria-label="${t.icons.emoji}"]`)!, '🌸')
     await saveIcon()
@@ -152,7 +157,7 @@ describe("a space's icon in its settings", () => {
       giveSpaceIcon(d, d.spaces[0].info.id, { emoji: '🔬' })
     })
     expect(section()!.textContent).toContain(w.readOnly)
-    expect(section()!.querySelectorAll('button')).toHaveLength(0)
+    expect(actions()).toHaveLength(0)
     expect(section()!.querySelector('[data-slot="space-icon"]')!.textContent).toBe('🔬')
   })
 })

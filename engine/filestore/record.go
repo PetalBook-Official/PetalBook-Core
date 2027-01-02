@@ -13,6 +13,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/convert"
 )
 
 // A record is a file in the folder of what is not sent (Options.Unsent): one for
@@ -140,7 +141,7 @@ func (r *record) encode() ([]byte, error) {
 }
 
 // errNewerRecord: a later version of this package wrote the record.
-var errNewerRecord = errors.New("the record is of a newer version")
+var errNewerRecord = fmt.Errorf("the record: %w", convert.ErrNewer)
 
 // decodeRecord reads a record. Everything in it is checked.
 func decodeRecord(data []byte) (*record, error) {

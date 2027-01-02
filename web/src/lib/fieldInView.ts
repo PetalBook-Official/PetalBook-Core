@@ -245,15 +245,23 @@ function show(still = false, again = true) {
   const view = inView()
   const boxes: HTMLElement[] = []
   for (let box = scrollerOf(field); box; box = scrollerOf(box)) boxes.push(box)
-  const height = Math.min(view.bottom - view.top, ...boxes.map((box) => box.clientHeight)) - 2 * FIELD_GAP
+  // Under a head that sticks to the top nothing is seen (ui/layerHead says how far it reaches), nor at an end that fades
+  // (ui/scroll-fade).
+  const edges = (box: HTMLElement) => {
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(box)
+    return { head: px(scrollPaddingTop), foot: px(scrollPaddingBottom) }
+  }
+  const clear = boxes.map((box) => box.clientHeight - edges(box).head - edges(box).foot)
+  const height = Math.min(view.bottom - view.top, ...clear) - 2 * FIELD_GAP
   const span = wanted(field, height)
   const next: Way[] = []
   let gone = 0
   const need = (area: Span) => missing({ top: span.top - gone, bottom: span.bottom - gone }, area)
   for (const box of boxes) {
+    const { head, foot } = edges(box)
     const top = box.getBoundingClientRect().top + box.clientTop
     const from = box.scrollTop
-    const by = need({ top, bottom: top + box.clientHeight })
+    const by = need({ top: top + head, bottom: top + box.clientHeight - foot })
     const to = Math.max(0, Math.min(from + by, box.scrollHeight - box.clientHeight))
     if (Math.abs(to - from) < 1) continue
     next.push({ box, from, to })

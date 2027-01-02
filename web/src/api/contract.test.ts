@@ -48,6 +48,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ApiError, api, fileUrl, markSignedIn, request, spaceApi, type SpaceApi } from './client'
 import { adminApi } from './admin'
 import { manageApi } from './manage'
+import { makeZip } from './fixtures/zip'
 import { join, misfits, routeOf, shapeOf, type Shape } from './contractShapes'
 import type { AdminSpace, ListParams, Member, Page, PageSummary, Problem, ProblemKind, SpaceInfo, User } from './types'
 
@@ -483,6 +484,10 @@ function suite(target: Target) {
         ['GET', '/api/todos/due?before=2099-01-01T00:00:00Z'],
         ['POST', '/api/todos', { title: 'x' }],
         ['POST', '/api/todos/email', { email: false }],
+        // What reaches a closed app is of an account too.
+        ['GET', '/api/account/notifications'],
+        ['GET', '/api/notifications/push'],
+        ['GET', '/api/admin/push'],
         ['GET', '/api/oauth/consent?req=x'],
         ['POST', '/api/oauth/consent', { req: 'x', approve: false }],
         ['GET', '/api/admin/grants'],
@@ -497,6 +502,7 @@ function suite(target: Target) {
         ['DELETE', `/api/spaces/${spaceId}/members/local`],
         ['GET', '/api/admin/spaces'],
         ['GET', '/api/admin/status'],
+        ['GET', '/api/admin/status/work'],
         ['GET', '/api/admin/dashboard'],
         ['GET', `/api/admin/spaces/${spaceId}`],
         ['POST', `/api/admin/spaces/${spaceId}/size`],
@@ -888,25 +894,25 @@ function suite(target: Target) {
           expect((await call(admin, 'GET', '/api/admin/tokens?limit=0')).status).toBe(400)
         })
 
-        it('the machine access switches are the settings features.tokens and features.mcp: on, changed one at a time, and put back', async () => {
+        it('the levels of machine access are the settings thirdParty.access and tokens.access: off, read or write, changed one at a time, and put back', async () => {
           const before = {
-            tokens: await siteValue(admin, 'features.tokens'),
-            mcp: await siteValue(admin, 'features.mcp'),
+            tokens: await siteValue(admin, 'tokens.access'),
+            thirdParty: await siteValue(admin, 'thirdParty.access'),
           }
-          expect(before).toEqual({ tokens: true, mcp: true })
-          // The endpoints they once had are gone.
-          expect((await call(admin, 'GET', '/api/admin/access')).status).toBe(404)
+          expect(before).toEqual({ tokens: 'write', thirdParty: 'write' })
           try {
-            const off = await putSite(admin, 'features.tokens', false)
-            expect(off.status).toBe(200)
-            expect(off.json.site.value).toBe(false)
-            expect(await siteValue(admin, 'features.tokens')).toBe(false)
-            expect(await siteValue(admin, 'features.mcp')).toBe(true)
-            expect((await putSite(admin, 'features.tokens', 'no')).json.error).toBe('invalid')
+            for (const level of ['off', 'read', 'write']) {
+              const put = await putSite(admin, 'tokens.access', level)
+              expect([put.status, put.json.site.value]).toEqual([200, level])
+              expect(await siteValue(admin, 'tokens.access')).toBe(level)
+              expect(await siteValue(admin, 'thirdParty.access')).toBe('write')
+            }
+            for (const bad of [false, 'no'])
+              expect((await putSite(admin, 'thirdParty.access', bad)).json.error).toBe('invalid')
           } finally {
-            await putSites(admin, { 'features.tokens': before.tokens, 'features.mcp': before.mcp })
+            await putSites(admin, { 'tokens.access': before.tokens, 'thirdParty.access': before.thirdParty })
           }
-          expect(await siteValue(admin, 'features.tokens')).toBe(true)
+          expect(await siteValue(admin, 'tokens.access')).toBe('write')
         })
       })
 
@@ -1455,6 +1461,35 @@ function suite(target: Target) {
           expect(spaces.find((s) => s.id === made.json.id)).toMatchObject({ name: 'Good', inbox: 'Keep' })
         })
 
+        it('a merged save names the member whose changes came in, never by address', async () => {
+          const a = await newMember(uniq('mg1'))
+          const b = await newMember(uniq('mg2'))
+          const sp = await call(a.browser, 'POST', '/api/spaces', { name: 'Merged' })
+          const base = `/api/spaces/${sp.json.id}`
+          const added = await call(a.browser, 'POST', `${base}/members`, { username: b.user.username, role: 'editor' })
+          // In the personal home someone is added by an invitation they accept.
+          expect([added.status, added.json]).toEqual([202, { invited: true }])
+          expect((await call(b.browser, 'POST', `/api/account/space-invites/${sp.json.id}`, {})).status).toBe(204)
+          const made = await call(a.browser, 'POST', `${base}/pages`, { meta: { title: '合并' }, body: '一\n\n二\n' })
+          const p = made.json as Page
+          const url = `${base}/pages/${p.id}`
+          // The text both started from has to be in the history.
+          for (let i = 0; (await call(a.browser, 'GET', `${url}/history`)).json.items.length === 0; i++) {
+            expect(i).toBeLessThan(150)
+            await new Promise((r) => setTimeout(r, 200))
+          }
+          const save = (who: Browser, body: string) => call(who, 'PUT', url, { baseRev: p.rev, meta: p.meta, body })
+          expect((await save(b.browser, '一，他\n\n二\n')).status).toBe(200)
+          const saved = await save(a.browser, '一\n\n二，我\n')
+          expect(saved.json).toMatchObject({
+            merged: true,
+            mergedBy: [{ name: b.user.name, at: expect.any(String) }],
+            mergedAt: expect.any(String),
+          })
+          expect('mergedSelf' in saved.json).toBe(false)
+          expect(JSON.stringify(saved.json)).not.toContain('@users.petalbook')
+        })
+
         it('a space says its organization to its members, and is a space that does not exist to anyone else', async () => {
           const m = await newMember(uniq('tn1'))
           const sp = await call(m.browser, 'POST', '/api/spaces', { name: 'Where' })
@@ -1605,6 +1640,315 @@ function suite(target: Target) {
       const roleOf = async (b: Browser, space: string) =>
         ((await call(b, 'GET', '/api/spaces')).json.spaces as SpaceInfo[]).find((s) => s.id === space)
 
+      // docs/api.md, "Third-party apps and tokens: who limits them, who disconnects them".
+      describe('Third-party apps and tokens', () => {
+        type Member_ = Awaited<ReturnType<typeof newMember>>
+        const NONE = { ended: 0, people: 0, kept: 0 }
+        // The address of the authorization server, "" on a server that has none: one started
+        // without --public-url, which has no apps to connect.
+        let issuer = ''
+        beforeAll(async () => {
+          // Asked without recording the answer: it only says which of the cases below apply.
+          const r = await realFetch(`${REAL}/.well-known/oauth-authorization-server`)
+          issuer = /json/.test(r.headers.get('Content-Type') ?? '') ? ((await r.json()).issuer ?? '') : ''
+        })
+
+        const personalSpace = async (m: Member_): Promise<string> =>
+          (await call(m.browser, 'GET', '/api/spaces')).json.spaces[0].id
+
+        // An app connected as a client does it: it registers itself, its person approves it
+        // on the consent page, and it redeems the code.
+        const connect = async (m: Member_, redirect: string, spaces: string[], access = 'write') => {
+          const reg = await call(browser(), 'POST', '/oauth/register', {
+            client_name: 'Contract app',
+            redirect_uris: [redirect],
+            token_endpoint_auth_method: 'none',
+          })
+          expect([200, 201], JSON.stringify(reg.json)).toContain(reg.status)
+          const verifier = `${run}-verifier-`.padEnd(64, 'v')
+          const query = new URLSearchParams({
+            response_type: 'code',
+            client_id: reg.json.client_id,
+            redirect_uri: redirect,
+            code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+            code_challenge_method: 'S256',
+            resource: `${issuer}/mcp`,
+            scope: 'read write',
+            state: 's',
+          })
+          const asked = await call(m.browser, 'GET', `/oauth/authorize?${query}`)
+          expect(asked.status).toBe(302)
+          const req = new URL(asked.headers.get('Location')!, issuer).searchParams.get('req')!
+          const consent = await call(m.browser, 'GET', `/api/oauth/consent?req=${encodeURIComponent(req)}`)
+          expect(consent.status, JSON.stringify(consent.json)).toBe(200)
+          const decided = await call(m.browser, 'POST', '/api/oauth/consent', { req, approve: true, spaces, access })
+          expect(decided.status, JSON.stringify(decided.json)).toBe(200)
+          const redeemed = await call(
+            browser(),
+            'POST',
+            '/oauth/token',
+            new URLSearchParams({
+              grant_type: 'authorization_code',
+              client_id: reg.json.client_id,
+              code: new URL(decided.json.redirect).searchParams.get('code')!,
+              redirect_uri: redirect,
+              code_verifier: verifier,
+              resource: `${issuer}/mcp`,
+            }).toString(),
+            { 'Content-Type': 'application/x-www-form-urlencoded' },
+          )
+          expect(redeemed.status, JSON.stringify(redeemed.json)).toBe(200)
+          return { consent: consent.json, token: redeemed.json.access_token as string }
+        }
+        const myGrants = async (m: Member_): Promise<any[]> =>
+          (await call(m.browser, 'GET', '/api/account/grants')).json.grants
+        const appHost = () => `a${run}.example.test`
+        const appURI = () => `https://${appHost()}/cb`
+        const LOCAL_URI = 'http://127.0.0.1:53124/cb'
+
+        it('the policy answer has the five settings, for the site; others are refused', async () => {
+          const r = await call(admin, 'GET', '/api/admin/third-party/policy')
+          expect(r.status).toBe(200)
+          expect(r.json.settings.map((x: { key: string }) => x.key)).toEqual([
+            'thirdParty.access',
+            'tokens.access',
+            'thirdParty.apps',
+            'thirdParty.maxDays',
+            'tokens.maxDays',
+          ])
+          expect(r.json.settings[0]).toMatchObject({ kind: 'choice', tenant: null, effective: 'write', editable: true })
+          expect(r.json.settings[2].entries).toEqual([])
+          const none = await call(admin, 'GET', '/api/admin/third-party/policy?tenant=01ZZZZZZZZ')
+          expect([none.status, none.json.error]).toEqual([404, 'not_found'])
+          const m = await newMember(uniq('aip'))
+          const refused = await call(m.browser, 'GET', '/api/admin/third-party/policy')
+          expect([refused.status, refused.json.error]).toEqual([403, 'forbidden'])
+        })
+
+        it("an administrator ends one person's tokens, or all; others are refused", async () => {
+          const m = await newMember(uniq('air'))
+          const space = await personalSpace(m)
+          for (const name of ['one', 'two'])
+            expect((await call(m.browser, 'POST', '/api/account/tokens', { name, spaces: [space] })).status).toBe(201)
+          const one = await call(admin, 'POST', '/api/admin/tokens/revoke', { user: m.user.id })
+          expect([one.status, one.json]).toEqual([200, { ended: 2, people: 1, kept: 0 }])
+          expect((await call(admin, 'POST', '/api/admin/tokens/revoke', { user: m.user.id })).json).toEqual(NONE)
+          expect((await call(admin, 'POST', '/api/admin/tokens/revoke', { all: true })).status).toBe(200)
+          const both = await call(admin, 'POST', '/api/admin/tokens/revoke', { user: m.user.id, all: true })
+          expect([both.status, both.json.error]).toEqual([400, 'invalid'])
+          const refused = await call(m.browser, 'POST', '/api/admin/tokens/revoke', { all: true })
+          expect([refused.status, refused.json.error]).toEqual([403, 'forbidden'])
+        })
+
+        it('a server with no authorization server has no apps: their routes are 404', async (ctx) => {
+          if (issuer) ctx.skip()
+          const m = await newMember(uniq('ain'))
+          const space = await personalSpace(m)
+          for (const [b, method, path, body] of [
+            [m.browser, 'GET', '/api/account/grants'],
+            [m.browser, 'DELETE', '/api/account/grants'],
+            [m.browser, 'PATCH', '/api/account/grants/NOSUCHGRANT', { access: 'read' }],
+            [admin, 'GET', '/api/admin/grants'],
+            [admin, 'GET', '/api/admin/third-party/apps'],
+            [admin, 'DELETE', '/api/admin/grants/NOSUCHGRANT'],
+            [admin, 'POST', '/api/admin/third-party/disconnect', { all: true }],
+            [m.browser, 'GET', `/api/spaces/${space}/third-party`],
+            [m.browser, 'PUT', `/api/spaces/${space}/third-party/access`, { value: 'read' }],
+            [m.browser, 'GET', `/api/spaces/${space}/third-party/grants`],
+          ] as [Browser, string, string, unknown?][]) {
+            const r = await call(b, method, path, body)
+            expect([r.status, r.json?.error], `${method} ${path}`).toEqual([404, 'not_found'])
+          }
+        })
+
+        it('a connected app is in its lists, is narrowed and ended by its person', async (ctx) => {
+          if (!issuer) ctx.skip()
+          const m = await newMember(uniq('aig'))
+          const space = await personalSpace(m)
+          const other = (await call(m.browser, 'POST', '/api/spaces', { name: uniq('aisp') })).json.id as string
+          const { consent } = await connect(m, appURI(), [space, other])
+          expect(consent).toMatchObject({ app: appHost(), maxDays: null })
+          await connect(m, LOCAL_URI, [space])
+
+          const mine = await myGrants(m)
+          expect(mine.map((g) => g.app).sort()).toEqual(['@local', appHost()])
+          const g = mine.find((x) => x.app === appHost())
+          expect(g).toMatchObject({ access: 'write', effective: 'write', reason: null, ends: null, needsRemake: false })
+
+          const apps = await call(admin, 'GET', '/api/admin/third-party/apps?sort=app')
+          expect(apps.status).toBe(200)
+          expect(apps.json.total).toEqual({ apps: 2, people: 1, grants: 2 })
+          expect(apps.json.items.find((a: { app: string }) => a.app === appHost())).toMatchObject({
+            people: 1,
+            grants: 1,
+            allowed: true,
+            blockedBy: null,
+          })
+          const listed = await call(admin, 'GET', `/api/admin/grants?user=${m.user.id}`)
+          expect(listed.status).toBe(200)
+          expect(listed.json.items.map((i: { id: string }) => i.id).sort()).toEqual(mine.map((x) => x.id).sort())
+          expect(listed.json.items[0].owner).toMatchObject({ id: m.user.id, username: m.user.username })
+          for (const path of ['/api/admin/third-party/apps', '/api/admin/grants']) {
+            const refused = await call(m.browser, 'GET', path)
+            expect([refused.status, refused.json.error], path).toEqual([403, 'forbidden'])
+          }
+
+          const narrowed = await call(m.browser, 'PATCH', `/api/account/grants/${g.id}`, {
+            access: 'read',
+            spaces: [space],
+          })
+          expect([narrowed.status, narrowed.json.access]).toEqual([200, 'read'])
+          expect(narrowed.json.spaces.map((s: { id: string }) => s.id)).toEqual([space])
+          const wider = await call(m.browser, 'PATCH', `/api/account/grants/${g.id}`, { access: 'write' })
+          expect([wider.status, wider.json.error]).toEqual([400, 'invalid'])
+          const stranger = await newMember(uniq('aih'))
+          const notTheirs = await call(stranger.browser, 'PATCH', `/api/account/grants/${g.id}`, { access: 'read' })
+          expect([notTheirs.status, notTheirs.json.error]).toEqual([404, 'not_found'])
+
+          expect((await call(m.browser, 'DELETE', `/api/account/grants/${g.id}`)).status).toBe(204)
+          const rest = await call(m.browser, 'DELETE', '/api/account/grants?app=@local')
+          expect([rest.status, rest.json]).toEqual([200, { ended: 1 }])
+          await connect(m, appURI(), [space])
+          expect((await call(m.browser, 'DELETE', '/api/account/grants')).json).toEqual({ ended: 1 })
+          expect(await myGrants(m)).toEqual([])
+        })
+
+        it('an administrator disconnects a grant, a person, an app, all, and can block an app', async (ctx) => {
+          if (!issuer) ctx.skip()
+          const a = await newMember(uniq('aid'))
+          const b = await newMember(uniq('aie'))
+          const sa = await personalSpace(a)
+          const sb = await personalSpace(b)
+          const disconnect = (body: unknown) => call(admin, 'POST', '/api/admin/third-party/disconnect', body)
+
+          await connect(a, appURI(), [sa])
+          const [g] = await myGrants(a)
+          expect((await call(admin, 'DELETE', `/api/admin/grants/${g.id}`)).status).toBe(204)
+          const gone = await call(admin, 'DELETE', '/api/admin/grants/NOSUCHGRANT')
+          expect([gone.status, gone.json.error]).toEqual([404, 'not_found'])
+
+          await connect(a, appURI(), [sa])
+          expect((await disconnect({ user: a.user.id })).json).toEqual({ ended: 1, people: 1, kept: 0 })
+          await connect(a, appURI(), [sa])
+          expect((await disconnect({ app: appHost(), user: a.user.id })).json).toEqual({ ended: 1, people: 1, kept: 0 })
+          await connect(a, appURI(), [sa])
+          await connect(b, appURI(), [sb])
+          await connect(b, LOCAL_URI, [sb])
+          expect((await disconnect({ app: appHost() })).json).toEqual({ ended: 2, people: 2, kept: 0 })
+          expect((await disconnect({ all: true })).json).toEqual({ ended: 1, people: 1, kept: 0 })
+          expect((await disconnect({ all: true })).json).toEqual(NONE)
+          for (const bad of [{}, { all: true, block: true }, { user: a.user.id, all: true }])
+            expect((await disconnect(bad)).json.error, JSON.stringify(bad)).toBe('invalid')
+          const refused = await call(a.browser, 'POST', '/api/admin/third-party/disconnect', { all: true })
+          expect([refused.status, refused.json.error]).toEqual([403, 'forbidden'])
+
+          const before = await siteValue(admin, 'thirdParty.apps')
+          try {
+            await connect(a, appURI(), [sa])
+            const blocked = await disconnect({ app: appHost(), block: true })
+            expect([blocked.status, blocked.json]).toEqual([200, { ended: 1, people: 1, kept: 0 }])
+            const entries = (await call(admin, 'GET', '/api/admin/third-party/policy')).json.settings[2].entries
+            expect(entries).toEqual([{ app: appHost(), list: 'block', by: 'site' }])
+          } finally {
+            // A list is written with the one it was made from.
+            const put = await call(admin, 'PUT', '/api/admin/settings/thirdParty.apps', {
+              value: before,
+              base: await siteValue(admin, 'thirdParty.apps'),
+            })
+            expect(put.status, JSON.stringify(put.json)).toBe(200)
+          }
+        })
+
+        it("a space's manager sets its level and takes it out of grants; others get 403 or 404", async (ctx) => {
+          if (!issuer) ctx.skip()
+          const owner = await newMember(uniq('aio'))
+          const editor = await newMember(uniq('aij'))
+          const outsider = await newMember(uniq('aik'))
+          const space = (await call(owner.browser, 'POST', '/api/spaces', { name: uniq('aiteam') })).json.id as string
+          await addMember(owner, space, editor, 'editor')
+          const at = `/api/spaces/${space}/third-party`
+
+          const row = await call(owner.browser, 'GET', at)
+          expect([row.status, row.json]).toEqual([
+            200,
+            {
+              access: { value: null, effective: 'write', max: 'write', by: expect.any(String), locked: false },
+              people: 0,
+              grants: 0,
+            },
+          ])
+          const read = await call(owner.browser, 'PUT', `${at}/access`, { value: 'read' })
+          expect([read.status, read.json.access.value, read.json.access.effective]).toEqual([200, 'read', 'read'])
+          const unset = await call(owner.browser, 'PUT', `${at}/access`, { value: null })
+          expect(unset.json.access).toMatchObject({ value: null, effective: 'write' })
+          expect((await call(owner.browser, 'PUT', `${at}/access`, { value: 'all' })).json.error).toBe('invalid')
+
+          await connect(editor, appURI(), [space])
+          expect((await call(owner.browser, 'GET', at)).json).toMatchObject({ people: 1, grants: 1 })
+          const list = await call(owner.browser, 'GET', `${at}/grants`)
+          expect(list.status).toBe(200)
+          expect(list.json).toMatchObject({ next: '', total: 1 })
+          expect(list.json.items[0]).toMatchObject({
+            app: appHost(),
+            access: 'write',
+            effective: 'write',
+            owner: { id: editor.user.id },
+          })
+          for (const [method, path, body] of [
+            ['GET', at],
+            ['PUT', `${at}/access`, { value: 'off' }],
+            ['GET', `${at}/grants`],
+            ['DELETE', `${at}/grants?all=true`],
+          ] as [string, string, unknown?][]) {
+            const r = await call(editor.browser, method, path, body)
+            expect([r.status, r.json.error], `${method} ${path}`).toEqual([403, 'no_permission'])
+            const o = await call(outsider.browser, method, path, body)
+            expect([o.status, o.json.error], `${method} ${path}`).toEqual([404, 'not_found'])
+          }
+
+          const one = await call(owner.browser, 'DELETE', `${at}/grants/${list.json.items[0].id}`)
+          expect([one.status, one.json]).toEqual([200, { removed: 1 }])
+          const none = await call(owner.browser, 'DELETE', `${at}/grants/${list.json.items[0].id}`)
+          expect([none.status, none.json.error]).toEqual([404, 'not_found'])
+          await connect(editor, appURI(), [space])
+          expect((await call(owner.browser, 'DELETE', `${at}/grants?app=${appHost()}`)).json).toEqual({ removed: 1 })
+          await connect(editor, LOCAL_URI, [space])
+          expect((await call(owner.browser, 'DELETE', `${at}/grants?all=true`)).json).toEqual({ removed: 1 })
+          expect((await call(owner.browser, 'DELETE', `${at}/grants`)).json.error).toBe('invalid')
+        })
+
+        it('no API token reaches these routes', async () => {
+          const m = await newMember(uniq('ait'))
+          const space = await personalSpace(m)
+          const secret = (
+            await call(admin, 'POST', '/api/account/tokens', {
+              name: uniq('ait'),
+              access: 'write',
+              spaces: [(await call(admin, 'GET', '/api/spaces')).json.spaces[0].id],
+            })
+          ).json.secret as string
+          const bearer = { ...JSON_HEADERS, Authorization: `Bearer ${secret}` }
+          for (const [method, path, body] of [
+            ['GET', '/api/account/grants'],
+            ['DELETE', '/api/account/grants'],
+            ['PATCH', '/api/account/grants/NOSUCHGRANT', { access: 'read' }],
+            ['GET', '/api/admin/third-party/policy'],
+            ['GET', '/api/admin/third-party/apps'],
+            ['GET', '/api/admin/grants'],
+            ['DELETE', '/api/admin/grants/NOSUCHGRANT'],
+            ['POST', '/api/admin/third-party/disconnect', { all: true }],
+            ['POST', '/api/admin/tokens/revoke', { all: true }],
+            ['GET', `/api/spaces/${space}/third-party`],
+            ['PUT', `/api/spaces/${space}/third-party/access`, { value: 'off' }],
+            ['GET', `/api/spaces/${space}/third-party/grants`],
+            ['DELETE', `/api/spaces/${space}/third-party/grants?all=true`],
+          ] as [string, string, unknown?][]) {
+            const r = await call(browser(), method, path, body, bearer)
+            expect([r.status, r.json?.error], `${method} ${path}`).toEqual([403, 'token_scope'])
+          }
+        })
+      })
+
       // docs/api.md, "Sharing: a space open to its organization".
       describe('a space open to its organization', () => {
         const NONE = { directRole: '', viaGroups: false, viaOrganization: true }
@@ -1650,8 +1994,9 @@ function suite(target: Target) {
         const EDIT = { who: 'organization', access: 'edit' }
         // The choices: members only, those that a limit on editing leaves, and all of them.
         const ONLY = { who: 'members', access: [''] }
-        const UNDER_LIMIT = [ONLY, { who: 'organization', access: ['read'] }]
-        const ALL = [ONLY, { who: 'organization', access: ['read', 'edit'] }]
+        const UNDER_LIMIT = [ONLY, { who: 'organization', access: ['read'] }, { who: 'signedIn', access: ['read'] }]
+        const OF_NEW = [ONLY, { who: 'organization', access: ['read', 'edit'] }]
+        const ALL = [...OF_NEW, { who: 'signedIn', access: ['read', 'edit'] }]
 
         it(
           'is read, added to a list, edited and closed again by its settings and its members',
@@ -1672,7 +2017,10 @@ function suite(target: Target) {
                 inEffect: MEMBERS,
                 choices: ALL,
                 reason: null,
+                link: null,
+                takenDown: false,
                 canChange: true,
+                canLink: true,
                 narrowOnly: false,
               })
               expect((await call(owner, 'GET', `${at}/members`)).json.general).toBeNull()
@@ -1760,20 +2108,138 @@ function suite(target: Target) {
               const rule = (await call(owner, 'GET', '/api/settings')).json.settings.find(
                 (s: { key: string }) => s.key === 'sharing.spaceDefault',
               )
-              expect(rule).toMatchObject({ effective: MEMBERS, choices: ALL, locked: false })
+              expect(rule).toMatchObject({ effective: MEMBERS, choices: OF_NEW, locked: false })
               // The administrator of this run is in the personal home.
               const at = `/api/spaces/${(await ownedSpace({ browser: admin }, 'At home')).id}`
               try {
                 expect((await call(admin, 'GET', `${at}/sharing`)).json).toMatchObject({
                   organization: null,
-                  choices: [ONLY],
+                  choices: [ONLY, { who: 'signedIn', access: ['read', 'edit'] }],
                   reason: null,
-                  canChange: false,
+                  canChange: true,
                 })
                 expect(words(await call(admin, 'PUT', `${at}/sharing`, READ))).toEqual([409, 'no_organization'])
               } finally {
                 expect((await call(admin, 'DELETE', at.replace('/api/', '/api/admin/'))).status).toBe(200)
               }
+            }),
+          60_000,
+        )
+
+        // docs/api.md, "A whole space by its link". The administrator of this run stands in no organization.
+        it(
+          'is opened as a whole by its link, by somebody outside the organization',
+          () =>
+            withOrg(async ({ owner, mate }) => {
+              const { id } = await ownedSpace({ browser: owner }, 'Linked')
+              const at = `/api/spaces/${id}`
+              const page = await call(owner, 'POST', `${at}/pages`, { folder: '', meta: { title: 'One' }, body: 'x' })
+              const LINK = { who: 'signedIn', access: 'edit' }
+              const linkOf = (json: any) => {
+                const m = /\/l\/([0-9A-Z]{10})#([\w-]{22})$/.exec(json.link.url)
+                expect(m, 'the address of a link').not.toBeNull()
+                return { path: `/api/links/${m![1]}/open`, key: m![2] }
+              }
+              const open = (b: Browser, l: { path: string; key: string }) => call(b, 'POST', l.path, { key: l.key })
+              const reads = async () => (await call(admin, 'GET', `${at}/pages/${page.json.id}`)).status
+
+              expect(words(await call(owner, 'PUT', `${at}/sharing`, { who: 'anyone', access: 'read' }))).toEqual([
+                400,
+                'invalid',
+              ])
+              const set = await call(owner, 'PUT', `${at}/sharing`, LINK)
+              expect(set.json).toMatchObject({ general: LINK, inEffect: LINK, link: { ends: null, opened: 0 } })
+              const link = linkOf(set.json)
+              expect(await reads()).not.toBe(200)
+              expect(words(await open(browser(), link))).toEqual([401, 'sign_in_required'])
+              expect(words(await open(admin, { ...link, key: 'A'.repeat(22) }))).toEqual([404, 'not_found'])
+              expect((await open(admin, link)).json).toEqual({
+                kind: 'space',
+                space: id,
+                page: '',
+                access: 'edit',
+                guest: false,
+              })
+              expect(await reads()).toBe(200)
+              const seen = (await call(admin, 'GET', at)).json.space as SpaceInfo
+              expect(seen).toMatchObject({ viaLink: true, viaOrganization: false, openTo: LINK, storeAfter: 6 })
+              const made = await call(admin, 'POST', `${at}/pages`, { folder: '', meta: { title: 'Two' }, body: 'y' })
+              expect(made.status, JSON.stringify(made.json)).toBe(201)
+
+              // Where it is kept is not told, and what never fits the budget is not for later.
+              expect(seen.sync).toBe('local')
+              const ids = Array.from({ length: 61 }, (_, i) => `ZZZZZZZZ${10 + i}`)
+              const never = await call(admin, 'POST', `${at}/pages/batch`, { op: 'set', ids, key: 'a', value: 'b' })
+              expect(words(never)).toEqual([409, 'link_pages_limit'])
+              expect(never.json.current).toEqual({ max: 60 })
+              // Somebody else deletes a page: its author has what they had not saved, and who deletes is told nothing.
+              const two = `${at}/pages/${made.json.id}`
+              const typed = { baseRev: made.json.rev, meta: { title: 'Two' }, body: 'not saved' }
+              expect((await call(admin, 'PUT', `${two}/draft`, typed)).status).toBe(200)
+              expect((await call(owner, 'DELETE', two)).status).toBe(204)
+              const gone = await call(admin, 'GET', two)
+              expect(words(gone)).toEqual([404, 'not_found'])
+              expect(gone.json.draft).toMatchObject({ body: 'not saved', stale: true })
+              expect((await call(owner, 'GET', two)).json.draft).toBeUndefined()
+              expect((await call(admin, 'DELETE', `${two}/draft?version=${gone.json.draft.version}`)).status).toBe(204)
+              expect((await call(admin, 'GET', two)).json.draft).toBeUndefined()
+
+              // In nobody's list; the organization's people open it by its address.
+              expect((await call(owner, 'PUT', `${at}/icon`, { emoji: '🌸' })).status).toBe(200)
+              expect((await call(mate, 'GET', '/api/spaces/open')).json.spaces).toEqual([])
+              expect((await call(mate, 'GET', at)).json.space).toMatchObject({ viaOrganization: true, viaLink: false })
+              const items = async () => (await call(admin, 'GET', '/api/shared')).json.items as { space: string }[]
+              expect((await items()).find((x) => x.space === id)).toMatchObject({
+                kind: 'space',
+                page: '',
+                title: 'Linked',
+                access: 'edit',
+              })
+
+              // One page by its own link, edited and deleted: their text is there, and nothing of the page.
+              const lone = await call(owner, 'POST', `${at}/pages`, { folder: '', meta: { title: 'Lone' }, body: 'z' })
+              const other = `/api/shared/${id}/${lone.json.id}`
+              const byPage = await call(owner, 'PUT', `${at}/pages/${lone.json.id}/sharing`, LINK)
+              expect((await call(admin, 'DELETE', `/api/shared/${id}/me`)).status).toBe(204)
+              expect((await open(admin, linkOf(byPage.json))).status).toBe(200)
+              const text = { baseRev: (await call(admin, 'GET', other)).json.rev, body: 'mine' }
+              const stored = await call(admin, 'PUT', `${other}/draft`, text)
+              expect(stored.status, JSON.stringify(stored.json)).toBe(200)
+              expect((await call(owner, 'DELETE', `${at}/pages/${lone.json.id}`)).status).toBe(204)
+              const kept = await call(admin, 'GET', other)
+              expect(words(kept)).toEqual([404, 'not_found'])
+              expect(kept.json.draft).toMatchObject({
+                version: stored.json.version,
+                title: '',
+                body: 'mine',
+                stale: true,
+              })
+              expect((await call(mate, 'GET', other)).json.draft).toBeUndefined()
+              expect((await call(admin, 'DELETE', `${other}/draft?version=${stored.json.version}`)).status).toBe(204)
+              expect((await call(admin, 'GET', other)).json.draft).toBeUndefined()
+              expect((await open(admin, link)).status).toBe(200)
+
+              // Who opened it, a block, and leaving.
+              const opened = (await call(owner, 'GET', `${at}/sharing/opened`)).json
+              expect(opened).toMatchObject({ people: [{ blocked: false }], next: '' })
+              const blocked = `${at}/sharing/blocked/${opened.people[0].id}`
+              expect((await call(owner, 'PUT', blocked)).status).toBe(204)
+              expect(await reads()).not.toBe(200)
+              expect(words(await open(admin, link))).toEqual([404, 'not_found'])
+              expect((await call(owner, 'DELETE', blocked)).status).toBe(204)
+              expect((await open(admin, link)).status).toBe(200)
+              expect((await call(admin, 'DELETE', `/api/shared/${id}/me`)).status).toBe(204)
+              expect(await reads()).not.toBe(200)
+
+              // An end, a new link, and none.
+              const ends = '2030-01-01T00:00:00Z'
+              expect((await call(owner, 'PATCH', `${at}/sharing/link`, { ends })).json.link.ends).toBe(ends)
+              const renewed = (await call(owner, 'POST', `${at}/sharing/link/renew`)).json
+              expect(renewed.link.ends).toBe(ends)
+              expect(words(await open(admin, link))).toEqual([404, 'not_found'])
+              expect((await open(admin, linkOf(renewed))).status).toBe(200)
+              expect((await call(owner, 'PUT', `${at}/sharing`, MEMBERS)).json.link).toBeNull()
+              expect(await reads()).not.toBe(200)
             }),
           60_000,
         )
@@ -1900,6 +2366,7 @@ function suite(target: Target) {
                 access: 'read',
                 guest: true,
                 openLinks: [],
+                canExport: true,
               })
               expect(read.json.body).toMatch(/^See \[the other\]\(<?hidden:[\w-]+>?\)\.\s*$/)
               for (const word of ['Hidden', 'Closed space', other])
@@ -1909,6 +2376,7 @@ function suite(target: Target) {
                 rev: read.json.rev,
                 access: 'read',
                 pollAfter: 30,
+                canExport: true,
               })
               expect(words(await call(guest, 'GET', `${shared}/files/assets/none.png`))).toEqual([404, 'not_found'])
 
@@ -2077,6 +2545,69 @@ function suite(target: Target) {
             }),
           60_000,
         )
+
+        // docs/api.md, "Editing without signing in".
+        it('lets somebody without an account change the text of a page, and nothing else, once the site allows it', async () => {
+          const off = await siteValue(admin, 'sharing.guestEdit')
+          try {
+            await withOrg(async ({ owner, boss, id: org }) => {
+              const { id: sp } = await ownedSpace({ browser: owner }, 'Open space')
+              const made = { folder: '', meta: { title: 'Plan' }, body: 'First.\n\nSecond.\n' }
+              const id = (await call(owner, 'POST', `/api/spaces/${sp}/pages`, made)).json.id as string
+              const at = `/api/spaces/${sp}/pages/${id}/sharing`
+              const shared = `/api/shared/${sp}/${id}`
+              const edit = { who: 'anyone', access: 'edit' }
+              expect((await putSite(admin, 'sharing.guestEdit', true)).status).toBe(200)
+              const limit = `/api/admin/tenants/${org}/settings/sharing.guestEdit`
+              expect((await call(boss, 'PUT', limit, { value: true })).status).toBe(200)
+              const opened = await call(owner, 'PUT', at, edit)
+              expect(opened.json, JSON.stringify(opened.json)).toMatchObject({ general: edit, inEffect: edit })
+              const [, link, key] = /\/l\/([0-9A-Z]{10})#([\w-]{22})$/.exec(opened.json.link.url)!
+              const guest = browser()
+              expect((await call(guest, 'POST', `/api/links/${link}/open`, { key })).status).toBe(200)
+
+              const page = (await call(guest, 'GET', shared)).json
+              expect(page).toMatchObject({ access: 'edit', guest: true, guestEdit: 'on', editTitle: false })
+              expect(page).not.toHaveProperty('maxUpload')
+              expect((await call(guest, 'POST', `${shared}/guest`, {})).json).toEqual({
+                storeAfter: expect.any(Number),
+              })
+              const draft = (body: string, prev = '') =>
+                call(guest, 'PUT', `${shared}/draft`, { prev, baseRev: page.rev, body })
+              const kept = await draft(`${page.body}\nThird.\n`)
+              expect(kept.json).toMatchObject({ baseRev: page.rev, stale: false, storeAfter: expect.any(Number) })
+              expect((await call(guest, 'GET', shared)).json.draft.body).toContain('Third.')
+              expect((await call(guest, 'GET', `${shared}/state`)).json).toMatchObject({ access: 'edit', guests: 1 })
+              const picture = `${page.body}\n![x](https://pictures.example.test/a.png)\n`
+              expect(words(await draft(picture, kept.json.version))).toEqual([400, 'guest_content'])
+              for (const refused of [
+                await call(guest, 'PUT', shared, { baseRev: page.rev, body: 'x' }),
+                await call(guest, 'POST', `${shared}/commit`, { version: kept.json.version }),
+              ])
+                expect(words(refused)).toEqual([403, 'no_permission'])
+
+              // What the people who can edit the page, and the site's administrators, are told.
+              expect((await call(owner, 'GET', '/api/meta')).json.guests).toBe(true)
+              expect((await call(guest, 'GET', '/api/meta')).json).not.toHaveProperty('guests')
+              const guests = `/api/spaces/${sp}/pages/${id}/guests`
+              expect((await call(owner, 'GET', guests)).json).toMatchObject({ paused: '', waiting: 1, held: [] })
+              expect((await call(owner, 'GET', `/api/spaces/${sp}/guests`)).json).toEqual({ items: [] })
+              expect((await call(admin, 'GET', '/api/admin/guests/held')).json).toMatchObject({ full: false })
+              expect(words(await call(owner, 'DELETE', `${guests}/held/none?version=x`))).toEqual([404, 'not_found'])
+
+              // Turned off, they only read from the next request on; the choice stays.
+              expect((await putSite(admin, 'sharing.guestEdit', false)).status).toBe(200)
+              expect((await call(guest, 'GET', shared)).json).toMatchObject({ access: 'read' })
+              expect(words(await draft('x', kept.json.version))).toEqual([403, 'no_permission'])
+              expect((await call(owner, 'GET', at)).json).toMatchObject({
+                general: edit,
+                inEffect: { who: 'anyone', access: 'read' },
+              })
+            })
+          } finally {
+            await putSite(admin, 'sharing.guestEdit', off ?? false)
+          }
+        }, 60_000)
       })
 
       describe('groups', () => {
@@ -2785,9 +3316,11 @@ function suite(target: Target) {
               hasSecret: false,
               ready: false,
             })
-            // A third party is checked against the public address, which this server has none of; the image has no keys.
+            // A third party is checked against the public address, which a server started without one refuses
+            // before the keys are asked for; the image has no keys.
+            const told = (await call(admin, 'GET', '/api/meta')).json.publicUrl
             expect((await call(admin, 'PUT', path, { provider: 'turnstile', enabled: true })).json.error).toBe(
-              'captcha_needs_public_url',
+              told === undefined ? 'captcha_needs_public_url' : 'captcha_site_key_required',
             )
             expect((await call(admin, 'PUT', path, { provider: 'image', siteKey: 'k' })).json.error).toBe('invalid')
             const put = await call(admin, 'PUT', path, { provider: 'turnstile', siteKey: '1x00', secret })
@@ -3752,6 +4285,25 @@ function suite(target: Target) {
               'bytes',
               'pages',
             ])
+            // When a person was here, or was measured, is told across the site only.
+            for (const [path, keys] of [
+              ['/api/admin/usage', ['measuredAt']],
+              ['/api/admin/storage/people', ['measuredAt', 'lastActive', 'firstWrite']],
+            ] as const) {
+              const theirs = (await call(b, 'GET', path)).json.items as object[]
+              const all = (await call(admin, 'GET', path)).json.items as object[]
+              expect(theirs.length, path).toBeGreaterThan(0)
+              for (const k of keys) {
+                expect(
+                  theirs.filter((p) => k in p),
+                  `${path} ${k}`,
+                ).toEqual([])
+                expect(
+                  all.filter((p) => !(k in p)),
+                  `${path} ${k}`,
+                ).toEqual([])
+              }
+            }
             // A member holds no administrator's key.
             const member = await newMember(uniq('qm'))
             const refused = await call(member.browser, 'GET', '/api/admin/dashboard')
@@ -4404,6 +4956,73 @@ function suite(target: Target) {
           expect((await notes(guest.browser, '?kind=mention')).items).toEqual([])
         })
 
+        it('gives one notice to its person alone', async () => {
+          const owner = await newMember(uniq('go'))
+          const guest = await newMember(uniq('gg'))
+          const sp = await ownedSpace(owner, 'One')
+          await addMember(owner, sp.id, guest, 'viewer')
+          const [item] = (await notes(guest.browser)).items
+          const one = await call(guest.browser, 'GET', `/api/notifications/${item.id}`)
+          expect([one.status, one.json]).toEqual([200, item])
+          for (const [b, id] of [
+            [owner.browser, item.id],
+            [guest.browser, 'nosuchnotice'],
+          ] as const) {
+            const r = await call(b, 'GET', `/api/notifications/${id}`)
+            expect([r.status, r.json.error]).toEqual([404, 'not_found'])
+          }
+        })
+
+        it('keeps which groups reach a closed app, and whether they say who and what', async () => {
+          const m = await newMember(uniq('pp'))
+          const path = '/api/account/notifications'
+          const first = await call(m.browser, 'GET', path)
+          expect(first.status).toBe(200)
+          expect(first.json).toMatchObject({
+            groups: { shares: true, reminders: true, account: true, announcements: true, results: false },
+            details: true,
+          })
+          expect(first.json.kinds).toContain('webpush')
+          const next = await call(m.browser, 'PATCH', path, { groups: { shares: false }, details: false })
+          expect([next.status, next.json]).toEqual([
+            200,
+            { ...first.json, groups: { ...first.json.groups, shares: false }, details: false },
+          ])
+          expect((await call(m.browser, 'GET', path)).json).toEqual(next.json)
+          for (const body of [{ groups: { other: true } }, { groups: { shares: 'no' } }, { details: 1 }]) {
+            const r = await call(m.browser, 'PATCH', path, body)
+            expect([r.status, r.json.error]).toEqual([400, 'invalid'])
+          }
+        })
+
+        it('takes the subscription of a browser, only at a push service', async () => {
+          const m = await newMember(uniq('ps'))
+          const path = '/api/notifications/push'
+          const { key } = (await call(m.browser, 'GET', path)).json
+          expect(key).toMatch(/^B[A-Za-z0-9_-]{86}$/)
+          const keys = { p256dh: key, auth: 'BTBZMqHH6r4Tts7J_aSIgg' }
+          const endpoint = `https://updates.push.services.mozilla.com/wpush/v2/${uniq('contract')}`
+          for (const body of [
+            { endpoint: 'https://127.0.0.1/x', keys },
+            { endpoint: 'https://example.test/x', keys },
+            { endpoint: endpoint.replace('https', 'http'), keys },
+            { endpoint, keys: { ...keys, auth: 'short' } },
+            { endpoint, keys: { ...keys, p256dh: `B${'A'.repeat(86)}` } },
+            { endpoint },
+          ]) {
+            const r = await call(m.browser, 'PUT', path, body)
+            expect([r.status, r.json?.error], JSON.stringify(body)).toEqual([400, 'invalid'])
+          }
+          expect((await call(m.browser, 'PUT', path, { endpoint, keys })).status).toBe(204)
+          for (let i = 0; i < 2; i++) expect((await call(m.browser, 'DELETE', path)).status).toBe(204)
+          // An app's address needs the app's own credential: a page's session is not enough.
+          const app = await call(m.browser, 'PUT', '/api/app/push', { kind: 'fcm', address: 'x', key, auth: keys.auth })
+          expect([app.status, app.json.error]).toEqual([401, 'unauthenticated'])
+          // The keys of the services are the site administrators'.
+          const admins = await call(m.browser, 'GET', '/api/admin/push')
+          expect([403, 404]).toContain(admins.status)
+        })
+
         it('refuses what it should, and a stranger has nothing', async () => {
           const m = await newMember(uniq('nr'))
           for (const q of ['?kind=bogus', '?limit=0', '?limit=101', '?limit=x']) {
@@ -4458,6 +5077,7 @@ function suite(target: Target) {
         const adminPaths: [string, string, unknown?][] = [
           ['GET', '/api/admin/spaces'],
           ['GET', '/api/admin/status'],
+          ['GET', '/api/admin/status/work'],
           ['GET', '/api/admin/security'],
           ['PUT', '/api/admin/security', {}],
           ['GET', '/api/admin/providers'],
@@ -4748,6 +5368,23 @@ function suite(target: Target) {
           expect((await call(admin, 'DELETE', `/api/admin/spaces/${sp.id}`)).status).toBe(404)
         })
 
+        it('reports the queues and the work of the server', async () => {
+          const w = await as(admin, () => adminApi.serverWork())
+          expect(w.queues.map((q) => q.key)).toEqual([
+            'mail',
+            'connect',
+            'changes',
+            'exports',
+            'recycle',
+            'other',
+            'restores',
+            'indexes',
+          ])
+          expect(w.periodic.find((p) => p.key === 'sessions')).toMatchObject({ everySeconds: 3600, late: false })
+          expect(w.attention.checked).toContain('queueSlow')
+          expect(w.memory.used).toBeGreaterThanOrEqual(0)
+        })
+
         it("reports the server's status", async () => {
           const st = await as(admin, () => adminApi.adminStatus())
           expect(typeof st.version).toBe('string')
@@ -4788,8 +5425,8 @@ function suite(target: Target) {
         // The policy is the site's: whatever a test changes is put back, also on a real server that is used again.
         const reset = () =>
           putSites(admin, {
-            'storage.remotes.require': '',
-            'storage.remotes.scope': 'new',
+            'storage.remotes.require': 'any',
+            'storage.remotes.scope': 'suggest',
             'storage.remotes.graceDays': 30,
             'storage.localSpaces.maxBytes': null,
             'storage.siteBudget': null,
@@ -4803,16 +5440,17 @@ function suite(target: Target) {
           const g = await settings()
           expect(g.status).toBe(200)
           expect(g.json).toMatchObject({
-            remotes: { since: null },
+            remotes: {},
             git: { version: expect.any(String), partialClone: expect.any(Boolean) },
             affected: { inGrace: expect.any(Number), overdue: expect.any(Number), exempt: expect.any(Number) },
           })
           // The policy is not in it, and PUT /api/admin/storage is gone.
           for (const k of ['hosts', 'localSpaces', 'cache']) expect(g.json[k], k).toBeUndefined()
-          expect(g.json.remotes.require).toBeUndefined()
+          // Nothing is asked: there is no day it began.
+          expect(g.json.remotes).toEqual({})
           expect((await call(admin, 'PUT', '/api/admin/storage', {})).status).toBe(405)
-          expect(await siteValue(admin, 'storage.remotes.require')).toBe('')
-          expect(await siteValue(admin, 'storage.remotes.scope')).toBe('new')
+          expect(await siteValue(admin, 'storage.remotes.require')).toBe('any')
+          expect(await siteValue(admin, 'storage.remotes.scope')).toBe('suggest')
           expect(await siteValue(admin, 'storage.remotes.graceDays')).toBe(30)
           expect(await siteValue(admin, 'storage.localSpaces.maxBytes')).toBeNull()
           expect(await siteValue(admin, 'storage.siteBudget')).toBeNull()
@@ -4908,15 +5546,17 @@ function suite(target: Target) {
           }
         })
 
-        it('has an attachment repository only for a space that follows a remote', async () => {
+        it('has no attachment repository until one is chosen', async () => {
           const sp = await ownedSpace({ browser: admin }, 'Plain')
           const base = `/api/spaces/${sp.id}/remote/assets`
           expect((await call(admin, 'GET', base)).status).toBe(404)
+          const missing = await call(admin, 'GET', `/api/spaces/${sp.id}/assets/missing`)
+          expect([missing.status, missing.json]).toEqual([200, { items: [], next: '' }])
           const put = await call(admin, 'PUT', base, {
-            url: 'https://github.com/a/b-assets.git',
+            url: 'not an address',
             credential: { type: 'token', token: 'x' },
           })
-          expect([put.status, put.json.error]).toEqual([409, 'remote_required'])
+          expect([put.status, put.json.error]).toEqual([400, 'invalid'])
           expect((await call(admin, 'POST', base + '/move')).status).toBe(404)
           expect((await call(admin, 'DELETE', base)).status).toBe(404)
           // The administrator's spaces count against their quota (3.3), which the later tests need.
@@ -4948,7 +5588,7 @@ function suite(target: Target) {
             pinned: false,
             exempt: false,
             remote: null,
-            assets: 'space',
+            assets: 'disk',
           })
           const mine = (await call(owner.browser, 'GET', '/api/spaces')).json.spaces.find(
             (s: SpaceInfo) => s.id === sp.id,
@@ -4994,38 +5634,36 @@ function suite(target: Target) {
           })
         })
 
-        it('requires a remote of new spaces before anything is made, and relaxing it takes the requirement away', async () => {
+        // What a space that is asked for a repository answers needs a platform that is set up: it is tested in Go.
+        it('asks for a repository of their own only when people could connect one', async () => {
+          await reset()
+          for (const level of ['new', 'all']) {
+            const r = await putSite(admin, 'storage.remotes.scope', level)
+            expect([r.status, r.json.error], level).toEqual([409, 'provider_not_configured'])
+          }
+          expect(await siteValue(admin, 'storage.remotes.scope')).toBe('suggest')
           const owner = await newMember(uniq('strq'))
-          const before = (await call(owner.browser, 'GET', '/api/spaces')).json.spaces.length
-          await putSites(admin, {
-            'storage.remotes.require': 'any',
-            'storage.remotes.scope': 'new',
-            'storage.remotes.graceDays': 30,
-          })
-          const refused = await call(owner.browser, 'POST', '/api/spaces', { name: `Needs a remote ${run}` })
-          expect([refused.status, refused.json.error, refused.json.require]).toEqual([409, 'remote_required', 'any'])
-          expect((await call(owner.browser, 'GET', '/api/spaces')).json.spaces.length).toBe(before)
-          const lifted = await putSite(admin, 'storage.remotes.require', '')
+          expect((await call(owner.browser, 'POST', '/api/spaces', { name: `Free ${run}` })).status).toBe(201)
+          const off = await putSite(admin, 'storage.remotes.scope', 'off')
+          expect(off.status).toBe(200)
           // The answer says how many spaces the requirement asks something of.
-          expect(lifted.json.remotes).toEqual({
+          expect(off.json.remotes).toEqual({
             inGrace: expect.any(Number),
             overdue: expect.any(Number),
             exempt: expect.any(Number),
           })
-          expect((await call(owner.browser, 'POST', '/api/spaces', { name: `Free ${run}` })).status).toBe(201)
         })
 
-        it('exempts a user: the spaces they own are not asked for a remote', async () => {
+        it('says nothing of a last day in the session while nothing is asked', async () => {
+          await reset()
+          const owner = await newMember(uniq('stdu'))
+          expect((await call(owner.browser, 'GET', '/api/session')).json.user.storageDue).toBeUndefined()
+        })
+
+        it('exempts a user, and takes that back', async () => {
           const owner = await newMember(uniq('stex'))
           const r = await call(admin, 'PATCH', `/api/users/${owner.user.id}`, { remoteExempt: true })
           expect(r.json.user.remoteExempt).toBe(true)
-          await putSites(admin, {
-            'storage.remotes.require': 'any',
-            'storage.remotes.scope': 'new',
-            'storage.remotes.graceDays': 30,
-          })
-          expect((await call(owner.browser, 'POST', '/api/spaces', { name: `Exempt ${run}` })).status).toBe(201)
-          await putSite(admin, 'storage.remotes.require', '')
           const back = await call(admin, 'PATCH', `/api/users/${owner.user.id}`, { remoteExempt: false })
           expect(back.json.user.remoteExempt).toBeUndefined()
         })
@@ -6233,6 +6871,10 @@ function suite(target: Target) {
       expect('merged' in theirs).toBe(false)
       const saved = await S.savePage(p.id, { baseRev: p.rev, meta: p.meta, body: '一\n\n二\n\n三，我\n' })
       expect(saved).toMatchObject({ body: '一，他\n\n二\n\n三，我\n', merged: true })
+      // Both saves are the caller's own: said by the flag, not by their name.
+      expect(saved).toMatchObject({ mergedSelf: true, mergedAt: expect.any(String) })
+      expect(saved.mergedBy).toBeUndefined()
+      expect('mergedSelf' in theirs).toBe(false)
       expect(saved.textRev).not.toBe(saved.rev)
       // Typed on the text that was sent.
       const d = await S.putDraft(p.id, {
@@ -6253,6 +6895,9 @@ function suite(target: Target) {
         rev: done.rev,
         textRev: done.textRev,
         merged: true,
+        // Typed on the text that was sent, which never had what the first save was merged with.
+        mergedSelf: true,
+        mergedAt: expect.any(String),
       })
     })
 
@@ -8575,6 +9220,31 @@ function suite(target: Target) {
   })
 
   describe.skipIf(!accounts)("the to-dos (待办): a person's own list with reminders", () => {
+    it('moves one that repeats to its next time when it is finished, and puts it back', async () => {
+      const soon = new Date(Date.now() + 3 * 86400_000).toISOString()
+      const remindAt = `${soon.slice(0, 11)}09:00:00Z`
+      const next = new Date(Date.parse(remindAt) + 2 * 86400_000).toISOString().replace('.000Z', 'Z')
+      const repeat = { unit: 'day', every: 2, until: null }
+      const made = await call(admin, 'POST', '/api/todos', { title: `plants ${run}`, remindAt, tz: 'UTC', repeat })
+      expect(made.status, JSON.stringify(made.json)).toBe(201)
+      const url = `/api/todos/${made.json.id}`
+      try {
+        const rule = { ...repeat, from: remindAt.slice(0, 16) }
+        expect(made.json.repeat).toEqual(rule)
+        const on = await call(admin, 'PATCH', url, { done: true })
+        expect([on.json.done, on.json.remindAt, on.json.repeat]).toEqual([null, next, rule])
+        const past = { remindAt: '2024-01-31T09:00:00Z', tz: 'UTC' }
+        expect((await call(admin, 'PATCH', url, past)).status).toBe(400)
+        const back = await call(admin, 'PATCH', url, { ...past, repeat: rule, passed: true })
+        expect([back.status, back.json.remindAt, back.json.repeat]).toEqual([200, past.remindAt, rule])
+        const once = await call(admin, 'PATCH', url, { repeat: null })
+        expect([once.json.repeat, once.json.remindAt]).toEqual([null, past.remindAt])
+        expect((await call(admin, 'PATCH', url, { rrule: 'FREQ=DAILY' })).status).toBe(400)
+        expect((await call(admin, 'PATCH', url, { repeat: { every: 1 } })).status).toBe(400)
+      } finally {
+        await call(admin, 'DELETE', url)
+      }
+    })
     it('makes a to-do with no page and one on a page, lists them, changes and finishes them, and removes them', async () => {
       let pageId = ''
       const made: string[] = []
@@ -8598,6 +9268,7 @@ function suite(target: Target) {
         expect([put.json.page, put.json.email]).toEqual([pageId, false])
         const list = await call(admin, 'GET', '/api/todos')
         expect(list.status).toBe(200)
+        expect(list.json.asOf).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
         const ids = list.json.items.map((t: any) => t.id)
         expect(ids).toContain(plain.json.id)
         expect(ids).toContain(put.json.id)
@@ -9311,16 +9982,43 @@ function suite(target: Target) {
       }
     })
 
-    it('says the help center address before and after signing in', async () => {
-      const help = async (b: Browser, path: string) => (await call(b, 'GET', path)).json.helpUrl
-      expect(await help(browser(), '/api/auth/providers')).toBe('')
-      expect((await putSite(admin, 'legal.helpUrl', 'help@example.test')).status).toBe(400)
-      expect((await putSite(admin, 'legal.helpUrl', 'https://help.example.test/')).status).toBe(200)
+    it("says the site's links before and after signing in, and lets site administrators change them", async () => {
+      const links = async (b: Browser, path: string) =>
+        (await call(b, 'GET', path)).json.links as { id: string; kind: string; url: string }[]
+      const was = (await call(admin, 'GET', '/api/admin/links')).json
+      expect(was.max).toBe(20)
+      expect(was.links.map((l: { kind: string }) => l.kind).sort()).toEqual(['apps', 'help', 'rules'])
+      // The rules are always there, the help center only with an address.
+      expect((await links(browser(), '/api/auth/providers')).map((l) => l.kind)).toEqual(['rules'])
+      const put = (rev: number, list: unknown) => call(admin, 'PUT', '/api/admin/links', { rev, links: list })
+      const own = {
+        id: '',
+        kind: 'own',
+        names: { 'zh-CN': '', 'en-US': 'Status' },
+        icon: '',
+        url: 'https://status.example.test/',
+        on: true,
+        places: { menu: 'label', sidebar: 'icon' },
+      }
+      const help = was.links.map((l: { kind: string }) =>
+        l.kind === 'help'
+          ? { ...l, url: 'https://help.example.test/' }
+          : l.kind === 'apps'
+            ? { ...l, url: 'https://get.example.test/download/' }
+            : l,
+      )
+      const set = await put(was.rev, [...help, own])
+      expect(set.status).toBe(200)
       try {
-        expect(await help(browser(), '/api/auth/providers')).toBe('https://help.example.test/')
-        expect(await help(admin, '/api/settings')).toBe('https://help.example.test/')
+        expect((await links(browser(), '/api/auth/providers')).map((l) => l.kind)).toEqual(['help', 'rules', 'apps'])
+        expect((await links(admin, '/api/settings')).map((l) => l.kind)).toEqual(['help', 'rules', 'apps', 'own'])
+        expect((await put(was.rev, was.links)).status).toBe(409)
+        const bad = await put(set.json.rev, [...help, { ...own, url: 'https://me:secret@example.test/' }])
+        expect(bad.status).toBe(400)
+        expect(bad.json).toMatchObject({ error: 'invalid', field: 'links[3].url' })
+        expect((await put(set.json.rev, help.slice(0, 1))).status).toBe(400)
       } finally {
-        await putSite(admin, 'legal.helpUrl', '')
+        await put(set.json.rev, was.links)
       }
     })
   })
@@ -10214,6 +10912,22 @@ function suite(target: Target) {
       expect(page.meta.title).toBe('From the header')
       expect(page.meta.author).toBe('Ada')
       expect(page.body).toContain('Body text.')
+    })
+
+    it('a zip: what is left out is named with a code, and with the page whose link will not open', async () => {
+      const folder = fresh()
+      const zip = makeZip({
+        'trip/plan.md': '# Plan\n\n![map](map.png)\n',
+        'trip/map.png': '',
+        'trip/alone.png': 'x',
+      })
+      const report = await S.importMarkdown(await new Response(zip).blob(), { folder, name: 'trip.zip' })
+      expect(report.pages).toBe(1)
+      expect(report.files).toBe(0)
+      expect(report.skipped).toEqual([
+        { path: 'trip/map.png', code: 'file_empty', page: 'trip/plan.md', reason: expect.any(String) },
+        { path: 'trip/alone.png', code: 'not_referenced', reason: expect.any(String) },
+      ])
     })
 
     it('importing the same file twice does not replace the first page', async () => {

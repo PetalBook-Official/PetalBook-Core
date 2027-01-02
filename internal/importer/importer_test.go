@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 )
@@ -186,6 +187,79 @@ func TestZipRefusals(t *testing.T) {
 	}
 }
 
+// Every entry of the report says why in a code, and how large a file may be and
+// which page refers to it where that is the reason or the consequence.
+func TestSkippedEntriesHaveCodes(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	add := func(name, text string, mode os.FileMode) {
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		h.SetMode(mode)
+		w, err := zw.CreateHeader(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("trip/plan.md", "![a](big.png) ![b](empty.png) ![c](fake.png) [d](r.docx)\n", 0o644)
+	add("trip/then.md", "![a](big.png)\n", 0o644)
+	add("trip/big.png", strings.Repeat("x", 30), 0o644)
+	add("trip/empty.png", "", 0o644)
+	add("trip/fake.png", "fake", 0o644)
+	add("trip/r.docx", "doc", 0o644)
+	add("alone.txt", "x", 0o644)
+	add("long.md", strings.Repeat("x", 200), 0o644)
+	add("latin.md", "caf\xe9", 0o644)
+	add("assets/x.md", "# x\n", 0o644)
+	add("alone.txt", "y", 0o644)
+	add("link.md", "trip/plan.md", 0o777|os.ModeSymlink)
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Zip(buf.Bytes(), Options{
+		MaxPage: 100, MaxAsset: 20,
+		Allows:  func(ext string) bool { return ext == "png" },
+		Matches: func(_ string, data []byte) bool { return string(data) != "fake" },
+		ValidFolder: func(rel string) error {
+			if rel == "assets" {
+				return errors.New("reserved")
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Skipped{}
+	for _, s := range p.Skipped {
+		if s.Reason == "" {
+			t.Errorf("%s has no reason", s.Path)
+		}
+		s.Reason = ""
+		got[s.Path+" "+s.Code] = s
+	}
+	want := map[string]Skipped{}
+	for _, s := range []Skipped{
+		{Path: "trip/big.png", Code: "file_too_large", Limit: 20, Page: "trip/plan.md"},
+		{Path: "trip/empty.png", Code: "file_empty", Page: "trip/plan.md"},
+		{Path: "trip/fake.png", Code: "file_content_mismatch", Page: "trip/plan.md"},
+		{Path: "trip/r.docx", Code: "file_type_not_allowed", Page: "trip/plan.md"},
+		{Path: "alone.txt", Code: "not_referenced"},
+		{Path: "alone.txt", Code: "path_twice"},
+		{Path: "long.md", Code: "page_too_large", Limit: 100},
+		{Path: "latin.md", Code: "not_utf8"},
+		{Path: "assets/x.md", Code: "folder_not_valid"},
+		{Path: "link.md", Code: "not_a_file"},
+	} {
+		want[s.Path+" "+s.Code] = s
+	}
+	if len(p.Skipped) != len(want) || !maps.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
 func TestSkippedListIsCapped(t *testing.T) {
 	files := []string{"a.md", "# a\n"}
 	for i := 0; i < MaxSkipped+7; i++ {
@@ -319,7 +393,7 @@ func TestTypesThatAreNotAllowedAreLeftOut(t *testing.T) {
 	for _, s := range p.Skipped {
 		got = append(got, s.Path+" "+s.Code)
 	}
-	want := "report.docx file_type_not_allowed, Makefile file_type_not_allowed, big.xlsx file_type_not_allowed, alone.docx "
+	want := "report.docx file_type_not_allowed, Makefile file_type_not_allowed, big.xlsx file_type_not_allowed, alone.docx not_referenced"
 	if strings.Join(got, ", ") != want {
 		t.Errorf("skipped %q", got)
 	}
@@ -344,4 +418,22 @@ func TestRefusedTypesAreCountedBeyondTheList(t *testing.T) {
 	if len(p.Skipped) != MaxSkipped || p.SkippedMore != 12 || p.RefusedTypes["docx"] != MaxSkipped+12 || len(p.Pages) != 1 {
 		t.Fatalf("%d %d %v", len(p.Skipped), p.SkippedMore, p.RefusedTypes)
 	}
+}
+
+// A page of a newer format is left out and named; it does not make the zip one that
+// cannot be read.
+func TestANewerFormatIsLeftOut(t *testing.T) {
+	const later = "---\ntitle: L\npetalbook_format: 2\n---\nx\n"
+	check := func(p *Plan, err error, pages int) {
+		t.Helper()
+		if err != nil || len(p.Pages) != pages || len(p.Skipped) != 1 || p.Skipped[0].Code != SkipNewerFormat {
+			t.Fatalf("%+v %v", p, err)
+		}
+	}
+	p, err := Single("later.md", []byte(later), 0)
+	check(p, err, 0)
+	p, err = Zip(zipOf(t, "later.md", later), Options{})
+	check(p, err, 0)
+	p, err = Zip(zipOf(t, "later.md", later, "a.md", "a\n"), Options{})
+	check(p, err, 1)
 }

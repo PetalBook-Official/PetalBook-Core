@@ -4,6 +4,14 @@
   "message": "string",
   "request?": "string"
  },
+ "DELETE /api/account/grants 200": {
+  "ended": "number"
+ },
+ "DELETE /api/account/grants 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "DELETE /api/account/grants/{} 404": {
   "error": "string",
   "message": "string",
@@ -72,7 +80,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -129,7 +138,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -147,6 +157,16 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "DELETE /api/admin/grants/{} 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "DELETE /api/admin/grants/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "DELETE /api/admin/groups/{} 409": {
   "error": "string",
@@ -344,7 +364,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -699,6 +720,11 @@
   "message": "string",
   "request?": "string"
  },
+ "DELETE /api/spaces/{}/pages/{}/guests/held/none 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "DELETE /api/spaces/{}/pages/{}/sharing/invited/{} 200": {
   "adding": {
    "access": [
@@ -887,6 +913,32 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "DELETE /api/spaces/{}/third-party/grants 200": {
+  "removed": "number"
+ },
+ "DELETE /api/spaces/{}/third-party/grants 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "DELETE /api/spaces/{}/third-party/grants 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "DELETE /api/spaces/{}/third-party/grants 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "DELETE /api/spaces/{}/third-party/grants/{} 200": {
+  "removed": "number"
+ },
+ "DELETE /api/spaces/{}/third-party/grants/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "DELETE /api/spaces/{}/types/task 403": {
   "error": "string",
@@ -1112,6 +1164,38 @@
   "items": [],
   "pending": []
  },
+ "GET /api/account/grants 200": {
+  "grants": [
+   {
+    "access": "string",
+    "app": "string",
+    "client": {
+     "id": "string",
+     "name": "string"
+    },
+    "created": "string",
+    "effective": "string",
+    "ends": "null",
+    "id": "string",
+    "lastUsed": "string",
+    "needsRemake": "boolean",
+    "reason": "null",
+    "spaces": [
+     {
+      "effective": "string",
+      "id": "string",
+      "name": "string"
+     }
+    ],
+    "tenant": "string"
+   }
+  ]
+ },
+ "GET /api/account/grants 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "GET /api/account/grants 404": {
   "error": "string",
   "message": "string",
@@ -1139,7 +1223,30 @@
     "type": "string",
     "userAuthorization": "boolean"
    }
+  ],
+  "remoteHosts": [
+   {
+    "host": "string"
+   }
   ]
+ },
+ "GET /api/account/notifications 200": {
+  "details": "boolean",
+  "groups": {
+   "account": "boolean",
+   "announcements": "boolean",
+   "reminders": "boolean",
+   "results": "boolean",
+   "shares": "boolean"
+  },
+  "kinds": [
+   "string"
+  ]
+ },
+ "GET /api/account/notifications 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/account/passkeys 403": {
   "error": "string",
@@ -1226,7 +1333,7 @@
    "limit": "null",
    "used": "number"
   },
-  "measuredAt": "null",
+  "measuredAt": "null|string",
   "notices": [],
   "pages": {
    "limit": "null|number",
@@ -1429,6 +1536,12 @@
      "actions?": [
       "string"
      ],
+     "added?": [
+      {
+       "host": "string",
+       "name": "string"
+      }
+     ],
      "affected?": [],
      "audience?": "string",
      "before?": "string",
@@ -1437,6 +1550,15 @@
      "bytes?": "number",
      "category?": "string",
      "change?": "string",
+     "changed?": [
+      {
+       "fields": [
+        "string"
+       ],
+       "host": "string",
+       "name": "string"
+      }
+     ],
      "cleared?": [
       {
        "inEffect": "boolean",
@@ -1603,6 +1725,13 @@
      "path?": "string",
      "people?": "number",
      "plan?": "string",
+     "policy?": {
+      "exempt": "number",
+      "from": "null|string",
+      "inGrace": "number",
+      "overdue": "number",
+      "since": "null|string"
+     },
      "previous?": [
       "string"
      ],
@@ -1624,7 +1753,17 @@
       "string"
      ],
      "remoteExempt?": "boolean",
-     "removed?": "boolean",
+     "removed?": {
+      "$or": [
+       "boolean",
+       [
+        {
+         "host": "string",
+         "name": "string"
+        }
+       ]
+      ]
+     },
      "replacedWith?": "string",
      "restrictOrgs?": "boolean",
      "result?": "string",
@@ -1945,7 +2084,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -2288,6 +2428,45 @@
   "permission": "string",
   "request?": "string"
  },
+ "GET /api/admin/grants 200": {
+  "items": [
+   {
+    "access": "string",
+    "app": "string",
+    "client": {
+     "id": "string",
+     "name": "string"
+    },
+    "created": "string",
+    "effective": "string",
+    "ends": "null",
+    "id": "string",
+    "lastUsed": "string",
+    "needsRemake": "boolean",
+    "owner": {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    },
+    "reason": "null",
+    "spaces": [
+     {
+      "effective": "string",
+      "id": "string",
+      "name": "string"
+     }
+    ],
+    "tenant": "string"
+   }
+  ],
+  "next": "string"
+ },
+ "GET /api/admin/grants 403": {
+  "error": "string",
+  "message": "string",
+  "permission?": "string",
+  "request": "string"
+ },
  "GET /api/admin/grants 404": {
   "error": "string",
   "message": "string",
@@ -2360,6 +2539,11 @@
    }
   ],
   "next": "string"
+ },
+ "GET /api/admin/guests/held 200": {
+  "at": "string",
+  "full": "boolean",
+  "items": []
  },
  "GET /api/admin/ip-places 200": {
   "automatic": "string",
@@ -2459,6 +2643,11 @@
     "started?": "string",
     "state": "string",
     "subject": "string",
+    "subjectName?": "string",
+    "tenant?": {
+     "id": "string",
+     "name": "string"
+    },
     "total": "number",
     "updated": "string"
    }
@@ -2498,6 +2687,29 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/admin/links 200": {
+  "links": [
+   {
+    "icon": "string",
+    "id": "string",
+    "kind": "string",
+    "names": {
+     "en-US": "string",
+     "zh-CN": "string"
+    },
+    "on": "boolean",
+    "places": {
+     "about?": "string",
+     "menu": "string",
+     "sidebar?": "string",
+     "signIn?": "string"
+    },
+    "url": "string"
+   }
+  ],
+  "max": "number",
+  "rev": "number"
  },
  "GET /api/admin/mail 200": {
   "enabled": "boolean",
@@ -2774,6 +2986,17 @@
   }
  },
  "GET /api/admin/publishing/traffic/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
+ "GET /api/admin/push 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string",
+  "request": "string"
+ },
+ "GET /api/admin/push 404": {
   "error": "string",
   "message": "string",
   "request?": "string"
@@ -3075,10 +3298,14 @@
         "string"
        ],
        {
+        "allow?": [],
         "attachmentCacheBytes?": "number",
         "attachmentCacheDays?": "number",
         "attachmentCacheMaxFileBytes?": "number",
         "attachmentCacheMode?": "string",
+        "block?": [
+         "string"
+        ],
         "forgot?": {
          "failures": "number",
          "on": "boolean",
@@ -3095,6 +3322,7 @@
          "on": "boolean",
          "when": "string"
         },
+        "mode?": "string",
         "register?": {
          "failures": "number",
          "on": "boolean",
@@ -3170,15 +3398,18 @@
      "archivedAt": "null|string",
      "assetCacheBytes": "number",
      "assets": "string",
+     "assetsRemote": "null",
      "cache": "string",
      "cloneBytes": "number",
      "exempt": "boolean",
      "indexBytes": "number",
      "kept": "boolean",
      "lastUsed": "string",
+     "missing": [],
      "mode": "string",
      "pinned": "boolean",
      "remote": "null",
+     "removedBytes": "number",
      "target": "string"
     },
     "sync": "string",
@@ -3259,15 +3490,18 @@
    "archivedAt": "null|string",
    "assetCacheBytes": "number",
    "assets": "string",
+   "assetsRemote": "null",
    "cache": "string",
    "cloneBytes": "number",
    "exempt": "boolean",
    "indexBytes": "number",
    "kept": "boolean",
    "lastUsed": "string",
+   "missing": [],
    "mode": "string",
    "pinned": "boolean",
    "remote": "null",
+   "removedBytes": "number",
    "target": "string"
   },
   "sync": "string",
@@ -3375,8 +3609,68 @@
   "message": "string",
   "request?": "string"
  },
+ "GET /api/admin/status/work 200": {
+  "at": "string",
+  "attention": {
+   "checked": [
+    "string"
+   ],
+   "items": [
+    {
+     "at?": "string",
+     "count?": "number",
+     "key?": "string",
+     "kind": "string"
+    }
+   ]
+  },
+  "memory": {
+   "budget": "number",
+   "used": "number"
+  },
+  "periodic": [
+   {
+    "error": "string",
+    "everySeconds": "number",
+    "key": "string",
+    "late": "boolean",
+    "nextAt": "null|string",
+    "startedAt": "null|string",
+    "state": "string",
+    "tookMs": "null|number"
+   }
+  ],
+  "queues": [
+   {
+    "failed": "null|number",
+    "failedHours?": "number",
+    "key": "string",
+    "later": "number",
+    "running": "number",
+    "waitSeconds": "null|number",
+    "waiting": "number"
+   }
+  ],
+  "startedAt": "string"
+ },
+ "GET /api/admin/status/work 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string",
+  "request?": "string"
+ },
+ "GET /api/admin/status/work 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "GET /api/admin/storage 200": {
   "affected": {
+   "assets": {
+    "exempt": "number",
+    "inGrace": "number",
+    "overdue": "number"
+   },
    "exempt": "number",
    "inGrace": "number",
    "overdue": "number"
@@ -3385,9 +3679,7 @@
    "partialClone": "boolean",
    "version": "string"
   },
-  "remotes": {
-   "since": "null"
-  },
+  "remotes": {},
   "summary": {
    "assetCacheBytes": "number",
    "diskFreeBytes": "number",
@@ -3442,11 +3734,11 @@
     "created": "string",
     "dormant": "boolean",
     "evictedSpaces": "number",
-    "firstWrite": "null",
+    "firstWrite?": "null|string",
     "graceSpaces": "number",
     "heldBytes": "number",
-    "lastActive": "string",
-    "measuredAt": "null",
+    "lastActive?": "null|string",
+    "measuredAt?": "null|string",
     "overdueSpaces": "number",
     "pinnedSpaces": "number",
     "remoteSpaces": "number",
@@ -3525,15 +3817,18 @@
      "archivedAt": "null|string",
      "assetCacheBytes": "number",
      "assets": "string",
+     "assetsRemote": "null",
      "cache": "string",
      "cloneBytes": "number",
      "exempt": "boolean",
      "indexBytes": "number",
      "kept": "boolean",
      "lastUsed": "string",
+     "missing": [],
      "mode": "string",
      "pinned": "boolean",
      "remote": "null",
+     "removedBytes": "number",
      "target": "string"
     },
     "sync": "string",
@@ -3542,7 +3837,7 @@
    }
   ],
   "lastActive": "string",
-  "measuredAt": "null",
+  "measuredAt": "null|string",
   "overdueSpaces": "number",
   "pinnedSpaces": "number",
   "remoteSpaces": "number",
@@ -3665,7 +3960,7 @@
   "updated": "string",
   "usage": {
    "bytes": "number",
-   "measuredAt": "null",
+   "measuredAt": "null|string",
    "over": [],
    "pages": "number",
    "people": "number",
@@ -3752,7 +4047,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -3995,27 +4291,30 @@
        "string"
       ],
       {
-       "forgot": {
+       "allow?": [],
+       "block?": [],
+       "forgot?": {
         "failures": "number",
         "on": "boolean",
         "when": "string"
        },
-       "invite": {
+       "invite?": {
         "failures": "number",
         "on": "boolean",
         "when": "string"
        },
-       "login": {
+       "login?": {
         "failures": "number",
         "on": "boolean",
         "when": "string"
        },
-       "register": {
+       "mode?": "string",
+       "register?": {
         "failures": "number",
         "on": "boolean",
         "when": "string"
        },
-       "setup": {
+       "setup?": {
         "failures": "number",
         "on": "boolean",
         "when": "string"
@@ -4078,27 +4377,30 @@
         "string"
        ],
        {
-        "forgot": {
+        "allow?": [],
+        "block?": [],
+        "forgot?": {
          "failures": "number",
          "on": "boolean",
          "when": "string"
         },
-        "invite": {
+        "invite?": {
          "failures": "number",
          "on": "boolean",
          "when": "string"
         },
-        "login": {
+        "login?": {
          "failures": "number",
          "on": "boolean",
          "when": "string"
         },
-        "register": {
+        "mode?": "string",
+        "register?": {
          "failures": "number",
          "on": "boolean",
          "when": "string"
         },
-        "setup": {
+        "setup?": {
          "failures": "number",
          "on": "boolean",
          "when": "string"
@@ -4224,6 +4526,96 @@
    ]
   }
  },
+ "GET /api/admin/third-party/apps 200": {
+  "items": [
+   {
+    "allowed": "boolean",
+    "app": "string",
+    "blockedBy": "null",
+    "grants": "number",
+    "lastUsed": "string",
+    "names": [
+     "string"
+    ],
+    "people": "number"
+   }
+  ],
+  "next": "string",
+  "total": {
+   "apps": "number",
+   "grants": "number",
+   "people": "number"
+  }
+ },
+ "GET /api/admin/third-party/apps 403": {
+  "error": "string",
+  "message": "string",
+  "permission?": "string",
+  "request": "string"
+ },
+ "GET /api/admin/third-party/policy 200": {
+  "settings": [
+   {
+    "choices?": [
+     "string"
+    ],
+    "editable": "boolean",
+    "effective": {
+     "$or": [
+      "null|string",
+      {
+       "allow": [],
+       "block": [
+        "string"
+       ],
+       "mode": "string"
+      }
+     ]
+    },
+    "entries?": [
+     {
+      "app": "string",
+      "by": "string",
+      "list": "string"
+     }
+    ],
+    "key": "string",
+    "kind": "string",
+    "limit?": {
+     "mode": "string"
+    },
+    "site": {
+     "lower": {
+      "mode": "string"
+     },
+     "value": {
+      "$or": [
+       "null|string",
+       {
+        "allow": [],
+        "block": [
+         "string"
+        ],
+        "mode": "string"
+       }
+      ]
+     }
+    },
+    "tenant": "null"
+   }
+  ]
+ },
+ "GET /api/admin/third-party/policy 403": {
+  "error": "string",
+  "message": "string",
+  "permission?": "string",
+  "request": "string"
+ },
+ "GET /api/admin/third-party/policy 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "GET /api/admin/tokens 200": {
   "items": [
    {
@@ -4279,7 +4671,7 @@
      "pages": "null",
      "spaces": "number"
     },
-    "measuredAt": "null",
+    "measuredAt?": "null|string",
     "near": [],
     "over": [],
     "own": {
@@ -4502,8 +4894,22 @@
   "contact": "string",
   "emailCode": "boolean",
   "forgot": "boolean",
-  "helpUrl": "string",
   "identifierFirst": "boolean",
+  "links": [
+   {
+    "icon": "string",
+    "id": "string",
+    "kind": "string",
+    "names": {
+     "en-US": "string",
+     "zh-CN": "string"
+    },
+    "places": {
+     "signIn?": "string"
+    },
+    "url": "string"
+   }
+  ],
   "local": "boolean",
   "loginMode": "string",
   "orgCreation": "boolean",
@@ -4734,6 +5140,8 @@
   "request?": "string"
  },
  "GET /api/meta 200": {
+  "api": "number",
+  "guests?": "boolean",
   "maxImport": "number",
   "maxUpload": "number",
   "publicUrl?": "string",
@@ -4778,12 +5186,14 @@
     "role": "string",
     "storage?": {
      "assets": "string",
+     "assetsRemote": "null",
      "bytes?": "number",
      "cache": "string",
      "remote": "null"
     },
     "sync": "string",
     "viaGroups": "boolean",
+    "viaLink": "boolean",
     "viaOrganization": "boolean",
     "visitedAt": "null|string"
    }
@@ -4857,6 +5267,19 @@
   "message": "string",
   "request?": "string"
  },
+ "GET /api/notifications/nosuchnotice 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/notifications/push 200": {
+  "key": "string"
+ },
+ "GET /api/notifications/push 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "GET /api/notifications/unread 200": {
   "bars?": [
    {
@@ -4875,6 +5298,68 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/notifications/{} 200": {
+  "at": "string",
+  "id": "string",
+  "kind": "string",
+  "payload": {
+   "by": "string",
+   "byId": "string",
+   "invited": "boolean",
+   "role": "string",
+   "space": "string"
+  },
+  "read": "boolean",
+  "ref": "string"
+ },
+ "GET /api/notifications/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/oauth/consent 200": {
+  "app": "string",
+  "client": {
+   "host": "string",
+   "id": "string",
+   "name": "string"
+  },
+  "maxDays": "null",
+  "punycode": "boolean",
+  "redirectHost": "string",
+  "scopes": [
+   "string"
+  ],
+  "spaces": [
+   {
+    "access": "string",
+    "canExport": "boolean",
+    "id": "string",
+    "name": "string",
+    "permissions": [
+     "string"
+    ],
+    "personal": "boolean",
+    "tenant": "string"
+   }
+  ],
+  "tenant": "string",
+  "tenants": [
+   {
+    "access": "string",
+    "enabled": "boolean",
+    "home": "boolean",
+    "id": "string",
+    "maxDays": "null",
+    "name": "string",
+    "slug": "string"
+   }
+  ],
+  "user": {
+   "id": "string",
+   "name": "string"
+  }
  },
  "GET /api/oauth/consent 404": {
   "error": "string",
@@ -5065,6 +5550,9 @@
      ],
      "role": "string",
      "siteAdmin?": "boolean",
+     "storageDue?": {
+      "required": "string"
+     },
      "tenant?": {
       "id": "string",
       "name": "string",
@@ -5111,7 +5599,6 @@
    "features.feedback": "boolean",
    "features.githubConnect": "boolean",
    "features.idpAdmins": "boolean",
-   "features.mcp": "boolean",
    "features.offline": "boolean",
    "features.orgCreation": "boolean",
    "features.ownCaptcha": "boolean",
@@ -5123,10 +5610,27 @@
    "features.scim": "boolean",
    "features.tenancy": "boolean",
    "features.tenantAudit": "boolean",
-   "features.tokens": "boolean",
-   "mail.ownSender": "boolean"
+   "mail.ownSender": "boolean",
+   "thirdParty.access": "boolean",
+   "tokens.access": "boolean"
   },
-  "helpUrl": "string",
+  "links": [
+   {
+    "icon": "string",
+    "id": "string",
+    "kind": "string",
+    "names": {
+     "en-US": "string",
+     "zh-CN": "string"
+    },
+    "places": {
+     "about?": "string",
+     "menu": "string",
+     "sidebar?": "string"
+    },
+    "url": "string"
+   }
+  ],
   "settings": [
    {
     "allowed?": [
@@ -5169,6 +5673,12 @@
     "access": "string",
     "at": "string",
     "by": "string",
+    "icon?": {
+     "color?": "string",
+     "emoji?": "string",
+     "icon?": "string",
+     "url?": "string"
+    },
     "kind": "string",
     "page": "string",
     "space": "string",
@@ -5183,6 +5693,7 @@
    "string"
   ],
   "body?": "string",
+  "canExport?": "boolean",
   "committed?": {
    "rev": "string",
    "textRev": "string",
@@ -5199,6 +5710,7 @@
   },
   "editTitle?": "boolean",
   "guest?": "boolean",
+  "guestEdit?": "string",
   "id?": "string",
   "invited?": {
    "access": "string",
@@ -5224,9 +5736,17 @@
   "updated?": "string"
  },
  "GET /api/shared/{}/{} 404": {
+  "draft?": {
+   "baseRev": "string",
+   "body": "string",
+   "stale": "boolean",
+   "title": "string",
+   "updated": "string",
+   "version": "string"
+  },
   "error": "string",
   "message": "string",
-  "request": "string"
+  "request?": "string"
  },
  "GET /api/shared/{}/{}/files/assets/{} 404": {
   "error": "string",
@@ -5235,6 +5755,9 @@
  },
  "GET /api/shared/{}/{}/state 200": {
   "access": "string",
+  "canExport": "boolean",
+  "guestEdit?": "string",
+  "guests?": "number",
   "pollAfter": "number",
   "rev": "string"
  },
@@ -5282,12 +5805,14 @@
     "roleName?": "string",
     "storage?": {
      "assets": "string",
+     "assetsRemote": "null",
      "bytes?": "number",
      "cache": "string",
      "remote": "null"
     },
     "sync": "string",
     "viaGroups": "boolean",
+    "viaLink": "boolean",
     "viaOrganization": "boolean",
     "visitedAt": "null|string"
    }
@@ -5726,6 +6251,8 @@
   "body": "string",
   "committed?": {
    "merged?": "boolean",
+   "mergedAt?": "string",
+   "mergedSelf?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -6147,12 +6674,15 @@
    "roleName?": "string",
    "storage?": {
     "assets": "string",
+    "assetsRemote": "null",
     "bytes?": "number",
     "cache": "string",
     "remote": "null"
    },
+   "storeAfter?": "number",
    "sync": "string",
    "viaGroups": "boolean",
+   "viaLink": "boolean",
    "viaOrganization": "boolean",
    "visitedAt": "null|string"
   }
@@ -6181,6 +6711,10 @@
     ]
    ]
   }
+ },
+ "GET /api/spaces/{}/assets/missing 200": {
+  "items": [],
+  "next": "string"
  },
  "GET /api/spaces/{}/attachments/auto-cleanup 200": {
   "days": "null|number",
@@ -6400,6 +6934,9 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/spaces/{}/guests 200": {
+  "items": []
  },
  "GET /api/spaces/{}/members 200": {
   "adding?": {
@@ -6729,6 +7266,8 @@
   "body": "string",
   "committed?": {
    "merged?": "boolean",
+   "mergedAt?": "string",
+   "mergedSelf?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -6824,6 +7363,18 @@
   "request?": "string"
  },
  "GET /api/spaces/{}/pages/{} 404": {
+  "draft?": {
+   "baseRev": "string",
+   "body": "string",
+   "meta": {
+    "created?": "string",
+    "id?": "string",
+    "title": "string"
+   },
+   "stale": "boolean",
+   "updated": "string",
+   "version": "string"
+  },
   "error": "string",
   "message": "string",
   "request?": "string"
@@ -6850,6 +7401,12 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/spaces/{}/pages/{}/guests 200": {
+  "held": [],
+  "mark": "null",
+  "paused": "string",
+  "waiting": "number"
  },
  "GET /api/spaces/{}/pages/{}/headings 200": {
   "items": [
@@ -7056,7 +7613,18 @@
        "string"
       ]
      },
-     "repeat": "null",
+     "repeat": {
+      "$or": [
+       "null",
+       {
+        "every": "number",
+        "from": "string",
+        "moved?": "string",
+        "unit": "string",
+        "until": "null|string"
+       }
+      ]
+     },
      "rev": "number",
      "space": {
       "$or": [
@@ -7238,6 +7806,7 @@
  },
  "GET /api/spaces/{}/sharing 200": {
   "canChange": "boolean",
+  "canLink": "boolean",
   "choices": [
    {
     "access": [
@@ -7253,6 +7822,16 @@
   "inEffect": {
    "access": "string",
    "who": "string"
+  },
+  "link": {
+   "$or": [
+    "null",
+    {
+     "ends": "null|string",
+     "opened": "number",
+     "url": "string"
+    }
+   ]
   },
   "narrowOnly": "boolean",
   "organization": {
@@ -7274,12 +7853,25 @@
      "note": "string"
     }
    ]
-  }
+  },
+  "takenDown": "boolean"
  },
  "GET /api/spaces/{}/sharing 404": {
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/spaces/{}/sharing/opened 200": {
+  "next": "string",
+  "people": [
+   {
+    "at": "string",
+    "blocked": "boolean",
+    "id": "string",
+    "name": "string",
+    "username": "string"
+   }
+  ]
  },
  "GET /api/spaces/{}/sources 200": {
   "sources": [
@@ -7350,6 +7942,57 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/spaces/{}/third-party 200": {
+  "access": {
+   "by": "string",
+   "effective": "string",
+   "locked": "boolean",
+   "max": "string",
+   "value": "null"
+  },
+  "grants": "number",
+  "people": "number"
+ },
+ "GET /api/spaces/{}/third-party 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/spaces/{}/third-party 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/spaces/{}/third-party/grants 200": {
+  "items": [
+   {
+    "access": "string",
+    "app": "string",
+    "client": {
+     "name": "string"
+    },
+    "effective": "string",
+    "id": "string",
+    "lastUsed": "string",
+    "owner": {
+     "id": "string",
+     "name": "string"
+    }
+   }
+  ],
+  "next": "string",
+  "total": "number"
+ },
+ "GET /api/spaces/{}/third-party/grants 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/spaces/{}/third-party/grants 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "GET /api/spaces/{}/tree 200": {
   "folders": [
@@ -7455,6 +8098,7 @@
   "request?": "string"
  },
  "GET /api/todos 200": {
+  "asOf": "string",
   "emailAllowed": "boolean",
   "items": [
    {
@@ -7469,7 +8113,18 @@
     "page": "null|string",
     "pageTitle": "null|string",
     "remindAt": "null|string",
-    "repeat": "null",
+    "repeat": {
+     "$or": [
+      "null",
+      {
+       "every": "number",
+       "from": "string",
+       "moved?": "string",
+       "unit": "string",
+       "until": "null|string"
+      }
+     ]
+    },
     "rev": "number",
     "space": {
      "$or": [
@@ -7698,6 +8353,62 @@
   "message": "string",
   "nextAt?": "string",
   "request?": "string"
+ },
+ "PATCH /api/account/grants/{} 200": {
+  "access": "string",
+  "app": "string",
+  "client": {
+   "id": "string",
+   "name": "string"
+  },
+  "created": "string",
+  "effective": "string",
+  "ends": "null",
+  "id": "string",
+  "lastUsed": "string",
+  "needsRemake": "boolean",
+  "reason": "null",
+  "spaces": [
+   {
+    "effective": "string",
+    "id": "string",
+    "name": "string"
+   }
+  ],
+  "tenant": "string"
+ },
+ "PATCH /api/account/grants/{} 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PATCH /api/account/grants/{} 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PATCH /api/account/grants/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PATCH /api/account/notifications 200": {
+  "details": "boolean",
+  "groups": {
+   "account": "boolean",
+   "announcements": "boolean",
+   "reminders": "boolean",
+   "results": "boolean",
+   "shares": "boolean"
+  },
+  "kinds": [
+   "string"
+  ]
+ },
+ "PATCH /api/account/notifications 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PATCH /api/admin/announcements/{}/bar 200": {
   "audience": "string",
@@ -8027,7 +8738,7 @@
   "updated": "string",
   "usage": {
    "bytes": "number",
-   "measuredAt": "null",
+   "measuredAt": "null|string",
    "over": [],
    "pages": "number",
    "people": "number",
@@ -8305,12 +9016,14 @@
   "role": "string",
   "storage": {
    "assets": "string",
+   "assetsRemote": "null",
    "bytes?": "number",
    "cache": "string",
    "remote": "null"
   },
   "sync": "string",
   "viaGroups": "boolean",
+  "viaLink": "boolean",
   "viaOrganization": "boolean",
   "visitedAt": "null|string"
  },
@@ -8678,6 +9391,58 @@
   "message": "string",
   "request": "string"
  },
+ "PATCH /api/spaces/{}/sharing/link 200": {
+  "canChange": "boolean",
+  "canLink": "boolean",
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "link": {
+   "$or": [
+    "null",
+    {
+     "ends": "null|string",
+     "opened": "number",
+     "url": "string"
+    }
+   ]
+  },
+  "narrowOnly": "boolean",
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "reason": {
+   "$or": [
+    "null",
+    {
+     "by": "string",
+     "key": "string",
+     "mode": "string",
+     "note": "string"
+    }
+   ]
+  },
+  "takenDown": "boolean"
+ },
  "PATCH /api/todos/{} 200": {
   "access": "string",
   "created": "string",
@@ -8690,7 +9455,18 @@
   "page": "null|string",
   "pageTitle": "null|string",
   "remindAt": "null|string",
-  "repeat": "null",
+  "repeat": {
+   "$or": [
+    "null",
+    {
+     "every": "number",
+     "from": "string",
+     "moved?": "string",
+     "unit": "string",
+     "until": "null|string"
+    }
+   ]
+  },
   "rev": "number",
   "space": {
    "$or": [
@@ -8704,6 +9480,11 @@
   "title": "string",
   "tz": "string",
   "updated": "string"
+ },
+ "PATCH /api/todos/{} 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/todos/{} 409": {
   "error": "string",
@@ -8721,7 +9502,18 @@
    "page": "null|string",
    "pageTitle": "null|string",
    "remindAt": "null|string",
-   "repeat": "null",
+   "repeat": {
+    "$or": [
+     "null",
+     {
+      "every": "number",
+      "from": "string",
+      "moved?": "string",
+      "unit": "string",
+      "until": "null|string"
+     }
+    ]
+   },
    "rev": "number",
    "space": {
     "$or": [
@@ -9963,6 +10755,38 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/admin/third-party/disconnect 200": {
+  "ended": "number",
+  "kept": "number",
+  "people": "number"
+ },
+ "POST /api/admin/third-party/disconnect 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "POST /api/admin/third-party/disconnect 403": {
+  "error": "string",
+  "message": "string",
+  "permission?": "string",
+  "request": "string"
+ },
+ "POST /api/admin/tokens/revoke 200": {
+  "ended": "number",
+  "kept": "number",
+  "people": "number"
+ },
+ "POST /api/admin/tokens/revoke 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "POST /api/admin/tokens/revoke 403": {
+  "error": "string",
+  "message": "string",
+  "permission?": "string",
+  "request": "string"
+ },
  "POST /api/admin/users 201": {
   "expires": "string",
   "link": "string",
@@ -10390,6 +11214,9 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/oauth/consent 200": {
+  "redirect": "string"
+ },
  "POST /api/oauth/consent 404": {
   "error": "string",
   "message": "string",
@@ -10476,6 +11303,7 @@
    "string"
   ],
   "body": "string",
+  "canExport": "boolean",
   "committed": {
    "rev": "string",
    "textRev": "string",
@@ -10493,6 +11321,14 @@
   "textRev": "string",
   "title": "string",
   "updated": "string"
+ },
+ "POST /api/shared/{}/{}/commit 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "POST /api/shared/{}/{}/guest 200": {
+  "storeAfter": "number"
  },
  "POST /api/spaces 201": {
   "added": "boolean",
@@ -10532,8 +11368,15 @@
   "pinnedAt": "null|string",
   "readOnly": "null",
   "role": "string",
+  "storage": {
+   "assets": "string",
+   "assetsRemote": "null",
+   "cache": "string",
+   "remote": "null"
+  },
   "sync": "string",
   "viaGroups": "boolean",
+  "viaLink": "boolean",
   "viaOrganization": "boolean",
   "visitedAt": "null|string"
  },
@@ -10764,7 +11607,14 @@
  "POST /api/spaces/default/import 200": {
   "files": "number",
   "pages": "number",
-  "skipped": []
+  "skipped": [
+   {
+    "code": "string",
+    "page?": "string",
+    "path": "string",
+    "reason": "string"
+   }
+  ]
  },
  "POST /api/spaces/default/import 400": {
   "error": "string",
@@ -10932,6 +11782,8 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -11436,7 +12288,14 @@
  "POST /api/spaces/{}/import 200": {
   "files": "number",
   "pages": "number",
-  "skipped": []
+  "skipped": [
+   {
+    "code": "string",
+    "page?": "string",
+    "path": "string",
+    "reason": "string"
+   }
+  ]
  },
  "POST /api/spaces/{}/import 400": {
   "error": "string",
@@ -11627,6 +12486,14 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/spaces/{}/pages/batch 409": {
+  "current": {
+   "max": "number"
+  },
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "POST /api/spaces/{}/pages/batch 422": {
   "error": "string",
   "message": "string",
@@ -11686,6 +12553,8 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -12009,6 +12878,58 @@
   "fingerprint": "string",
   "publicKey": "string"
  },
+ "POST /api/spaces/{}/sharing/link/renew 200": {
+  "canChange": "boolean",
+  "canLink": "boolean",
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "link": {
+   "$or": [
+    "null",
+    {
+     "ends": "null|string",
+     "opened": "number",
+     "url": "string"
+    }
+   ]
+  },
+  "narrowOnly": "boolean",
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "reason": {
+   "$or": [
+    "null",
+    {
+     "by": "string",
+     "key": "string",
+     "mode": "string",
+     "note": "string"
+    }
+   ]
+  },
+  "takenDown": "boolean"
+ },
  "POST /api/spaces/{}/storage/move 400": {
   "error": "string",
   "message": "string",
@@ -12120,7 +13041,18 @@
   "page": "null|string",
   "pageTitle": "null|string",
   "remindAt": "null|string",
-  "repeat": "null",
+  "repeat": {
+   "$or": [
+    "null",
+    {
+     "every": "number",
+     "from": "string",
+     "moved?": "string",
+     "unit": "string",
+     "until": "null|string"
+    }
+   ]
+  },
   "rev": "number",
   "space": {
    "$or": [
@@ -12147,7 +13079,18 @@
   "page": "null|string",
   "pageTitle": "null|string",
   "remindAt": "null|string",
-  "repeat": "null",
+  "repeat": {
+   "$or": [
+    "null",
+    {
+     "every": "number",
+     "from": "string",
+     "moved?": "string",
+     "unit": "string",
+     "until": "null|string"
+    }
+   ]
+  },
   "rev": "number",
   "space": {
    "$or": [
@@ -12184,6 +13127,43 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "POST /oauth/register 200": {
+  "client_id": "string",
+  "client_id_issued_at": "number",
+  "client_name": "string",
+  "grant_types": [
+   "string"
+  ],
+  "redirect_uris": [
+   "string"
+  ],
+  "response_types": [
+   "string"
+  ],
+  "token_endpoint_auth_method": "string"
+ },
+ "POST /oauth/register 201": {
+  "client_id": "string",
+  "client_id_issued_at": "number",
+  "client_name": "string",
+  "grant_types": [
+   "string"
+  ],
+  "redirect_uris": [
+   "string"
+  ],
+  "response_types": [
+   "string"
+  ],
+  "token_endpoint_auth_method": "string"
+ },
+ "POST /oauth/token 200": {
+  "access_token": "string",
+  "expires_in": "number",
+  "refresh_token": "string",
+  "scope": "string",
+  "token_type": "string"
  },
  "PUT /api/account/avatar 200": {
   "avatar": {
@@ -12365,7 +13345,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -12430,7 +13411,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -12539,6 +13521,61 @@
   "reason?": "string",
   "request?": "string"
  },
+ "PUT /api/admin/links 200": {
+  "links": [
+   {
+    "icon": "string",
+    "id": "string",
+    "kind": "string",
+    "names": {
+     "en-US": "string",
+     "zh-CN": "string"
+    },
+    "on": "boolean",
+    "places": {
+     "about?": "string",
+     "menu": "string",
+     "sidebar?": "string",
+     "signIn?": "string"
+    },
+    "url": "string"
+   }
+  ],
+  "max": "number",
+  "rev": "number"
+ },
+ "PUT /api/admin/links 400": {
+  "error": "string",
+  "field": "string",
+  "message": "string"
+ },
+ "PUT /api/admin/links 409": {
+  "current": {
+   "links": [
+    {
+     "icon": "string",
+     "id": "string",
+     "kind": "string",
+     "names": {
+      "en-US": "string",
+      "zh-CN": "string"
+     },
+     "on": "boolean",
+     "places": {
+      "about?": "string",
+      "menu": "string",
+      "sidebar?": "string",
+      "signIn?": "string"
+     },
+     "url": "string"
+    }
+   ],
+   "max": "number",
+   "rev": "number"
+  },
+  "error": "string",
+  "message": "string"
+ },
  "PUT /api/admin/mail 400": {
   "error": "string",
   "message": "string",
@@ -12609,11 +13646,14 @@
       "string"
      ],
      {
+      "allow?": [],
       "attachmentCacheBytes?": "number",
       "attachmentCacheDays?": "number",
       "attachmentCacheMaxFileBytes?": "number",
       "attachmentCacheMode?": "string",
+      "block?": [],
       "kind?": "string",
+      "mode?": "string",
       "sources?": {
        "": [
         {
@@ -12690,15 +13730,18 @@
    "archivedAt": "null|string",
    "assetCacheBytes": "number",
    "assets": "string",
+   "assetsRemote": "null",
    "cache": "string",
    "cloneBytes": "number",
    "exempt": "boolean",
    "indexBytes": "number",
    "kept": "boolean",
    "lastUsed": "string",
+   "missing": [],
    "mode": "string",
    "pinned": "boolean",
    "remote": "null",
+   "removedBytes": "number",
    "target": "string"
   },
   "sync": "string",
@@ -12813,7 +13856,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -12901,7 +13945,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -13050,7 +14095,7 @@
   ],
   "reason?": {
    "by": "string",
-   "floor?": "string",
+   "floor?": "boolean|string",
    "max?": "number",
    "mode": "string"
   },
@@ -13133,6 +14178,11 @@
   "error": "string",
   "message": "string"
  },
+ "PUT /api/app/push 401": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "PUT /api/drop/expiry 200": {
   "expiryDays": "number"
  },
@@ -13145,6 +14195,11 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "PUT /api/notifications/push 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PUT /api/session/tenant 200": {
   "current": "string"
@@ -13165,6 +14220,7 @@
    "string"
   ],
   "body": "string",
+  "canExport": "boolean",
   "committed?": {
    "rev": "string",
    "textRev": "string",
@@ -13196,8 +14252,19 @@
  "PUT /api/shared/{}/{}/draft 200": {
   "baseRev": "string",
   "stale": "boolean",
+  "storeAfter?": "number",
   "updated": "string",
   "version": "string"
+ },
+ "PUT /api/shared/{}/{}/draft 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PUT /api/shared/{}/{}/draft 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PUT /api/shared/{}/{}/draft 409": {
   "current": {
@@ -13206,6 +14273,7 @@
     "string"
    ],
    "body": "string",
+   "canExport": "boolean",
    "cover": "string",
    "editTitle": "boolean",
    "guest": "boolean",
@@ -13406,6 +14474,8 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -14024,6 +15094,14 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedBy?": [
+   {
+    "at": "string",
+    "name": "string"
+   }
+  ],
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -14497,7 +15575,18 @@
   "page": "null|string",
   "pageTitle": "null|string",
   "remindAt": "null|string",
-  "repeat": "null",
+  "repeat": {
+   "$or": [
+    "null",
+    {
+     "every": "number",
+     "from": "string",
+     "moved?": "string",
+     "unit": "string",
+     "until": "null|string"
+    }
+   ]
+  },
   "rev": "number",
   "space": {
    "$or": [
@@ -14556,6 +15645,11 @@
   "message": "string",
   "request?": "string"
  },
+ "PUT /api/spaces/{}/remote/assets 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "PUT /api/spaces/{}/remote/assets 409": {
   "error": "string",
   "message": "string",
@@ -14564,6 +15658,7 @@
  },
  "PUT /api/spaces/{}/sharing 200": {
   "canChange": "boolean",
+  "canLink": "boolean",
   "choices": [
    {
     "access": [
@@ -14579,6 +15674,16 @@
   "inEffect": {
    "access": "string",
    "who": "string"
+  },
+  "link": {
+   "$or": [
+    "null",
+    {
+     "ends": "null|string",
+     "opened": "number",
+     "url": "string"
+    }
+   ]
   },
   "narrowOnly": "boolean",
   "organization": {
@@ -14600,7 +15705,8 @@
      "note": "string"
     }
    ]
-  }
+  },
+  "takenDown": "boolean"
  },
  "PUT /api/spaces/{}/sharing 400": {
   "error": "string",
@@ -14615,6 +15721,7 @@
  "PUT /api/spaces/{}/sharing 409": {
   "current?": {
    "canChange": "boolean",
+   "canLink": "boolean",
    "choices": [
     {
      "access": [
@@ -14631,6 +15738,16 @@
     "access": "string",
     "who": "string"
    },
+   "link": {
+    "$or": [
+     "null",
+     {
+      "ends": "null|string",
+      "opened": "number",
+      "url": "string"
+     }
+    ]
+   },
    "narrowOnly": "boolean",
    "organization": {
     "id": "string",
@@ -14641,7 +15758,8 @@
     "key": "string",
     "mode": "string",
     "note": "string"
-   }
+   },
+   "takenDown": "boolean"
   },
   "error": "string",
   "message": "string",
@@ -14750,6 +15868,32 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "PUT /api/spaces/{}/third-party/access 200": {
+  "access": {
+   "by": "string",
+   "effective": "string",
+   "locked": "boolean",
+   "max": "string",
+   "value": "null|string"
+  },
+  "grants": "number",
+  "people": "number"
+ },
+ "PUT /api/spaces/{}/third-party/access 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PUT /api/spaces/{}/third-party/access 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PUT /api/spaces/{}/third-party/access 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PUT /api/spaces/{}/types/task 403": {
   "error": "string",

@@ -74,16 +74,18 @@ describe('who can reach the administration', () => {
     expect(heading()).toBe(tc.sections.home)
     expect(navLinks()).toEqual([
       tc.sections.home,
+      tc.sections.statistics,
       tc.sections.users,
       tc.sections.groups,
       tc.sections.tenants,
       tc.sections.spaces,
       tc.sections.storage,
       tc.sections.exports,
-      tc.sections.settings,
       tc.sections.security,
       tc.sections.mail,
+      tc.sections.push,
       tc.sections.daily,
+      tc.sections.links,
       tc.sections.audit,
       tc.sections.reports,
       tc.sections.announcements,
@@ -422,9 +424,10 @@ describe('server status and users', () => {
     ).toEqual([
       tc.tabs.users.all,
       tc.tabs.users.invites,
-      tc.tabs.users.usage,
       tc.tabs.users.deleted,
       tc.tabs.users.approvals,
+      tc.tabs.users.welcome,
+      tc.sections.settings,
     ])
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.invites))
     // Adding is behind a button: the dialog opens on the invitation link, with the file import beside it.

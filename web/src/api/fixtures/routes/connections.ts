@@ -3,8 +3,15 @@
 // application. The handlers read and write the stored records and know nothing of any platform's rules: a name
 // taken, a refused key, a missing permission, a host that cannot be reached are what a test says with `fx.fail`.
 
-import type { AdminGitHub, AdminProviderRow, GitHubInstallation, GitHubManifestStart } from '../../types.ts'
+import type {
+  AdminGitHub,
+  AdminProviderRow,
+  ConnectionOwner,
+  GitHubInstallation,
+  GitHubManifestStart,
+} from '../../types.ts'
 import { forgeProvider } from '../data/connections.ts'
+import { actingTenant, HOME_ID } from '../places.ts'
 import { find, paged, reply, Refusal, remove, rfc3339, type Ctx, type Route } from '../kit.ts'
 
 const conn = (c: Ctx) => c.data.area.connections
@@ -15,6 +22,17 @@ const owned = (c: Ctx, kind: GitHubInstallation['owner']['kind']) =>
   conn(c).installations.filter((i) => i.owner.kind === kind)
 const ownedOne = (c: Ctx, kind: GitHubInstallation['owner']['kind']) =>
   find(owned(c, kind), (i) => String(i.id) === c.params.id, 'the installation')
+
+// The accounts a repository can be made in. On GitHub a request that acts in an organization is offered only that
+// organization's installation, as its new spaces are the organization's (docs/api.md, "GET
+// /api/account/links/github/owners"); the personal home, the person's own.
+function ownersOf(c: Ctx): ConnectionOwner[] {
+  const own = conn(c).owners[c.params.provider] ?? []
+  const tenant = actingTenant(c)
+  if (tenant === HOME_ID || conn(c).providers.find((p) => p.id === c.params.provider)?.type !== 'github') return own
+  const login = c.data.admin.tenants.find((t) => t.id === tenant)!.slug
+  return [{ login, type: 'Organization', via: 'app', installationId: 7001, needsInstall: false }]
+}
 
 const who = (id: string, label: string, baseUrl: string) => ({ id, label, baseUrl, scope: 'site' as const })
 
@@ -80,7 +98,7 @@ export const connectionRoutes: Route[] = [
       p.leftovers = p.leftovers.filter((l) => String(l.repoId) !== c.params.repo)
     },
   ],
-  ['GET', '/api/account/links/:provider/owners', (c) => paged(conn(c).owners[c.params.provider] ?? [], c.query)],
+  ['GET', '/api/account/links/:provider/owners', (c) => paged(ownersOf(c), c.query)],
   [
     'GET',
     '/api/account/links/:provider/repos',

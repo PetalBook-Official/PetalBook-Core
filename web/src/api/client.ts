@@ -4,13 +4,15 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { pick } from '@/i18n/current'
 import { featureName } from '@/i18n/featureNames'
+import { noteAnswer } from '@/lib/appTooOld'
 import { formatBytes } from '@/lib/bytes'
 import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
-import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
+import { CLIENT_HEADER, clientHeader, versionSettled } from '@/lib/clientInfo'
 import { lastingStorage } from '@/lib/lastingStorage'
 import { isLeaving, nobodyIsIn, somebodyIsIn } from '@/lib/leftBehind'
+import { endBrowserPush, pushBelongsTo } from '@/lib/pushSubscription'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
 import { inFolder, noteSince, placeOf, sinceOf, takenNow, type Change } from '@/lib/sinceDevice'
@@ -122,10 +124,12 @@ import type {
   BatchPagesInput,
   BatchAnswer,
   AssetsPlace,
+  AttachmentsChoice,
   AssetsRemote,
   ConnectAnswer,
   ConnectAssetsInput,
   ConnectRemoteInput,
+  MissingAttachmentList,
   AuthProviders,
   DiscoveredSSO,
   Link,
@@ -137,6 +141,7 @@ import type {
   CursorPage,
   NewSync,
   Provider,
+  RemoteHost,
   EndedReason,
   ErrorCode,
   DropExpiryDays,
@@ -208,6 +213,9 @@ import type {
   SessionInfo,
   OpenSpaceList,
   GeneralAccess,
+  GuestTextsOfPage,
+  GuestTextsOfSpace,
+  PageGuests,
   SpaceSharing,
   OpenedLink,
   PageOpeners,
@@ -283,6 +291,9 @@ const reasonOf = (b: { error: string; header?: unknown; field?: unknown }): Reas
 // The `reason` of a 401: one of the four, or nothing.
 const endedReasonOf = (v: unknown): EndedReason | undefined => ENDED_REASONS.find((r) => r === v)
 
+// A newer version of the app made what was asked for: only an update opens it, so nothing offers another try.
+export const isNewer = (e: unknown): boolean => e instanceof ApiError && e.code === 'newer'
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: ErrorCode
@@ -300,7 +311,8 @@ export class ApiError extends Error {
   // changed; or one of which it is `unknown` whether it was made.
   lost?: 'read' | 'notSent' | 'unknown'
   // With `lost`: a 5xx did come back, from something that is not the server or does not say it is, while PetalBook still
-  // answered. What is told of it is that something failed, not that there is no network.
+  // answered. What is told of it is that something failed, not that there is no network. Or 426: the server does not talk
+  // to an app that is so old (lib/appTooOld).
   answered?: number
   // The seconds of the answer's Retry-After, whatever its status.
   waits?: number
@@ -361,13 +373,16 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
       ? b.reason === 'pixels'
         ? undefined
         : bytes(b.limit)
-      : size || quotaBytes
+      : size || quotaBytes || code === 'attachments_too_large'
         ? bytes(b.limit)
         : count(b.limit)
+  // The old attachment repository is gone (`files` and `bytes`, what the server has no copy of); the refusal of a
+  // move between organizations names `spaces` too.
+  const gone = code === 'attachments_unreachable' && b.spaces === undefined && typeof b.files === 'number'
   return {
     limit,
     used: quotaBytes ? bytes(b.used) : count(b.used),
-    size: bytes(b.size),
+    size: bytes(gone ? b.bytes : b.size),
     name: str(b.name),
     type: typeof b.type === 'string' ? b.type : undefined,
     types: Array.isArray(b.allowed) ? typeWords(b.allowed.filter((x) => typeof x === 'string')) : undefined,
@@ -376,10 +391,13 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     permission: str(b.permission),
     header: str(b.header),
     field: str(b.field),
-    words: Array.isArray(b.words) ? str(b.words.join(pick({ 'en-US': ', ', 'zh-CN': '、' }))) : undefined,
+    words: Array.isArray(b.words)
+      ? str(b.words.join(pick({ 'en-US': ', ', 'zh-CN': '、', 'zh-TW': '、' })))
+      : undefined,
     quota: str(b.quota),
     scope: str(b.scope),
     feature: featureName(str(b.feature)),
+    max: count((b.current as Record<string, unknown> | undefined)?.max),
     spaces: count(b.spaces),
     accounts: count(b.accounts),
     action: str(b.action),
@@ -388,6 +406,14 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     eta: code === 'restoring' ? count(b.eta) : undefined,
     date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
     when: str(b.retryAt) ? momentText(str(b.retryAt)!) : undefined,
+    reason: str(b.reason),
+    about: str(b.about),
+    count: count(gone ? b.files : b.count),
+    replaced: b.replaced === true ? '1' : undefined,
+    inHistory:
+      Array.isArray(b.files) && b.files.some((f) => (f as { inHistory?: unknown } | null)?.inHistory === true)
+        ? '1'
+        : undefined,
   }
 }
 
@@ -681,6 +707,8 @@ function markSignedOut(reason: EndedReason | undefined) {
   nobodyIsIn()
   signedOutListeners.forEach((fn) => fn(reason))
   nobodyIsIn()
+  // A session that ended takes this browser's subscription with it: another person may be next.
+  void endBrowserPush()
 }
 
 // --- a session held until a passkey is registered ---------------------------------------
@@ -966,7 +994,7 @@ function lostText(kind: Kind, path: string, lost: NonNullable<ApiError['lost']>,
 
 // The checks of a request come before the write is looked up by its id, so on a repeat these say nothing about the
 // first time: it may have been made (docs/api.md, "Answers that never came").
-const CHECKS_FIRST = [401, 403, 404, 507]
+const CHECKS_FIRST = [401, 403, 404, 426, 507]
 
 const appRefused = (code = 'app_refused') =>
   new ApiError(403, code as ErrorCode, apiErrorText(code, {}) ?? t.errors.unknown)
@@ -1364,7 +1392,11 @@ async function send<T>(s: Sending): Promise<T> {
   // same way, which cannot be said of a Blob made by another library.
   const blob = typeof s.body === 'object'
   const payload = typeof s.body === 'object' ? await s.body.arrayBuffer() : s.body
+  // A server with a lowest version refuses an app that does not say its own. (A page that is going cannot wait.)
+  const version = opts.keepalive || API_BASE === DEVICE_BASE ? null : versionSettled()
+  if (version) await version
   let res: Answer
+  const sentAt = performance.now()
   try {
     res = await exchange(API_BASE + path, {
       method,
@@ -1401,6 +1433,7 @@ async function send<T>(s: Sending): Promise<T> {
     if (isTimeout(e)) throw new ApiError(0, 'timeout', inPlace(t.errors.timeout, t.local.timeout))
     throw e
   }
+  if (res.status < 300) noteAnswer(barePath, sentAt)
   if (res.status === 204) return undefined as T
   const { text } = res
   const ok = res.status >= 200 && res.status < 300
@@ -1428,6 +1461,7 @@ async function send<T>(s: Sending): Promise<T> {
       reason?: unknown
       tenant?: unknown
     }
+    if (res.status === 426) noteAnswer(barePath, sentAt, err.error ?? '')
     // What is refused of one person's request says nothing of the session of the next.
     const loud = !opts.quiet
     const theirs = loud && (s.who === null || s.who === currentPersonId())
@@ -1469,6 +1503,16 @@ async function send<T>(s: Sending): Promise<T> {
       if (space && loud) noteRestoring(decodeURIComponent(space), json, wait)
     }
     const refusal = refusalOf(res.status, res.headers, json)
+    // Refused before anything was read or done: to everything that keeps what is written, as if it had not gone out.
+    if (res.status === 426)
+      Object.assign(refusal, {
+        lost: s.kind === 'read' ? 'read' : 'notSent',
+        answered: res.status,
+        message:
+          err.error === 'interface_too_old'
+            ? tcn.old.interface.title
+            : (apiErrorText('client_too_old', {}) ?? refusal.message),
+      })
     if (gone && s.renews) throw new SessionGone(numbered(refusal), endedReasonOf(err.reason))
     throw numbered(refusal)
   }
@@ -1501,6 +1545,7 @@ export function listParamsToQuery(p: ListParams): string {
 export const enc = encodeURIComponent
 const pageSharingPath = (space: string, page: string) => `/spaces/${enc(space)}/pages/${enc(page)}/sharing`
 
+const pageGuestsPath = (space: string, page: string) => `/spaces/${enc(space)}/pages/${enc(page)}/guests`
 const sharedPath = (space: string, page: string) => `/shared/${enc(space)}/${enc(page)}`
 
 export function groupsParamsToQuery(p: GroupsParams): string {
@@ -1845,13 +1890,20 @@ export function spaceApi(space: string, tenant?: string) {
     connectJob: (signal?: AbortSignal) => request<{ job: Job }>(base('/remote/job'), { signal }),
     // The connection that failed, once more, by who started it: answers as connecting does; 409 credential_needed when
     // its token is no longer kept.
-    retryConnect: () => request<ConnectAnswer>(base('/remote/job/retry'), { method: 'POST' }),
+    retryConnect: (startAgain?: boolean) =>
+      request<ConnectAnswer>(base('/remote/job/retry'), {
+        method: 'POST',
+        ...(startAgain && { body: { startAgain } }),
+      }),
     disconnectRemote: () => request<void>(base('/remote'), { method: 'DELETE' }),
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
     // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organization's
     // administrators. 202 with the job for `tenant` and `server`; for `own`, 200 with where the owner connects.
-    moveStorage: (mode: StorageMode) =>
-      request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
+    moveStorage: (mode: StorageMode, attachments?: AttachmentsChoice) =>
+      request<StorageMoveAnswer>(base('/storage/move'), {
+        method: 'POST',
+        body: { mode, ...(attachments ? { attachments } : {}) },
+      }),
     // The latest move of the space, for those who may move it (its owners cannot read the administration's jobs);
     // 404 no_move when there is none.
     storageMove: (signal?: AbortSignal) => request<SpaceMove>(base('/storage/move'), { signal }),
@@ -1860,6 +1912,17 @@ export function spaceApi(space: string, tenant?: string) {
     connectAssets: (input: ConnectAssetsInput) =>
       request<AssetsRemote>(base('/remote/assets'), { method: 'PUT', body: input }),
     disconnectAssets: () => request<void>(base('/remote/assets'), { method: 'DELETE' }),
+    // The attachments the server has no copy of.
+    missingAssets: (p: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) => {
+      const q = new URLSearchParams()
+      if (p.cursor) q.set('cursor', p.cursor)
+      if (p.limit) q.set('limit', String(p.limit))
+      const qs = q.toString()
+      return request<MissingAttachmentList>(base(`/assets/missing${qs ? `?${qs}` : ''}`), { signal })
+    },
+    // Takes off the list what the server has no copy of; no file and no page is touched.
+    removeMissingAssets: () =>
+      request<{ removed: number; kept: number }>(base('/assets/missing'), { method: 'DELETE', body: { all: true } }),
     moveAssets: (to?: AssetsPlace) =>
       request<AssetsRemote>(base('/remote/assets/move'), { method: 'POST', ...(to ? { body: { to } } : {}) }),
     // 409 `conflict` without an attachment repository, while a move runs, or when the settings lock attachments to one.
@@ -2050,6 +2113,8 @@ export const api = {
     rememberDefaultLanguage(s.defaultLanguage)
     notePlace(s)
     accountsServer = s.mode === 'accounts'
+    // (Said before this answer itself is learned from.)
+    const latest = learned === known
     // An answer asked for before someone signed in here says nothing of who is signed in now.
     if (s.user && currentPersonId() === before) {
       if (before !== null && s.user.id !== before && viewAsId() === null) personChanged({ ...s, user: s.user })
@@ -2063,6 +2128,8 @@ export const api = {
     // itself says that nobody is: a page that needs no sign-in goes on.)
     if (!s.user && adopted && learned === known && viewAsId() === null) markSignedOut(s.endedReason)
     adopted = false
+    // This browser's subscription is one person's: a session of another ends it, on whichever page it is read.
+    if (s.mode === 'accounts' && !s.viewAs && latest) void pushBelongsTo(s.user?.id ?? null)
     return s
   },
   // The session's current organization, which a request that names none falls back to (the switcher sets it).
@@ -2144,12 +2211,14 @@ export const api = {
   // go on to sign out there (a signed request): that address, else null.
   // In an app it is the app's sign-in that ends, and this session with it. `keep`: texts that are on no server stay on this
   // device, whoever typed them (editor/unsentOf, `textsStay`). `changes`: what becomes of those in the spaces kept there.
-  logout: async (keep: boolean, changes?: LeaveChanges): Promise<string | null> => {
+  // `everything`: the person has all of it deleted, of which nothing can be shown.
+  logout: async (keep: boolean, changes?: LeaveChanges, everything?: boolean): Promise<string | null> => {
     if (signsOutByShell()) {
-      await signOutByShell(keep, changes).catch((e: { code?: unknown } | null) => {
+      await signOutByShell(keep, changes, everything).catch((e: { code?: unknown } | null) => {
         const unsent = e?.code === 'unsent'
         const refused = typeof e?.code === 'string' ? e.code : undefined
-        throw Object.assign(new ApiError(0, 'unknown', unsent ? tk.signOut.unsent : t.auth.failed), { unsent, refused })
+        const why = refused === 'newer' ? apiErrorText('newer', {}) : unsent ? tk.signOut.unsent : undefined
+        throw Object.assign(new ApiError(0, 'unknown', why ?? t.auth.failed), { unsent, refused })
       })
       forgetLastAccount()
       rememberUser(null)
@@ -2413,7 +2482,8 @@ export const api = {
     request<void>(`/spaces/${enc(id)}${deleteFiles ? '?files=delete' : ''}`, { method: 'DELETE' }),
 
   // --- repositories at a provider (accounts mode; docs/api.md, "Linked accounts") ---
-  connections: (signal?: AbortSignal) => request<{ providers: Provider[] }>('/account/links', { signal }),
+  connections: (signal?: AbortSignal) =>
+    request<{ providers: Provider[]; remoteHosts?: RemoteHost[] }>('/account/links', { signal }),
   // The address to send the browser to; the platform sends it back to `return` (a path of this site).
   // `install` sends them to the App's installation page, which authorizes them in the same flow; without it, to the authorization page alone.
   connectionStart: (provider: string, ret?: string, install?: boolean) =>
@@ -2484,6 +2554,19 @@ export const api = {
     request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'PUT' }),
   unblockPageOpener: (space: string, page: string, user: string) =>
     request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'DELETE' }),
+  // The link of a whole space (docs/api.md, "A whole space by its link"): as a page's.
+  setSpaceLinkEnds: (space: string, ends: string | null) =>
+    request<SpaceSharing>(`/spaces/${enc(space)}/sharing/link`, { method: 'PATCH', body: { ends } }),
+  renewSpaceLink: (space: string) =>
+    request<SpaceSharing>(`/spaces/${enc(space)}/sharing/link/renew`, { method: 'POST' }),
+  spaceOpeners: (space: string, cursor = '', signal?: AbortSignal) =>
+    request<PageOpeners>(`/spaces/${enc(space)}/sharing/opened${cursor ? `?cursor=${enc(cursor)}` : ''}`, { signal }),
+  blockSpaceOpener: (space: string, user: string) =>
+    request<void>(`/spaces/${enc(space)}/sharing/blocked/${enc(user)}`, { method: 'PUT' }),
+  unblockSpaceOpener: (space: string, user: string) =>
+    request<void>(`/spaces/${enc(space)}/sharing/blocked/${enc(user)}`, { method: 'DELETE' }),
+  // Gives up what the link of the space gave.
+  leaveSharedSpace: (space: string) => request<void>(`/shared/${enc(space)}/me`, { method: 'DELETE' }),
   findPagePeople: (space: string, page: string, q: string, signal?: AbortSignal) =>
     request<{ people: FoundPerson[] }>(`${pageSharingPath(space, page)}/find?q=${enc(q)}`, { signal }),
   addPagePeople: (space: string, page: string, people: PersonToAdd[], access: PageLevel) =>
@@ -2529,8 +2612,9 @@ export const api = {
       quiet: true,
       tenant: null,
     }),
-  deleteSharedDraft: (space: string, page: string, version: string, rev: string) =>
-    request<void>(`${sharedPath(space, page)}/draft?version=${enc(version)}&rev=${enc(rev)}`, {
+  // Without `rev` for a page that is gone.
+  deleteSharedDraft: (space: string, page: string, version: string, rev?: string) =>
+    request<void>(`${sharedPath(space, page)}/draft?version=${enc(version)}${rev ? `&rev=${enc(rev)}` : ''}`, {
       method: 'DELETE',
       quiet: true,
       tenant: null,
@@ -2549,6 +2633,26 @@ export const api = {
       quiet: true,
       tenant: null,
     }),
+  // Editing without an account (docs/api.md, "Editing without signing in"): a place among those who edit.
+  enterAsGuest: (space: string, page: string, captcha?: CaptchaAnswer) =>
+    request<{ storeAfter: number }>(`${sharedPath(space, page)}/guest`, {
+      method: 'POST',
+      body: captcha ? { captcha } : {},
+      quiet: true,
+      tenant: null,
+    }),
+  spaceGuests: (space: string, signal?: AbortSignal) =>
+    request<{ items: GuestTextsOfPage[] }>(`/spaces/${enc(space)}/guests`, { signal }),
+  pageGuests: (space: string, page: string, signal?: AbortSignal) =>
+    request<PageGuests>(pageGuestsPath(space, page), { signal }),
+  allowMoreGuests: (space: string, page: string) =>
+    request<void>(`${pageGuestsPath(space, page)}/more`, { method: 'POST' }),
+  deleteGuestText: (space: string, page: string, id: string, version: string) =>
+    request<void>(`${pageGuestsPath(space, page)}/held/${enc(id)}?version=${enc(version)}`, { method: 'DELETE' }),
+  adminGuestTexts: (signal?: AbortSignal) =>
+    request<{ items: GuestTextsOfSpace[]; full: boolean; at: string }>('/admin/guests/held', { signal }),
+  adminClearGuestTexts: (space: string, until: string) =>
+    request<{ deleted: number }>(`/admin/guests/held?space=${enc(space)}&until=${enc(until)}`, { method: 'DELETE' }),
   acceptPageInvite: (space: string, page: string) =>
     request<void>(`${sharedPath(space, page)}/accept`, { method: 'POST' }),
   declinePageInvite: (space: string, page: string) =>

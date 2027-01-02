@@ -125,7 +125,7 @@ describe('the page menu on a computer', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
-      t.exporting.menu,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
@@ -215,6 +215,15 @@ describe('the page menu on a computer', () => {
     await key('Enter')
     await closed()
     await settle(() => q('[role="alertdialog"]') !== null, 'the question about deleting')
+  })
+
+  it('makes a copy of the page as it is now, and opens it', async () => {
+    await openEditorPage('正文')
+    editorOf().commands.insertContentAt(1, '新的')
+    const from = locationText()
+    await open()
+    await click(options().find((o) => o.textContent?.trim() === t.pageMenu.copy)!)
+    await settle(() => locationText() !== from && !!editorOf()?.getText().includes('新的正文'), 'the copy')
   })
 
   it('moves with the arrows, which wrap, and with Home and End', async () => {
@@ -413,7 +422,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
-      t.exporting.menu,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
@@ -439,7 +448,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
-      t.exporting.menu,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
@@ -469,58 +478,24 @@ describe('the page menu, when the bar is narrow', () => {
     // The picker is a dialog too: the menu is gone when its search field is.
     await settle(() => field() === null, 'the menu closed')
     await settle(() => q('[data-slot="reminder-picker"]') !== null, 'the reminder picker')
-    expect(q('[data-slot="popover-content"] [data-slot="reminder-picker"]')).not.toBeNull()
+    expect(q('[data-slot="dialog-content"] [data-slot="reminder-picker"]')).not.toBeNull()
   })
 
-  it('has no "Export…" where there is nothing to choose: no files, in a phone app that does not print', async () => {
-    const shell = installFakeShell({ platform: 'android', calls: [] })
-    try {
-      await openEditorPage('正文', 'editor', {}, undefined, (s) => void (s.info.canExport = false))
-      await open()
-      expect(options().map((o) => o.textContent)).not.toContain(t.exporting.menu)
-    } finally {
-      shell.remove()
-    }
-  })
-
-  it('has "Export…" for the files alone in a phone app that does not print, and does not find it by "print"', async () => {
-    const shell = installFakeShell({ platform: 'android', calls: [] })
-    try {
-      await openEditorPage('正文')
-      await open()
-      expect(options().map((o) => o.textContent)).toContain(t.exporting.menu)
-      for (const word of ['print', '打印', 'pdf']) {
-        await type(field(), word)
-        expect(options().map((o) => o.textContent)).not.toContain(t.exporting.menu)
-      }
-      await type(field(), 'markdown')
-      expect(options().map((o) => o.textContent)).toContain(t.exporting.menu)
-    } finally {
-      shell.remove()
-    }
-  })
-
-  it('has "Export…" for printing alone in a browser, where files may not be exported', async () => {
-    await openEditorPage('正文', 'editor', {}, undefined, (s) => void (s.info.canExport = false))
-    await open()
-    expect(options().map((o) => o.textContent)).toContain(t.exporting.menu)
-    await type(field(), 'print')
-    expect(options().map((o) => o.textContent)).toContain(t.exporting.menu)
-  })
-
-  it('opens the export dialog from "Export…": Markdown, HTML and print are there to choose', async () => {
+  it('has one entry for sharing, sending and exporting, found by the words of each', async () => {
     await openEditorPage('正文')
     await open()
-    await click(options().find((o) => o.textContent === t.exporting.menu)!)
-    await settle(() => q('[data-slot="export-dialog"]') !== null, 'the export dialog')
-    const choice = (label: string) => q<HTMLButtonElement>(`[data-slot="export-dialog"] [data-choice="${label}"]`)!
-    expect(choice(t.exporting.markdown).disabled).toBe(false)
-    expect(choice(t.exporting.html).disabled).toBe(false)
-    expect(choice(t.exporting.print).disabled).toBe(false)
-    // Print goes to the print view of this page, in the same tab.
-    await click(choice(t.exporting.print))
-    await settle(() => locationText().endsWith('/print'), 'the print view address')
-    expect(q('[data-slot="export-dialog"]')).toBeNull()
+    for (const old of ['导出…', 'Export…', '发送到其他应用'])
+      expect(options().map((o) => o.textContent)).not.toContain(old)
+    for (const word of ['export', 'PDF', 'print', 'send', 'markdown', '导出', '打印', '发送', '分享']) {
+      await type(field(), word)
+      expect(options().map((o) => o.textContent)).toContain(tsh.share)
+    }
+  })
+
+  it('keeps "Share…" where files may not be exported: the dialog says why', async () => {
+    await openEditorPage('正文', 'viewer', {}, undefined, (s) => void (s.info.canExport = false))
+    await open()
+    expect(options().map((o) => o.textContent)).toContain(tsh.share)
   })
 })
 
@@ -536,7 +511,6 @@ describe('the page menu for someone who cannot write', () => {
       t.history.open,
       t.pageLinks.backlinksOpen,
       ttd.page.action,
-      t.exporting.menu,
       // Whoever can read a page of a shared space can report it.
       tmo.report.page,
     ])
@@ -731,13 +705,14 @@ describe('the page menu in a peek', () => {
     expect(labels()).toEqual([
       t.peek.expand,
       t.manage.openNewTab,
+      tsh.share,
       t.history.open,
       t.editor.saveVersion,
       t.pins.pin,
       t.icons.menu,
       t.cover.add,
       widthRow,
-      t.exporting.menu,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
@@ -745,6 +720,21 @@ describe('the page menu in a peek', () => {
     // In either language.
     await typeInto('expand')
     expect(labels()).toEqual([t.peek.expand])
+  })
+
+  // The shell would print the page the panel stands over, so a PDF of the peek's page is the print view's alone.
+  it('shares from a peek, with no PDF of the shell', async () => {
+    const shell = installFakeShell({ platform: 'android', calls: ['share.open', 'share.open.pdf', 'page.print'] })
+    try {
+      await openPeek()
+      await open()
+      await click(options().find((o) => o.textContent === tsh.share)!)
+      await settle(() => q('[data-part="copy"]') !== null, 'the dialog')
+      expect(q('[data-part="copy"] [data-choice="PDF"]')).toBeNull()
+      expect(q(`[data-part="copy"] [data-choice="${t.exporting.print}"]`)).not.toBeNull()
+    } finally {
+      shell.remove()
+    }
   })
 
   it('opens the full page through the panel, and a tab for itself', async () => {

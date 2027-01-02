@@ -28,8 +28,8 @@ function* texts(v: unknown, path: string): Generator<[string, string]> {
 
 // What the local place never shows, and why: it has no account, no server to administer, no notices of the system.
 const unreachable: RegExp[] = [
-  /^(admin|console|manage|security|signin|reverify|oauth|tokens|mail|scim|domains|hosts|setup|ipPlaces|reportsAdmin|feedbackAdmin)\./,
-  /^notify\.browser\./,
+  /^(admin|console|manage|security|signin|reverify|oauth|tokens|mail|scim|domains|hosts|setup|ipPlaces|reportsAdmin|feedbackAdmin|systemStatus)\./,
+  /^notify\.browser\.|^notify\.push\.denied$/,
   // Said in a browser only; the app has its own text beside each.
   /^app\.manage\.openNewTab$|^app\.search\.hintNewTab$|^app\.tenantVerify\.passkeyUnsupported$|^guide\.newTab$/,
   // Words that search finds an entry by, never shown.

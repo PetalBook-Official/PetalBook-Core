@@ -281,10 +281,14 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 	if err := s.beforeApply(ctx, repo, c, bases); err != nil {
 		return nil, err
 	}
+	gate := s.gate
+	if onlyRemovesAttachments(fs) {
+		gate = s.removalGate
+	}
 	for {
 		var made *txn
 		var pl *applyPlan
-		res, err := mutateIn(ctx, s, by, func(tx *txn) (res *ApplyResult, err error) {
+		res, err := mutateGated(ctx, s, gate, by, func(tx *txn) (res *ApplyResult, err error) {
 			made = tx
 			res, pl, err = s.applyLocked(ctx, tx, c, bases)
 			return res, err
@@ -313,6 +317,18 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 		}
 		return res, s.answerApply(ctx, repo, c, pl, res)
 	}
+}
+
+// onlyRemovesAttachments reports whether the change writes nothing but the
+// taking out of attachments: every file it has is one taken out. A change with no
+// file, as one whose attachments are all kept apart, writes nothing.
+func onlyRemovesAttachments(files []*applyFile) bool {
+	for _, f := range files {
+		if !f.Delete || f.Page != "" || !ValidAssetPath(f.from) {
+			return false
+		}
+	}
+	return true
 }
 
 // beforeApply looks at what a change comes from, outside the lock: which commit
@@ -924,6 +940,9 @@ func withPublishOf(data []byte, of page.Meta) ([]byte, error) {
 	}
 	if page.MetaEqual(doc.Meta(), meta) {
 		return data, nil
+	}
+	if meta.Newer() {
+		return page.WithMeta(data, meta)
 	}
 	if err := doc.SetMeta(meta); err != nil {
 		return nil, err

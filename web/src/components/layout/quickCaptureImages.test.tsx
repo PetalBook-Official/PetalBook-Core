@@ -122,22 +122,28 @@ describe('images in the quick note', () => {
     expect(thumbs()).toHaveLength(0)
   })
 
-  it('takes pictures from a drop and from the file picker, and refuses what is not a picture', async () => {
+  it('takes pictures and files from a drop and from the file picker', async () => {
     await openBox()
     const drop = new Event('drop', { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown }
     drop.dataTransfer = { types: ['Files'], files: [png('a.png')] }
     await act(async () => void document.querySelector('[role="dialog"]')!.dispatchEvent(drop))
     expect(thumbs().map((i) => i.alt)).toEqual(['a.png'])
     const input = document.querySelector<HTMLInputElement>('[data-testid="capture-file"]')!
-    // The types the space takes, never HEIC.
-    expect(input.accept).toContain('.png')
-    expect(input.accept).not.toContain('heic')
     expect(input.multiple).toBe(true)
     const doc = new File(['x'], 'notes.txt', { type: 'text/plain' })
     Object.defineProperty(input, 'files', { value: [png('b.png'), doc], configurable: true })
     await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })))
     expect(thumbs().map((i) => i.alt)).toEqual(['a.png', 'b.png'])
-    expect(document.body.textContent).toContain(t.capture.notImage('notes.txt'))
+    expect(document.querySelector(`[aria-label="${t.capture.removeImage('notes.txt')}"]`)).not.toBeNull()
+  })
+
+  it('attaches a file that is no picture as a link to it', async () => {
+    await openBox()
+    await pasteFiles([new File(['x'], 'a [1].txt', { type: 'text/plain' })])
+    await click(saveButton())
+    await settle(() => document.querySelector('[role="dialog"]') === null, 'the box closing')
+    const body = JSON.parse(saves()[0].body!).body as string
+    expect(body).toMatch(/^\[a \\\[1\\\]\.txt\]\(<\/assets\/[^>]+>\)\n$/)
   })
 
   it('saves the text with the pictures written as Markdown pointing at the uploaded assets', async () => {

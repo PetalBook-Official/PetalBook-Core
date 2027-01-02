@@ -13,13 +13,13 @@ sign-in from an app, `POST /api/app/session` (§9.5), the files of §9.1, and th
 the calls (apps.md §7.2). Of A8 the contract (api.md), the web's side and the page
 `/account/delete` are there. Not built yet:
 
-- connecting repositories from an app, and Apple's own sheet, tokens and notices (A8: the server and the app);
+- connecting repositories from an app, and Apple's own sheet in the iOS app (A8; the server's part, its tokens and notices
+  included, is built);
 - all of the desktop shell's side (§12);
 - the person's list of devices (§6.2, §9.7), also at the limit of 20: until then a
   person signs out in the app, or everywhere;
 - removing a device's data and its receipt (§6.4), and the routes of §9.6;
-- the notices and mails of §6.5, and its row `app_access_refused`;
-- `426 client_too_old`.
+- the notices and mails of §6.5, and its row `app_access_refused`.
 
 Routes and answers that are built are in docs/api.md, "The sign-in of an app, and the
 copies an organization sees". This design turns
@@ -78,7 +78,7 @@ This is settled (owner, 2026-11-23; restated 2026-12-21).
 
 - **What an official build connects to.** An official build (store,
   installer, update feed) signs in to and syncs with the official server only
-  (planned: `https://app.petalbook.app`). It has no setting, field,
+  (planned: `https://web.petalbook.app`). It has no setting, field,
   environment variable, command-line flag, deep link or hidden switch that
   points it elsewhere. A deep link can only open a path (apps.md §11).
 - **How to use another server.** Anyone who wants their own server clones the
@@ -97,7 +97,7 @@ This is settled (owner, 2026-11-23; restated 2026-12-21).
 ### 2.1 One origin, everything derived from it
 
 The server origin is one build-time constant in each shell repository:
-`build/server.json`, `{"origin": "https://app.petalbook.app"}`. It is read at
+`build/server.json`, `{"origin": "https://web.petalbook.app"}`. It is read at
 build time and compiled into the main process, never read from disk at run
 time. No setting, flag or link changes it. Everything else is derived from it,
 never configured on its own:
@@ -1267,7 +1267,7 @@ clients" section, renamed "OAuth: MCP clients and apps", and a new section,
   of the first-party client, made from `--public-url`:
 
   ```json
-  {"client_id": "https://app.petalbook.app/oauth/clients/desktop",
+  {"client_id": "https://web.petalbook.app/oauth/clients/desktop",
    "client_name": "PetalBook for desktop",
    "redirect_uris": ["http://127.0.0.1/callback", "http://[::1]/callback"],
    "grant_types": ["authorization_code", "refresh_token"],
@@ -1406,8 +1406,8 @@ and answers every origin, like `/oauth/token`.
     (`tenant`), a link (`link`), or without either a new sign-in of the same person
     on the device (§5.5).
   - `403 app_refused` when `apps.access` or `apps.platforms` of the site forbids
-    it, with the audit row `app_access_refused`. `426 client_too_old` (with
-    `download`) when `PetalBook-Client` is below the minimum (apps.md §10).
+    it, with the audit row `app_access_refused`. `426 client_too_old` when
+    `PetalBook-Client` is below the minimum (apps.md §10).
 - `POST /api/app/signin/code`: the secret, the code and the PKCE verifier; makes the
   unfinished session. `409 signin_failed` has the reason in `code`.
 - `POST /api/app/signin/finish`: the secret and the unfinished session; `200` with
@@ -1419,11 +1419,12 @@ and answers every origin, like `/oauth/token`.
   the grant's proofs. A grant keeps at most two; a third ends the oldest. The
   session is fresh for step-up only within 10 minutes of the sign-in in its proofs.
   A request with an `Origin` or `Sec-Fetch-Site` of another site gets `403`.
-  `401 token_*` as for every token, and `426 client_too_old` as above.
+  `401 token_*` as for every token. An app below the minimum version still gets its
+  session, so that it can show what is on the device.
 - `GET /api/ping?n=…`: no session; `204` with `PetalBook-API: 1` and
   `PetalBook-Ping: n`. Every `/api` answer carries the first header.
-- `GET /api/meta` gains `publicUrl`, `api`, `clients` and the lowest interface
-  version.
+- `GET /api/meta` has `publicUrl`, `api` and `clients`; the lowest interface version is
+  not built yet.
 - `POST /api/auth/discover` and the routed answer of `email/begin` gain
   `organization: {name}` (not sent yet).
 
@@ -1801,10 +1802,19 @@ place and removes them from the list.
 ### 12.7 Unsent text after an ended sign-in
 
 When a sign-in ends elsewhere, the text that exists only in the account's storage
-stays there and does not expire. "Sign in again" offers View Unsent Text, which
-opens `/app/unsent`: it is on the device and needs no session and no network, and
-"Save as Files…" makes a zip of Markdown. After signing in again the text is sent
-by the ordinary path. Only a removal of data (§6.4) deletes it.
+stays there and does not expire. It has no page of its own (apps.md §6.8), and the
+sign-in page does not show it: what stands there is only text that could not be
+stored anywhere, until it was copied and dismissed (`RescuedTexts.tsx`). After the same person signs in again:
+
+- the lists mark its pages, and what can be sent is sent by the ordinary path;
+- a text whose page is gone, or can no longer be written by them, is shown to them, to copy
+  or to discard;
+- other texts wait where they were typed, such as a quick note or a template.
+
+When somebody else signs in, an app that keeps spaces on the device counts it in "Content
+left by other accounts" in Settings, Storage (apps.md §9.5), without saying whose it is.
+Only the person's own Discard, that button, a choice at a sign-out (§12.6) or a removal of
+data (§6.4, not built yet) deletes it.
 
 ## 13. Security review points
 
@@ -2006,7 +2016,7 @@ Core (web), with the fake bridge:
   and where it is required (§4.4), the transition and its two time limits,
   reduced motion, cancel, a timeout; every place that starts a provider calls
   `signin.external`; no other company's captcha is loaded;
-- `firstView` as a table test (apps.md §6.8), and `/app/unsent` without a session;
+- what an app opens with (apps.md §6.8), and what is left of a person's text after their sign-in ended;
 - `app_refused`, `signin_unfinished` and `client_too_old` texts in both languages.
 
 PetalBook-Desktop (DS2, B1), in TypeScript:
@@ -2040,8 +2050,8 @@ They are named here where one waits for the other.
 | **D1** | Core | This design, server-spaces-offline.md and apps.md, revised together | |
 | **F1** | Desktop | apps.md §6.7 | The title bar work |
 | **A1** | Core | The contract: §9 in api.md, types and mock; the bridge calls of apps.md §7.2; ping and its header; what an app does on each refusal | D1, moderation, the fix for lost typing |
-| **V1** | Core (web) | The views of apps.md §6.8 (the switch of the first view is only drawn), `firstView`, words and looks as files, the one function that starts a provider, `/app/unsent`. For the browser too: no single sign-on button on the first step, `/login/sso` leads to `/login`, the single sign-on step of §4.4 | D1, moderation, the title bar work; final check after A1 |
-| **N1** | Core (web) | The connection rules of apps.md §9.6 with "Use Offline", the time limits, the misbehaving server; browsers too | The fix for lost typing; A1 for the ping |
+| **V1** | Core (web) | The views of apps.md §6.8 (the switch of the first view is only drawn), the one function that starts a provider. For the browser too: no single sign-on button on the first step, `/login/sso` leads to `/login`, the single sign-on step of §4.4 | D1, moderation, the title bar work; final check after A1 |
+| **N1** | Core (web) | The connection rules of apps.md §9.6, the time limits, the misbehaving server; browsers too | The fix for lost typing; A1 for the ping |
 | | Core | **A Core release** | A1, V1, N1 |
 | **A2** | Server | App grants: the three clients, the association flags and files (§2.1), sign-in start, unfinished session, `finish`, refresh, revoke, grants for one organization only, the shared function that ends a device, all of §10 except what A8 needs. Works with MCP off | A1, moderation in the server |
 | **DS2** | Desktop | §12 without the browser path | F1, the Core release; built against a fake server |

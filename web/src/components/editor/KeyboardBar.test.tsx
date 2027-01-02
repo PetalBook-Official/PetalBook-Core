@@ -89,6 +89,7 @@ const ORDER = [
   '增加缩进',
   '插入表格',
   '图片…',
+  '图片链接…',
   '分割线',
   '链接到页面…',
   '附件…',
@@ -583,6 +584,17 @@ describe('the bubble over a selection', () => {
 })
 
 describe("the block's actions", () => {
+  it('offer the kinds of a callout in one, with its own on', async () => {
+    await up('> [!TIP]\n> 甲\n\n乙\n')
+    await selectIn(0)
+    await tick()
+    await click(byLabel('这一块的操作'))
+    expect(sheetButton('提示').getAttribute('aria-pressed')).toBe('true')
+    expect(sheetButton('警告').getAttribute('aria-pressed')).not.toBe('true')
+    await click(sheetButton('警告'))
+    expect(editorOf().getJSON().content![0]).toMatchObject({ type: 'blockquote', attrs: { alert: 'WARNING' } })
+  })
+
   it('come up as a sheet over the bar from …, with the block outlined; its close button and a tap outside put it away', async () => {
     await up('甲\n\n乙\n\n丙\n')
     await selectIn(1)
@@ -613,6 +625,7 @@ describe("the block's actions", () => {
       '有序列表',
       '待办列表',
       '引用',
+      '提示框',
       '代码块',
     ])
     for (const b of list()!.querySelectorAll('button')) expect(b.className).toMatch(/min-h-(11|16)|size-11/)
@@ -995,6 +1008,20 @@ describe('a wide bar above the keyboard', () => {
     await up('甲\n')
     await click(byLabel('这一块的操作'))
     expect(tiles()).toEqual(ORDER)
+  })
+
+  it('has the two ways of a picture in a menu of its button, the keyboard staying up', async () => {
+    wide = 1200
+    await up('甲\n')
+    await click(byLabel('图片'))
+    await settle(() => document.querySelector('[data-choice]') !== null, 'the two ways')
+    expect([...document.querySelectorAll('[data-choice]')].map((e) => e.textContent)).toEqual(['上传…', '链接…'])
+    expect(document.activeElement).toBe(editorOf().view.dom)
+    await click(document.querySelector<HTMLElement>('[data-choice="imageLink"]')!)
+    await settle(
+      () => document.querySelector('[role="dialog"] [data-slot="picture-link"]') !== null,
+      'the question for the address',
+    )
   })
 
   it('has no such tiles in the swiped row’s sheet', async () => {

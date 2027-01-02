@@ -6,13 +6,17 @@ import { madeUsername } from '../usernames.ts'
 import type { ConsentInfo, InviteProof, JoinStatus, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { memberInfo } from '../data/archive.ts'
-import { actingTenant, contactOf, currentTenantOf, helpUrlOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
+import { actingTenant, contactOf, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { deviceOf } from './appSignIn.ts'
+import { APP_PLACES, linksFor, PUBLIC_PLACES } from '../siteLinks.ts'
 import { siteUsable } from '../data/siteStorage.ts'
-import { choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
+import { storageDueOf } from '../data/ownMoves.ts'
+import { byLink, choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
 import { refuseName } from '../data/words.ts'
+import { maxDaysIn, mostFor, mostInSpace } from './thirdParty.ts'
 
 // `lang` is the account's language, '' while it is not known (docs/api.md, "The account's language").
 export const view = ({ password: _p, passkeys: _k, ...user }: UserRec): SessionUser => (
@@ -122,7 +126,12 @@ function requireAgreement(c: Ctx) {
 // `sharing.spaceDefault` as GET /api/settings says it: what a new space of the organization starts with.
 function newSpaceSharing(c: Ctx) {
   const r = sharingRules(c.data, actingTenant(c))
-  return { key: 'sharing.spaceDefault', effective: generalOf(r.start), choices: choicesOf(r.allowed), locked: r.forced }
+  return {
+    key: 'sharing.spaceDefault',
+    effective: generalOf(r.start),
+    choices: choicesOf(r.allowed.filter((a) => !byLink(a))),
+    locked: r.forced,
+  }
 }
 
 export const authRoutes: Route[] = [
@@ -131,17 +140,27 @@ export const authRoutes: Route[] = [
     '/api/session',
     (c): SessionInfo => {
       const a = c.data.auth
-      const user = current(a)
+      // An app asks with its own token whose sign-in it is, which is of no session.
+      const device = deviceOf(c)
+      const user = device ? a.users.find((u) => u.id === device.user) : current(a)
       if (user) giveLanguage(user, c.headers)
+      // Only a whole session of the account itself is told.
+      const whole = !a.scoped && !a.restricted && !a.hold && (device || a.client !== 'signin')
+      const storageDue = a.mode === 'accounts' && user?.id === a.signedIn && whole ? storageDueOf(c.data) : undefined
       return {
         mode: a.mode,
         defaultLanguage: 'en-US',
         ...(a.local ? { local: a.local } : {}),
-        user: user ? sessionView(c.data, user, c.headers?.get('x-petalbook-tenant')) : null,
+        user: user
+          ? {
+              ...sessionView(c.data, user, c.headers?.get('x-petalbook-tenant')),
+              ...(storageDue ? { storageDue } : {}),
+            }
+          : null,
         setup: a.setup,
         hold: user ? a.hold : null,
         ...(user && a.restricted ? { restricted: true } : {}),
-        ...(user && a.client ? { client: a.client } : {}),
+        ...(user && a.client && !device ? { client: a.client } : {}),
         ...(a.ended && !user ? { endedReason: a.ended } : {}),
         ...(a.mode === 'accounts' ? { methods: { password: true } } : {}),
         ...(a.host ? { host: a.host } : {}),
@@ -271,7 +290,7 @@ export const authRoutes: Route[] = [
         ssoEntry: routed && a.loginMode !== 'local_only',
         emailCode: a.emailCode,
         contact: contactOf(c, c.data.admin.tenants.find((t) => t.slug === (c.query.get('tenant') ?? a.host?.slug))?.id),
-        helpUrl: helpUrlOf(c, c.data.admin.tenants.find((t) => t.slug === (c.query.get('tenant') ?? a.host?.slug))?.id),
+        links: linksFor(c, PUBLIC_PLACES),
       }
     },
   ],
@@ -568,14 +587,18 @@ export const authRoutes: Route[] = [
           .filter((m) => m.state === 'active')
           .map((m) => ({ id: m.id, slug: m.slug, name: m.name, home: false, enabled: true })),
       ]
+      const host = info.redirectHost.replace(/:\d+$/, '')
+      const app = info.app ?? (host === 'localhost' || host === '127.0.0.1' ? '@local' : info.redirectHost)
       return {
         ...info,
-        tenants,
+        app,
+        maxDays: maxDaysIn(c, actingTenant(c)),
+        tenants: tenants.map((t) => ({ ...t, ...mostFor(c, t.id, app), maxDays: maxDaysIn(c, t.id) })),
         tenant: actingTenant(c),
-        spaces: info.spaces.map((s) => ({
-          ...s,
-          tenant: tenantOfId(c.data, s.id),
-        })),
+        spaces: info.spaces.map((s) => {
+          const tenant = tenantOfId(c.data, s.id)
+          return { ...s, tenant, ...mostInSpace(c, s, tenant, app) }
+        }),
       }
     },
   ],
@@ -636,6 +659,7 @@ export const authRoutes: Route[] = [
     (c) => ({
       // The build's version is for site administrators only (docs/api.md, "Meta"): a visitor and every other account get none.
       ...(current(c.data.auth)?.siteAdmin === true || c.data.auth.mode === 'single' ? { version: 'fixture' } : {}),
+      api: 1,
       maxUpload: 10 << 20,
       maxImport: 100 << 20,
       // The single-user engine has no public address (docs/api.md, "Meta").
@@ -706,7 +730,7 @@ export const authRoutes: Route[] = [
           : []),
       ],
       contact: contactOf(c, actingTenant(c)),
-      helpUrl: helpUrlOf(c, actingTenant(c)),
+      links: linksFor(c, APP_PLACES),
     }),
   ],
 ]

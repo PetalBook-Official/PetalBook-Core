@@ -1,21 +1,40 @@
 import { useState } from 'react'
 import { Check, Copy, Lock } from 'lucide-react'
+import { Notice } from '@/components/layout/Notice'
 import { Button } from '@/components/ui/button'
 import { tsh } from '@/i18n/sharing'
 
-// Over a page whose access went away. `text` is what was typed and not saved, when there is such a thing.
+// Of a page whose access went away. `text` is what was typed and not saved, when there is such a thing.
 // `says`: another sentence, for access that went away in part.
-export function LostBar({ text, says = tsh.lost }: { text: (() => string) | null; says?: string }) {
+export function LostBar({
+  open = true,
+  text,
+  says = tsh.lost,
+}: {
+  open?: boolean
+  text: (() => string) | null
+  says?: string
+}) {
+  const [copied, setCopied] = useState(false)
   return (
-    <div
-      role="status"
-      data-slot="lost-access-bar"
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm"
-    >
-      <Lock aria-hidden="true" className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 basis-48 font-medium">{says}</span>
-      {text && <CopyText text={text} size="sm" />}
-    </div>
+    <Notice
+      open={open}
+      kind="lost"
+      tone="warning"
+      slot="lost-access-bar"
+      icon={<Lock />}
+      text={says}
+      actions={
+        text
+          ? [
+              {
+                label: copied ? tsh.textCopied : tsh.copyText,
+                onClick: () => void navigator.clipboard?.writeText(text()).then(() => setCopied(true)),
+              },
+            ]
+          : []
+      }
+    />
   )
 }
 

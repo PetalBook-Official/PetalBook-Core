@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { useOpening } from '@/components/ui/motion'
 import { PeekControls } from './PeekControls'
 import { lazyEditorHost, retryEditorChunk } from './editorChunk'
+import { NoticeArea } from '@/components/layout/Notice'
 import { isChunkLoadError, recoverFromStaleChunk, reloadKeepingWork } from '@/lib/staleChunk'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { give } from '@/lib/backing'
@@ -253,59 +254,61 @@ function PeekPanel({ id, stand }: { id: string; stand: Stand }) {
             onDrag={setChosen}
           />
         )}
-        <PeekBoundary
-          page={id}
-          fallback={(failure) => (
-            <>
-              {/* As the app's own boundary marks what it shows (lib/appReady). */}
-              <span hidden data-slot="crash" />
-              <TopBar variant="panel">
-                <PeekControls frame={frame} id={id} />
-              </TopBar>
-              {failure.kind === 'reloading' ? (
-                <EditorSkeleton />
-              ) : (
-                <div data-slot="peek-error" className="flex flex-col items-center gap-3 px-5 py-24 text-center">
-                  <p className="text-sm text-muted-foreground">
-                    {failure.kind === 'chunk'
-                      ? t.peek.loadFailed
-                      : t.fmt.labeled(t.errors.unknown, failure.error.message)}
-                  </p>
-                  <div className="flex gap-2">
-                    {failure.kind === 'chunk' && (
-                      <Button variant="outline" onClick={failure.retry}>
-                        {t.list.retry}
+        <NoticeArea>
+          <PeekBoundary
+            page={id}
+            fallback={(failure) => (
+              <>
+                {/* As the app's own boundary marks what it shows (lib/appReady). */}
+                <span hidden data-slot="crash" />
+                <TopBar variant="panel">
+                  <PeekControls frame={frame} id={id} />
+                </TopBar>
+                {failure.kind === 'reloading' ? (
+                  <EditorSkeleton />
+                ) : (
+                  <div data-slot="peek-error" className="flex flex-col items-center gap-3 px-5 py-24 text-center">
+                    <p className="text-sm text-muted-foreground">
+                      {failure.kind === 'chunk'
+                        ? t.peek.loadFailed
+                        : t.fmt.labeled(t.errors.unknown, failure.error.message)}
+                    </p>
+                    <div className="flex gap-2">
+                      {failure.kind === 'chunk' && (
+                        <Button variant="outline" onClick={failure.retry}>
+                          {t.list.retry}
+                        </Button>
+                      )}
+                      <Button variant="outline" onClick={ctx.close}>
+                        {t.common.close}
                       </Button>
-                    )}
-                    <Button variant="outline" onClick={ctx.close}>
-                      {t.common.close}
-                    </Button>
+                    </div>
                   </div>
-                </div>
-              )}
-            </>
-          )}
-        >
-          {() => {
-            // Read each time: Retry puts one in its place that asks for the chunk again.
-            const EditorHost = lazyEditorHost()
-            return (
-              <EditorHost
-                waiting={
-                  <>
-                    <TopBar variant="panel">
-                      <PeekControls frame={frame} id={id} />
-                    </TopBar>
-                    <EditorSkeleton />
-                  </>
-                }
-                space={space}
-                id={id}
-                frame={frame}
-              />
-            )
-          }}
-        </PeekBoundary>
+                )}
+              </>
+            )}
+          >
+            {() => {
+              // Read each time: Retry puts one in its place that asks for the chunk again.
+              const EditorHost = lazyEditorHost()
+              return (
+                <EditorHost
+                  waiting={
+                    <>
+                      <TopBar variant="panel">
+                        <PeekControls frame={frame} id={id} />
+                      </TopBar>
+                      <EditorSkeleton />
+                    </>
+                  }
+                  space={space}
+                  id={id}
+                  frame={frame}
+                />
+              )
+            }}
+          </PeekBoundary>
+        </NoticeArea>
       </div>
     </>
   )

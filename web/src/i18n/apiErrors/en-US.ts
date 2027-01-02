@@ -52,6 +52,7 @@ export const apiErrorsEn: ApiErrorTexts = {
       ? `This space is not on the server yet. Try again in ${p.wait}.`
       : 'This space is not on the server yet. Try again in a moment.',
   online_only: 'Available when you are online.',
+  newer: 'A newer version of the app saved what is on this device. Update the app to open it.',
   device_files_full:
     'Files waiting to be sent take up all the space for attachments on this device. Connect to the internet to send them, then try again.',
   device_full: 'This device has no room left. Free up space, then try again.',
@@ -146,11 +147,16 @@ export const apiErrorsEn: ApiErrorTexts = {
   heir_required: 'This person still owns spaces. Name who takes them over first.',
   range_not_satisfiable: 'That part of the file does not exist.',
   quota_exceeded: (p) =>
-    p.quota === 'spaces' && p.limit
-      ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
-      : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
-        : 'A limit is reached, so no more can be created.',
+    p.quota === 'spaces' && String(p.limit) === '0'
+      ? 'This organization may not have spaces: its limit is 0.'
+      : p.quota === 'spaces' && p.limit
+        ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
+        : p.quota === 'bytes' || p.quota === 'pages'
+          ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
+          : p.quota
+            ? 'A limit is reached, so no more can be created.'
+            : // Who has only a link or one page is told neither which quota nor any number.
+              'This space is full, so changes can’t be saved for now.',
   group_not_found: 'There is no such group.',
   group_in_use: (p) =>
     `This group is still in use${p.spaces ? ` (${p.spaces} spaces)` : ''}. Remove where it is used first.`,
@@ -178,7 +184,17 @@ export const apiErrorsEn: ApiErrorTexts = {
   pin_limit: 'A folder can have at most 20 pinned pages. Unpin one first.',
   page_people_limit: 'A page can be shared with no more people. Remove someone first.',
   share_reference: 'The text refers to something that is not in this page and cannot be saved.',
+  captcha_required: 'Answer the question first.',
+  guest_content: 'Guests cannot add pictures from other sites, or add or change diagrams.',
+  guest_limit: 'This page cannot be edited by guests right now. Try again later.',
+  public_guest_edit: 'A page on the public site cannot be opened for editing by anyone with the link.',
+  remote_guest_edit:
+    'This space has a remote repository, so its pages cannot be opened for editing by anyone with the link.',
   link_limit: 'Too many changes in a short time. The text is kept and will be saved later.',
+  link_pages_limit: (p) =>
+    p.max
+      ? `Through a link you can change at most ${p.max} pages at once. Choose fewer pages.`
+      : 'That is too many pages at once for someone who edits through a link. Choose fewer pages.',
   tenant_limit: 'The limit on organizations is reached.',
   feature_off: (p) =>
     p.feature
@@ -191,9 +207,23 @@ export const apiErrorsEn: ApiErrorTexts = {
   plan_in_use: 'Organizations still use this plan. Give them another first.',
   plan_limit: 'The limit on plans is reached.',
   not_fixable: 'This kind of problem cannot be fixed here.',
-  remote_required: 'This space needs a remote repository first.',
+  remote_required: (p) => {
+    if (p.about === 'assets') {
+      if (p.reason === 'one_way')
+        return 'The attachments are in your own repository and cannot go back to unified storage. They can go to another repository.'
+      if (p.reason === 'new_space')
+        return 'The owner of the space has to connect an attachment repository before attachments can be added.'
+      if (p.reason !== 'not_accepted') return 'Connect an attachment repository first.'
+    }
+    if (p.reason === 'one_way')
+      return 'This space is in its own repository and cannot go back to unified storage. It can be connected to another repository.'
+    if (p.reason === 'new_space') return 'A new space needs a repository of its own: connect one when you make it.'
+    if (p.reason === 'not_accepted')
+      return 'This repository or way of signing in is not accepted here. Use one on the platform the administrators ask for.'
+    return 'This space needs a remote repository first.'
+  },
   partial_unsupported: (p) =>
-    `${p.host ?? 'This host'} cannot sync a part of a repository, and the administrators do not allow a space on a host that cannot.`,
+    `${p.host ?? 'This host'} cannot send file contents on demand, so it cannot be used for a space. An administrator can allow it.`,
   no_storage_target:
     'Your organization has no storage target yet. Ask its administrators to set one up, or pick another place.',
   no_site_storage:
@@ -213,7 +243,27 @@ export const apiErrorsEn: ApiErrorTexts = {
   connection_refused: 'The platform refused the connection.',
   connection_not_allowed: 'A rule of this server does not allow it.',
   both_have_content: 'The space and the repository each have content of their own.',
+  attachments_stay: 'The attachments of this space stay on the PetalBook server. Confirm this to go on.',
   attachments_differ: 'Some attachments in the space and at the other location do not match.',
+  attachments_not_allowed:
+    'The organization does not allow the place where the attachments are kept. Move the attachments first, or change the setting of the organization.',
+  // With `count`: the old repository is gone or cannot be read.
+  attachments_unreachable: (p) =>
+    p.replaced
+      ? 'Another repository is now at the old address. To get back files that only the old repository has, rename the repositories back first, if the old one still exists. Nothing was changed.'
+      : p.count
+        ? `The old attachment repository cannot be read. Attachments the server has no copy of: ${p.count}${p.size ? ` (${p.size})` : ''}. Nothing was changed.`
+        : 'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
+  attachments_too_large: (p) =>
+    p.inHistory
+      ? `Old versions hold files over the platform’s ${p.limit ? `limit of ${p.limit} a file` : 'size limit for a file'}. Removing the current attachments does not help. Ask an administrator.`
+      : p.limit
+        ? `${p.count ? `Attachments over the platform’s limit of ${p.limit} a file: ${p.count}.` : `Some attachments are over the platform’s limit of ${p.limit} a file.`} Nothing was changed. Remove or replace them and try again.`
+        : 'Some attachments are larger than the platform takes. Nothing was changed. Remove or replace them and try again.',
+  attachment_too_large:
+    'The attachment repository refused a file because of its size. The attachments are still on the server.',
+  attachment_missing:
+    'An attachment is missing or damaged on the server. Upload it again under the same name or remove it, then start the move again.',
   may_follow_either:
     'The space may follow either of two repositories until an administrator restarts the server. Nothing is lost.',
   saved_here_only:
@@ -246,7 +296,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   welcome_space_unknown:
     'There is no such space to use for the welcome pages. Pick a shared space of this organization.',
   welcome_too_large: 'That space is too large for welcome pages: at most 200 pages and 50 MB of attachments.',
-  needs_tenancy: 'This needs the "Multiple organizations" switch, which is off; switch it on first.',
+  needs_tenancy: 'This needs the "Allow multiple organizations" switch, which is off; switch it on first.',
   slug_reserved: 'That name is reserved. Choose another.',
   slug_taken: 'That address is taken. Choose another.',
   publishing_off: 'Public pages are off for this space. Turn them on in its publishing settings first.',
@@ -417,10 +467,13 @@ export const apiErrorsEn: ApiErrorTexts = {
   push_failed: 'The content could not be pushed to the repository, so the space was not created.',
   repo_not_in_installation: 'The repository is not among those the installed app reaches. Add it on the platform.',
   app_not_installed: 'The app is not installed on that account yet. Install it first.',
+  app_not_allowed: 'This app is not allowed to connect.',
   app_missing_permission: (p) =>
     `The app lacks a permission${p.permission ? ` ("${p.permission}")` : ''}. Update its permissions on the platform.`,
   app_rejected: 'The platform does not accept what was given for the app. Check it and try again.',
   client_rejected: 'The platform refused the authorization.',
+  client_too_old: 'This version of the app is no longer supported. Update the app.',
+  page_format_newer: 'This page was made by a newer version of PetalBook, and this version cannot change it.',
   key_invalid: 'That is not a valid private key.',
   connection_expired: 'Your connection to this platform has ended. Connect again.',
   connection_missing: 'This connection no longer exists.',

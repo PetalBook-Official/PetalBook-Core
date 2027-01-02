@@ -7,9 +7,13 @@ import { navEn } from './nav/en-US.ts'
 // at the bell and as the title of the page. What the system or the browser shows is a notification.
 describe('the name of Activity', () => {
   it('is one word in every place', () => {
-    expect(NAV_ENTRIES.find((e) => e.id === 'notifications')!.label).toEqual({ 'en-US': 'Activity', 'zh-CN': '通知' })
+    expect(NAV_ENTRIES.find((e) => e.id === 'notifications')!.label).toEqual({
+      'en-US': 'Activity',
+      'zh-CN': '通知',
+      'zh-TW': '通知',
+    })
     expect([notifyEn.title, notifyEn.bell.label]).toEqual(['Activity', 'Activity'])
-    const page = Object.entries(notifyEn).filter(([part]) => part !== 'browser' && part !== 'items')
+    const page = Object.entries(notifyEn).filter(([part]) => !['app', 'browser', 'push', 'items'].includes(part))
     const words = (v: unknown): string[] =>
       typeof v === 'string'
         ? [v]

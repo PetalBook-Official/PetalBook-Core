@@ -36,6 +36,7 @@ import { createArea, type AreaData } from './area.ts'
 import type { SharingAccess } from './sharing.ts'
 import { createDrop, type DropStore } from './drop.ts'
 import { createTodos, type TodoStore } from './todos.ts'
+import { createPush, type PushStore } from './push.ts'
 import type { GeneralWho, PageLevel, MyExport } from '../../types.ts'
 import { DEMO_EMPTY_FOLDERS, DEMO_NAME, DEMO_PAGES, DEMO_TAG_COLORS } from './demo.ts'
 import { DEMO_SINGLE_USER, DEMO_ADMIN, SETUP_TOKEN, type UserRec } from './people.ts'
@@ -61,7 +62,7 @@ export interface VersionRec {
   time: number
   author: string
   change: 'add' | 'edit' | 'move' | 'delete'
-  via?: 'mcp' | 'token' | 'offline'
+  via?: 'mcp' | 'token' | 'offline' | 'link'
   path: string
   meta: PageMeta
   body: string
@@ -86,6 +87,8 @@ export interface SpaceData {
   // What everyone in the organization may do here, as it is stored for the space (absent: nothing); what counts is
   // worked out with the settings (data/sharing.ts).
   access?: SharingAccess
+  // The link of the whole space, and who opened it.
+  sharing?: Pick<PageSharingRec, 'link' | 'openers'>
   // The pages opened to more people than the space's, by page id (data/pageSharing.ts).
   pageSharing?: Record<string, PageSharingRec>
   // What the codes in the texts of a page stand for that a person was shown to edit, by person and page.
@@ -115,6 +118,8 @@ export interface SpaceData {
   settingsNotices: SettingsNotice[]
   // One signed-in person, so one draft per page.
   drafts: Record<string, DraftRec>
+  // The person's drafts of pages that are gone, by page: what GET of such a page answers with its 404.
+  orphans?: Record<string, DraftRec>
   // The draft the server applied on its own (the sweeper), by page: its version and the rev the file got. Kept until a
   // draft is stored or deleted again; read only while the file is still at that rev.
   swept: Record<string, { version: string; rev: string }>
@@ -123,6 +128,15 @@ export interface SpaceData {
   // Files a cleanup was removed in the last 30 days (newest first), and, by path, why a file the checks list would be
   // kept when a cleanup comes to it (a scene says it: the server works it out when the file is looked at again).
   removedAttachments: RemovedAttachment[]
+  // Its attachments are on the server's disk (docs/api.md, "Attachments on the server's disk"), this many of them.
+  // `blocked`: why they keep the space from another organization. `attachments`: whether they follow the space to the
+  // organization's repositories (its storage.assets is "repository"), or stay, which is the word the mock starts with.
+  apart?: {
+    files: number
+    bytes: number
+    attachments?: 'move' | 'stay'
+    blocked?: 'attachments_not_allowed' | 'attachments_unreachable'
+  }
   attachmentKeeps: Record<string, KeptReason>
   // Public pages (docs/api.md, "Public pages"): the space's section, an administrator's takedown, and the ids of the
   // public pages in the order they were made public. What the layers above allow is `targets`.
@@ -173,6 +187,43 @@ export interface ProviderRec {
   [extra: string]: unknown
 }
 
+// A sign-in that an app began, by its secret (routes/appSignIn.ts).
+export interface AppAttemptRec {
+  client: string
+  os: string
+  name: string
+  // The device the app had before, if any.
+  was: string
+  expires: number
+  // The person of the device that asked, where one is signed in.
+  who?: string
+  // It is for something of a device that is signed in already, and no sign-in is made in it.
+  proves: boolean
+  // The last session that was made in it.
+  session?: string
+  finishes: number
+  answer?: { at: number; body: object }
+}
+export interface AppDeviceRec {
+  id: string
+  name: string
+  user: string
+  client: string
+  access: string
+  accessUntil: number
+  refresh: string
+}
+export interface AppSignInRec {
+  attempts: Record<string, AppAttemptRec>
+  // When the last ones were begun.
+  begins: number[]
+  devices: AppDeviceRec[]
+  // The sessions of apps, by the value of their cookie.
+  sessions: Record<string, 'signin' | 'app'>
+  // How long an attempt holds, in milliseconds.
+  lifetime: number
+}
+
 export interface AuthData {
   mode: 'single' | 'accounts'
   // The engine of several local spaces (`serve --data`): the session says so, and the spaces say where they are kept.
@@ -186,6 +237,8 @@ export interface AuthData {
   hold: 'passkey' | 'password' | null
   // The session is that of an app's page, or of a sign-in in an app that is not finished.
   client?: 'app' | 'signin'
+  // The sign-ins of apps; absent until one is begun.
+  app?: AppSignInRec
   // The session is the restricted one of a disabled account (the person signed in to a disabled account).
   restricted?: boolean
   // The organization the session is for alone (a sign-in through its single sign-on by the domain rule).
@@ -265,8 +318,13 @@ export interface AuthData {
   termsAgreed: Record<string, Record<string, string>>
 }
 
-export type ConsentRec = Omit<ConsentInfo, 'tenants' | 'tenant' | 'spaces'> & {
-  spaces: Omit<ConsentInfo['spaces'][number], 'tenant'>[]
+export type ConsentRec = Omit<ConsentInfo, 'tenants' | 'tenant' | 'spaces' | 'app' | 'maxDays'> & {
+  // Left out, the host of the redirect address ("@local" for the person's own device).
+  app?: string
+  spaces: (Omit<ConsentInfo['spaces'][number], 'tenant' | 'access' | 'reason'> & {
+    access?: ConsentInfo['spaces'][number]['access']
+    reason?: ConsentInfo['spaces'][number]['reason']
+  })[]
 }
 
 // The site's feature switches, as GET /api/settings says them.
@@ -280,7 +338,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.githubConnect': true,
   'features.ownGithub': false,
   'features.idpAdmins': false,
-  'features.mcp': false,
+  'thirdParty.access': false,
   'features.scim': false,
   'features.feedback': true,
   'features.offline': true,
@@ -291,7 +349,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.ownSso': false,
   'features.passkeys': true,
   'features.tenancy': false,
-  'features.tokens': true,
+  'tokens.access': true,
   'mail.ownSender': false,
 }
 
@@ -333,6 +391,8 @@ export interface FixtureData {
   drop: DropStore
   // Each person's to-dos with reminders (data/todos.ts).
   todos: TodoStore
+  // Notices to closed apps and browsers (data/push.ts).
+  push: PushStore
   // The exports people made in the background, newest last (routes/exports.ts); `owner` is the person's id.
   myExports: (MyExport & { owner: string })[]
   // When each person's account data was made last (their id and the time, RFC 3339), which deleting the file does not
@@ -340,6 +400,9 @@ export interface FixtureData {
   accountMade: { owner: string; at: string }[]
   // The links this browser opened without an account (the server keeps a cookie for each page).
   passes: string[]
+  // Editing without an account: whether the picture question is put first (its answer is `petal`), a refusal that
+  // stands (`reason` of `guest_limit`), and the pages (`space/page`) this browser has a place on.
+  guests: { asks: boolean; refuses: string; places: string[] }
   // Counters for ids and versions, so a run is repeatable.
   counter: number
   // What a route appended: mail a person would be sent, and the like.
@@ -549,9 +612,11 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     announcing: createAnnouncing(),
     drop: createDrop(),
     todos: createTodos(),
+    push: createPush(),
     myExports: [],
     accountMade: [],
     passes: [],
+    guests: { asks: false, refuses: '', places: [] },
     counter: 0,
     sent: { mail: [] },
   }

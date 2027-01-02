@@ -1,7 +1,7 @@
 // The entries of a listing as cards, and what they share with the rows (EntryRows): they carry `data-file-key` (the context
 // menu finds the entry by it), can be selected with a checkbox, dragged, and (folders) dropped onto.
 
-import { useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { Folder as FolderIcon } from 'lucide-react'
 import { PageIcon } from '@/components/icons/PageIcon'
@@ -15,17 +15,18 @@ import { itemKey, type FileItem, type FolderEntry } from '@/lib/folders'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
-import { endDrag, startDrag } from './dnd'
+import { useDragSourceAs } from './dnd'
 import { ENTRY_ATTR, MoreButton } from './FileContextMenu'
 import { OpenBesideButton, peekClick, useEntryPeek, type EntryPeek } from '@/components/peek/PeekProvider'
 import { RowCheck } from './BulkSelection'
 import { useFileOps } from './FileOps'
-import { useDropTarget } from './useDropTarget'
+import { DROP_GROUND, useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
 import { DraftMark } from './DraftMark'
 import { PinMark } from './PinMark'
 import { PublicMark } from './PublicMark'
 import { UnsentMark } from './UnsentMark'
+import { whenSized } from '@/lib/sized'
 
 export interface Picked {
   shift: boolean
@@ -76,25 +77,6 @@ function EndButtons({ id, label, className }: { id: string; label: string; class
 }
 export function useDragSource(state: EntryState) {
   return useDragSourceAs(useSpacePermissions().write, state.dragItems)
-}
-
-/** The same, with `write` given by the caller (a list that reads it once); `dragItems` is called when a drag starts. */
-export function useDragSourceAs(write: boolean, dragItems: () => FileItem[]) {
-  const [dragging, setDragging] = useState(false)
-  return {
-    dragging,
-    props: {
-      draggable: write,
-      onDragStart: (e: DragEvent) => {
-        startDrag(e, dragItems())
-        setDragging(true)
-      },
-      onDragEnd: () => {
-        endDrag()
-        setDragging(false)
-      },
-    },
-  }
 }
 
 // The text of a card is cut at this many lines; the cut is shown as a fade.
@@ -168,10 +150,7 @@ export function PageCard({
     if (!el) return
     const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1)
     measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
+    return whenSized(el, measure)
   }, [page.excerpt])
 
   const empty = !page.excerpt && !titleLine
@@ -244,7 +223,7 @@ export function FolderCard({ folder, urls, state }: { folder: FolderEntry; urls:
   return (
     <li
       {...{ [ENTRY_ATTR]: `f:${folder.path}` }}
-      className={`${cardClass(state.selected, drag.dragging)} ${drop.over ? 'border-primary bg-primary/15 ring-2 ring-primary/40' : ''}`}
+      className={`${cardClass(state.selected, drag.dragging)} ${drop.over ? DROP_GROUND : ''}`}
       {...drop.props}
     >
       <CardCheck state={state} label={folder.name} />

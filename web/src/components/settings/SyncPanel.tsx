@@ -1,23 +1,24 @@
 // Settings of one space that live in the settings dialog: where it is stored (StorageCard), the inbox folder and the way
 // into the import page.
 
-import { useState, type FormEvent } from 'react'
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { ExternalLink, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useActiveSpace, useUpdateSpace } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
-import { Field } from '@/components/auth/Field'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Reveal } from '@/components/ui/motion'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { t } from '@/i18n'
 import { checkFolderPath } from '@/lib/folders'
 import { can } from '@/lib/permissions'
 import { inPlace } from '@/lib/place'
 import { spaceUrls } from '@/lib/urls'
-import { SettingsNote, SettingsSection } from './SettingsParts'
+import { SettingsField, SettingsLine, SettingsNote, SettingsSave } from './SettingsParts'
 import { StorageCard } from './StorageCard'
 
 // What a space owner sees under Sync: where the space is stored, and its attachments.
@@ -34,15 +35,12 @@ export function SyncPanel({ space }: { space: string }) {
 // A way into the import page; the import itself has a page of its own.
 export function ImportSection({ space }: { space: string }) {
   return (
-    <SettingsSection title={t.import.settingsTitle} id="import-title">
-      <p className="text-sm text-muted-foreground">{t.import.settingsHelp}</p>
-      <div>
-        <Button variant="outline" render={<Link to={spaceUrls(space).import()} />}>
-          <ExternalLink aria-hidden="true" />
-          {t.import.settingsLink}
-        </Button>
-      </div>
-    </SettingsSection>
+    <SettingsField inline title={t.import.settingsTitle} id="import-title">
+      <Button variant="outline" render={<Link to={spaceUrls(space).import()} />}>
+        <ExternalLink aria-hidden="true" />
+        {t.import.settingsLink}
+      </Button>
+    </SettingsField>
   )
 }
 
@@ -61,9 +59,11 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
       return setError(checked.error === t.folderRules.empty ? t.inboxSetting.invalid : checked.error)
     setError('')
     if (checked.path === space.inbox) return setValue(checked.path)
+    const typed = value
     try {
       const saved = await update.mutateAsync({ id: space.id, inbox: checked.path })
-      setValue(saved.inbox)
+      // What was typed meanwhile stays.
+      setValue((now) => (now === typed ? saved.inbox : now))
       toast.success(t.inboxSetting.saved)
     } catch (err) {
       setError(
@@ -74,28 +74,48 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
     }
   }
 
+  const field = useRef<HTMLInputElement>(null)
+  const back = useCallback(() => field.current, [])
+  const errorId = useId()
+  // Why it cannot be changed here is how things stand: it stays in view.
+  const said = readOnly ? (why ?? inPlace(t.inboxSetting.readOnly, t.local.inboxReadOnly)) : undefined
+  const form = (
+    <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)} noValidate>
+      <Input
+        ref={field}
+        id="inbox-folder"
+        className="bg-background"
+        aria-labelledby="inbox-title"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        autoComplete="off"
+        spellCheck={false}
+      />
+      <div className="flex flex-col gap-3 empty:hidden">
+        <Reveal open={!!error}>
+          <p id={errorId} className="text-xs text-destructive">
+            {error}
+          </p>
+        </Reveal>
+        <SettingsSave dirty={value !== space.inbox} back={back}>
+          <Button type="submit" busy={update.isPending && t.inboxSetting.save}>
+            <Save aria-hidden="true" />
+            {t.inboxSetting.save}
+          </Button>
+        </SettingsSave>
+      </div>
+    </form>
+  )
   return (
-    <SettingsSection title={t.inboxSetting.title} id="inbox-title">
-      <form className="grid gap-3" onSubmit={(e) => void submit(e)} noValidate>
-        <Field
-          label={t.inboxSetting.label}
-          help={readOnly ? (why ?? inPlace(t.inboxSetting.readOnly, t.local.inboxReadOnly)) : t.inboxSetting.help}
-          value={readOnly ? space.inbox : value}
-          onChange={(e) => setValue(e.target.value)}
-          readOnly={readOnly}
-          error={error}
-          autoComplete="off"
-          spellCheck={false}
-        />
-        {!readOnly && (
-          <div>
-            <Button type="submit" busy={update.isPending && t.inboxSetting.save} disabled={value === space.inbox}>
-              <Save aria-hidden="true" />
-              {t.inboxSetting.save}
-            </Button>
-          </div>
-        )}
-      </form>
-    </SettingsSection>
+    <SettingsLine
+      title={t.inboxSetting.title}
+      headingId="inbox-title"
+      help={readOnly ? undefined : t.inboxSetting.help}
+      value={space.inbox}
+      note={said}
+      panel={readOnly ? undefined : form}
+    />
   )
 }

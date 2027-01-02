@@ -8,12 +8,12 @@
 // save state is only read.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, ChevronUp, History, ListTree, RotateCcw } from 'lucide-react'
+import { ArrowLeft, History, ListTree, RotateCcw } from 'lucide-react'
 import { useHistory, useMembers, useVersion } from '@/api/hooks'
 import type { HistoryItem } from '@/api/types'
 import { historyItems } from './historyItems'
 import type { SaveState } from '@/editor/saveController'
-import { diffLines, diffVersions, type DiffResult, type VersionContent } from '@/diff'
+import { diffLines, diffVersions, kindsOf, type DiffResult, type VersionContent } from '@/diff'
 import { tintDiff, type Tinted } from '@/diff/attribute'
 import { editorColors } from '@/diff/colors'
 import { MAX_RANGE } from '@/diff/range'
@@ -39,14 +39,19 @@ import { useLayer } from '@/lib/layers'
 import { useMainBelow } from '@/hooks/use-main-width'
 import { absoluteTime, clockTime, shortDate } from '@/lib/time'
 import { t } from '@/i18n'
+import { tgu } from '@/i18n/guests'
 import { errorText } from '@/lib/storageErrors'
-import { DiffView, changeStops } from './DiffView'
+import { DiffView } from './DiffView'
 import { whenText } from './diffExtension'
-import { CURRENT_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttribution'
+import { CURRENT_EDITOR, GUEST_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttribution'
 import { HeaderChanges } from './HeaderChanges'
+import { Legend } from './Legend'
 import { RawDiff } from './RawDiff'
+import { StopButtons, useStops } from './stops'
 import { VersionList, describeVersion } from './VersionList'
 import { HISTORY_COLUMN } from '@/components/layout/frames'
+import { ScrollDown } from '@/components/ui/scroll-down'
+import { authorOf } from './authorOf'
 
 type Mode = 'previous' | 'current' | 'pick'
 const CURRENT = 'current'
@@ -207,9 +212,10 @@ export default function HistoryMode({
   const colored = useMemo<Colored | null>(() => {
     if (attribution.status !== 'ready' || !result || (several && members.isPending)) return null
     const people = attribution.result.editors.map((key) => {
-      const name = key === CURRENT_EDITOR ? t.history.currentContent : key
-      const same = key === CURRENT_EDITOR ? [] : (members.data?.members ?? []).filter((m) => m.name === key)
-      return { name, id: same.length === 1 ? same[0].userId : undefined }
+      if (key === CURRENT_EDITOR) return { name: t.history.currentContent, id: undefined }
+      if (key === GUEST_EDITOR) return { name: tgu.author, id: undefined }
+      const same = (members.data?.members ?? []).filter((m) => m.name === key)
+      return { name: key, id: same.length === 1 ? same[0].userId : undefined }
     })
     const colors = editorColors(people)
     const tinted = tintDiff(
@@ -234,32 +240,23 @@ export default function HistoryMode({
   const compared = useOpening<HTMLDivElement>(`${mode} ${view} ${rangeKey}`)
 
   // --- jumping between changes ---
-  const [stops, setStops] = useState<HTMLElement[][]>([])
-  const [at, setAt] = useState(-1)
+  const stops = useStops(editor)
   // The change last jumped to or tapped: who made it, and when.
   const [span, setSpan] = useState<{ kind: string; who: string; at: string } | null>(null)
   const onSpan = useCallback((el: HTMLElement | null) => {
     setSpan(el?.dataset.who ? { kind: el.dataset.diff ?? 'ins', who: el.dataset.who, at: el.dataset.at ?? '' } : null)
   }, [])
+  const { drawn } = stops
   const onRendered = useCallback(
     (root: HTMLElement | null) => {
-      setStops(root ? changeStops(root, editor) : [])
-      setAt(-1)
+      drawn(root)
       setSpan(null)
     },
-    [editor],
+    [drawn],
   )
   const goTo = (delta: 1 | -1) => {
-    if (stops.length === 0) return
-    const next = at < 0 ? (delta > 0 ? 0 : stops.length - 1) : (at + delta + stops.length) % stops.length
-    for (const group of stops) for (const el of group) el.classList.remove('pb-diff-current')
-    for (const el of stops[next]) el.classList.add('pb-diff-current')
-    stops[next][0].scrollIntoView({
-      block: 'center',
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    })
-    setAt(next)
-    onSpan(stops[next][0])
+    const el = stops.goTo(delta)
+    if (el) onSpan(el)
   }
 
   // So does the phone's back.
@@ -303,6 +300,7 @@ export default function HistoryMode({
 
   // --- what is shown ---
   const counts = result?.stats
+  const kinds = useMemo(() => kindsOf(result?.doc ?? {}, result?.header), [result])
   const status = (() => {
     if (history.isPending) return 'loading'
     if (history.isError) return 'error'
@@ -333,7 +331,7 @@ export default function HistoryMode({
       )}
       {items.map((i) => (
         <option key={i.commit} value={i.commit}>
-          {when(i.time)} · {i.author} · {describeVersion(i, undefined).kind}
+          {when(i.time)} · {authorOf(i)} · {describeVersion(i, undefined).kind}
         </option>
       ))}
     </>
@@ -342,8 +340,12 @@ export default function HistoryMode({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="min-w-0 flex-1">
-        {/* Only this row stays in view: on a phone there is no room for more. */}
-        <BarStrip under={underWindow} className="bar-clear sticky top-(--topbar-h) z-20 bg-background/95 backdrop-blur">
+        {/* Only this row stays in view: on a phone there is no room for more. What goes under it (the choices right below it
+            first) fades for a mouse as well, in place of the line. */}
+        <BarStrip
+          under={underWindow}
+          className="bar-clear pb-fade-under sticky top-(--topbar-h) z-20 border-b-transparent bg-background"
+        >
           <div className={`${HISTORY_COLUMN} flex items-center gap-2 py-2`}>
             <Button variant="outline" size="sm" onClick={onClose}>
               <ArrowLeft />
@@ -352,32 +354,15 @@ export default function HistoryMode({
             <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
               <History className="size-4 shrink-0 text-muted-foreground" />
               <h1 className="truncate font-medium @max-xl:sr-only">
-                {selItem ? `${whenShort(selItem.time)} · ${selItem.author}` : t.history.open}
+                {selItem ? `${whenShort(selItem.time)} · ${authorOf(selItem)}` : t.history.open}
               </h1>
             </div>
-            {view === 'rendered' && result && stops.length > 0 && (
+            {view === 'rendered' && result && stops.count > 0 && (
               <div className="flex shrink-0 items-center gap-0.5">
                 <span className="mr-1 hidden text-xs text-muted-foreground tabular-nums @xl:inline" aria-live="polite">
-                  {at >= 0 ? t.history.changePosition(at + 1, stops.length) : ''}
+                  {stops.at >= 0 ? t.history.changePosition(stops.at + 1, stops.count) : ''}
                 </span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => goTo(-1)}
-                  aria-label={t.history.prevChange}
-                  title={t.history.prevChange}
-                >
-                  <ChevronUp />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => goTo(1)}
-                  aria-label={t.history.nextChange}
-                  title={t.history.nextChange}
-                >
-                  <ChevronDown />
-                </Button>
+                <StopButtons onGo={goTo} />
               </div>
             )}
             {isMobile && (
@@ -495,7 +480,7 @@ export default function HistoryMode({
                   counts={counts}
                 />
                 <Reveal open={view === 'rendered'}>
-                  <Legend />
+                  <Legend kinds={kinds} />
                 </Reveal>
                 <Reveal open={view === 'rendered' && !!colored}>
                   {colored && (
@@ -587,10 +572,10 @@ export default function HistoryMode({
             showCloseButton
             className="w-full data-[side=right]:w-full data-[side=right]:sm:max-w-none"
           >
-            <SheetHeader className="border-b">
+            <SheetHeader>
               <SheetTitle>{t.history.list}</SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto">{versionList(false)}</div>
+            <ScrollDown className="min-h-0 flex-1">{versionList(false)}</ScrollDown>
           </SheetContent>
         </Sheet>
       )}
@@ -628,7 +613,7 @@ function Summary({
   const against = mode === 'previous' ? (base ? when(base.time) : null) : null
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-      <span className="font-medium">{`${when(item.time)} · ${item.author} · ${kind}`}</span>
+      <span className="font-medium">{`${when(item.time)} · ${authorOf(item)} · ${kind}`}</span>
       {mode === 'previous' && (
         <span className="text-muted-foreground">
           {against ? t.fmt.labeled(t.history.modes.previous, against) : t.history.firstVersion}
@@ -722,26 +707,6 @@ function EditorsNote({ status, members }: { status: string; members: boolean }) 
   return null
 }
 
-// What the colors and lines mean, each shown the way it is drawn.
-function Legend() {
-  return (
-    <ul aria-label={t.history.legend} className="pb-diff-sample mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-      <li>
-        <ins>{t.history.added}</ins>
-      </li>
-      <li>
-        <del>{t.history.removed}</del>
-      </li>
-      <li>
-        <span className="pb-diff-fmt">{t.history.formatted}</span>
-      </li>
-      <li>
-        <span className="pb-diff-move">{t.history.legendMoved}</span>
-      </li>
-    </ul>
-  )
-}
-
 function RestoreDialog({
   open,
   onOpenChange,
@@ -771,7 +736,7 @@ function RestoreDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{h.restoreTitle}</AlertDialogTitle>
           <AlertDialogDescription>
-            {info ?? (item ? h.restoreDescription(when(item.time), item.author) : '')}
+            {info ?? (item ? h.restoreDescription(when(item.time), authorOf(item)) : '')}
           </AlertDialogDescription>
           {!info && unsaved && <p className="text-sm font-medium text-warning">{h.restoreUnsaved}</p>}
         </AlertDialogHeader>

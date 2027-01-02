@@ -1,7 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { browserOs, clientHeader, clientIdName, clientName, deviceOf, webBuild } from './clientInfo'
+import type { PetalbookShell } from './shell'
+import {
+  browserOs,
+  clientHeader,
+  clientIdName,
+  clientName,
+  deviceOf,
+  VERSION_WAIT_MS,
+  versionSettled,
+  versionToCome,
+  webBuild,
+} from './clientInfo'
 
 let fake: FakeShell | null = null
 afterEach(() => {
@@ -15,6 +26,44 @@ describe('the header', () => {
   it('names a browser with the interface build as its version', () => {
     expect(webBuild).toBe('dev')
     expect(clientHeader()).toMatch(/^web\/dev \(os (windows|macos|linux|ios|android|chromeos|other); web dev\)$/)
+  })
+
+  it.each(['1.4.0', '2', '1.2.3.4', '1.4.0-beta.2'])('says %s at once where the shell says it', (version) => {
+    fake = installFakeShell({ version, calls: ['shell.info'], answers: { 'shell.info': { app: '9.9.9', bridge: 1 } } })
+    expect(clientHeader()).toBe(`desktop/${version} (os linux; bridge 1; web dev)`)
+    expect(versionToCome()).toBeNull()
+    expect(versionSettled()).toBeNull()
+    expect(fake.calls).toEqual([])
+  })
+
+  it.each(['', 'v1', '1.2.3.4.5', '1.0 beta', '1.0-', 7 as unknown as string])(
+    'asks shell.info where the shell says %j, which is no version',
+    async (version) => {
+      fake = installFakeShell({
+        version,
+        calls: ['shell.info'],
+        answers: { 'shell.info': { app: '1.2.0', bridge: 1 } },
+      })
+      expect(clientHeader()).toContain('desktop/unknown ')
+      await versionSettled()
+      expect(clientHeader()).toContain('desktop/1.2.0 ')
+    },
+  )
+
+  it('waits for a shell that does not answer, but not for good', async () => {
+    vi.useFakeTimers()
+    try {
+      fake = installFakeShell({ calls: ['shell.info'] })
+      ;(window as unknown as { petalbookShell: PetalbookShell }).petalbookShell.call = () => new Promise(() => {})
+      let over = false
+      void versionSettled()!.then(() => (over = true))
+      await vi.advanceTimersByTimeAsync(VERSION_WAIT_MS - 100)
+      expect(over).toBe(false)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(over).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says version unknown in a shell before shell.info has answered, and the version after', async () => {

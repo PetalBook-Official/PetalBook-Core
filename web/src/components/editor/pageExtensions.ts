@@ -12,6 +12,7 @@ import { CodeBlockWithView } from './code/codeBlock'
 import { MathBlockWithView, MathInlineWithView } from './math/mathExtensions'
 import { PageFiles, type PageFilesOptions } from './pageFiles'
 import { TableTools } from './table/TableTools'
+import { TypedMarkdown } from './typedMarkdown'
 import { PageLinks, type PageLinksOptions } from './pageLinks'
 import { PageLinkPicker } from './pageLinkTrigger'
 import { HeadingAnchors } from './headingAnchors'
@@ -31,6 +32,7 @@ export function createPageExtensions(files: PageFilesOptions, links?: PageLinksO
     }),
     // Keeps tables writable as Markdown while they are edited (header row, column alignment).
     TableTools,
+    TypedMarkdown,
     PlainTextPaste,
     HeadingAnchors,
     PageFiles.configure(files),

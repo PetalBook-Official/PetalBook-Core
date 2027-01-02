@@ -392,25 +392,11 @@ func (s *Store) byID(ctx context.Context, q asker, id string) (data []byte, ok b
 	if data, ok, err = s.content(ctx, q, id); ok || err != nil {
 		return data, ok, err
 	}
-	for k, r := range s.recs {
-		if r.ToText && r.To.Blob == id || r.FromText && r.From.Blob == id {
-			full, err := s.withTexts(k)
-			if err != nil {
-				return nil, false, err
-			}
-			if r.ToText && r.To.Blob == id {
-				return full.to, true, nil
-			}
-			return full.from, true, nil
-		}
+	if data, ok, err = s.noted(id); ok || err != nil {
+		return data, ok, err
 	}
 	// What is in the folder only: a file kept beside the pages.
 	where := []string{}
-	for p, k := range s.at {
-		if s.recs[k].To.Blob == id {
-			where = append(where, p)
-		}
-	}
 	rs, err := rows(ctx, q, `WHERE blob = ? AND here = 1`, id)
 	if err != nil {
 		return nil, false, err
@@ -431,6 +417,49 @@ func (s *Store) byID(ctx context.Context, q asker, id string) (data []byte, ok b
 		}
 	}
 	return nil, false, nil
+}
+
+// noted is a content that a record has, or the file of one: what can be had without
+// any database. Hold mu.
+func (s *Store) noted(id string) (data []byte, ok bool, err error) {
+	for k, r := range s.recs {
+		if r.ToText && r.To.Blob == id || r.FromText && r.From.Blob == id {
+			full, err := s.withTexts(k)
+			if err != nil {
+				return nil, false, err
+			}
+			if r.ToText && r.To.Blob == id {
+				return full.to, true, nil
+			}
+			return full.from, true, nil
+		}
+	}
+	for p, k := range s.at {
+		if s.recs[k].To.Blob == id {
+			if data, err := osfile.ReadFile(s.abs(p)); err == nil && gitstore.BlobID(data) == id {
+				return data, true, nil
+			}
+		}
+	}
+	return nil, false, nil
+}
+
+// allNoted fills out with the contents of ids, and says whether all of them could be
+// had that way.
+func (s *Store) allNoted(out map[string][]byte, ids []string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return false
+	}
+	for _, id := range ids {
+		data, ok, err := s.noted(id)
+		if !ok || err != nil {
+			return false
+		}
+		out[id] = data
+	}
+	return len(ids) > 0
 }
 
 // --- gitstore.Store -----------------------------------------------------------
@@ -585,6 +614,10 @@ func (s *Store) ReadBlobsByID(ctx context.Context, ids []string) (map[string][]b
 		}
 		return nil
 	})
+	// What is not sent is read also where the database cannot be.
+	if err != nil && ctx.Err() == nil && s.allNoted(out, ids) {
+		return out, nil
+	}
 	return out, err
 }
 
@@ -633,11 +666,11 @@ func (s *Store) FlushFiles(_ context.Context, ps []string, _ bool) error {
 		return errLook
 	}
 	for _, p := range ps {
-		if err := osfile.WriteOut(s.abs(p)); err != nil && !gone(err) {
+		if err := osfile.HandOver(s.abs(p)); err != nil && !gone(err) {
 			return &gitstore.FlushError{Err: err}
 		}
 	}
-	return s.flushNames(ps)
+	return s.settled(ps)
 }
 
 // --- gitstore.Unsent ----------------------------------------------------------
@@ -667,6 +700,8 @@ type UnsentFile struct {
 	// Record is the name of a record that cannot be read, "" for every other. Of
 	// such a file nothing is known but, for most pages, the id.
 	Record string
+	// Newer: a later version of the app wrote that record. It is whole.
+	Newer bool
 	// Blob and Size are the content here, and FromBlob and FromSize the one it
 	// began from; "" and 0 where there is none.
 	Blob, FromBlob string
@@ -694,8 +729,8 @@ func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 				Commit: r.From.Commit, Change: r.From.Change, Listed: !r.To.none() && !r.ToText && !r.InFolder && r.To.Blob != r.From.Blob, InFolder: r.InFolder})
 		}
 	}
-	for name := range s.held {
-		f := UnsentFile{Record: name}
+	for name, why := range s.held {
+		f := UnsentFile{Record: name, Newer: errors.Is(why, errNewerRecord)}
 		if id := strings.TrimSuffix(name, recordExt); page.ValidID(id) {
 			f.Page = id
 		}
@@ -705,6 +740,23 @@ func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 		return cmp.Or(strings.Compare(cmp.Or(a.Path, a.From), cmp.Or(b.Path, b.From)), strings.Compare(a.Page, b.Page), strings.Compare(a.Record, b.Record))
 	})
 	return out, nil
+}
+
+// FileOf is the file of the page with this id: as it is here when nothing of it is
+// unsent, and as the server had it when its record cannot be read. ok is false
+// when there is none. Its content is what ReadBlobsByID has by blob.
+func (s *Store) FileOf(ctx context.Context, id string) (path, blob string, size int64, ok bool, err error) {
+	err = s.use(ctx, func() error {
+		k := pageKey(id)
+		if r := s.recs[k]; r != nil {
+			path, blob, size, ok = r.To.Path, r.To.Blob, r.To.Size, !r.To.none()
+			return nil
+		}
+		r, found, err := oneRow(ctx, s.db, `key = ?`, k)
+		path, blob, size, ok = r.side.Path, r.side.Blob, r.side.Size, found
+		return err
+	})
+	return path, blob, size, ok, err
 }
 
 // Left says, by the names of files alone and also of a store that is not opened,
@@ -779,14 +831,21 @@ func gone(err error) bool {
 // flushNames puts the names of these files on the disk: every folder on the way
 // to them, up to the space's.
 func (s *Store) flushNames(ps []string) error {
-	seen := map[string]bool{}
+	if len(ps) == 0 {
+		return nil
+	}
+	seen := map[string]bool{".": true}
 	for _, p := range ps {
 		for d := path.Dir(p); !seen[d]; d = path.Dir(d) {
 			seen[d] = true
-			if err := osfile.WriteOut(s.abs(d)); err != nil && !gone(err) {
+			if err := osfile.HandOver(s.abs(d)); err != nil && !gone(err) {
 				return &gitstore.FlushError{Err: err}
 			}
 		}
+	}
+	// The last, which has them all on the disk before what follows.
+	if err := osfile.WriteOut(s.opt.Root); err != nil && !gone(err) {
+		return &gitstore.FlushError{Err: err}
 	}
 	return nil
 }

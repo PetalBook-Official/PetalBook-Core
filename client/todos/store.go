@@ -15,17 +15,18 @@ import (
 	_ "modernc.org/sqlite"
 
 	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/todos/repeat"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/sqlitefile"
 )
 
-// versions make the schema: the first a new file's, each later one the next version of
-// what the one before it left. What is here is never changed, as files have it: another
-// version is added at the end. The number of a file (PRAGMA user_version) is how many it
-// has had. The to-dos are nowhere else, so a file is converted and never made anew.
+// steps are the versions of the file. The to-dos are nowhere else, so a file is converted
+// and never made anew. Another version is another step at the end, with a sample of it
+// (todos_test.go): what is here is never changed.
 //
 // The columns are those of the server's table, but for the person's and what sends
-// reminders. rrule, channels, fired_at and late are reserved.
-var versions = []string{`
+// reminders. channels, fired_at and late are reserved.
+var steps = convert.Steps{First: 1, SQL: []string{`
 CREATE TABLE todos (
   id         TEXT PRIMARY KEY,
   space_id   TEXT,
@@ -49,7 +50,7 @@ CREATE TABLE todos (
 CREATE INDEX todos_open ON todos(sort_key, id) WHERE done_at IS NULL;
 CREATE INDEX todos_done ON todos(done_at DESC, id) WHERE done_at IS NOT NULL;
 CREATE UNIQUE INDEX todos_page ON todos(space_id, page_id);
-`}
+`}}
 
 // noTime is the sort key of an open to-do with no time: after every time that can be set.
 const noTime = int64(8e15)
@@ -84,7 +85,7 @@ type Store struct {
 func New(path string, log *slog.Logger) *Store { return &Store{path: path, log: log} }
 
 // Open opens the file, or makes it. A damaged one is set aside (localstate.SetAside),
-// never deleted, and another begins. One of a later version is an error, and stays.
+// never deleted, and another begins. One of a later version is convert.ErrNewer, and stays.
 func (s *Store) Open(ctx context.Context) error {
 	_, err := s.open(ctx)
 	return err
@@ -102,14 +103,14 @@ func (s *Store) open(ctx context.Context) (*sql.DB, error) {
 	if err := localstate.Tidy(s.path); err != nil {
 		return nil, err
 	}
-	db, err := openFile(ctx, s.path, versions)
+	db, err := openFile(ctx, s.path, steps)
 	if localstate.Damaged(err) {
 		to, aerr := localstate.SetAside(s.path)
 		if aerr != nil {
 			return nil, errors.Join(err, aerr)
 		}
 		s.log.Error("the file of the to-dos was damaged and is set aside; another begins", "file", filepath.Base(to), "error", err)
-		db, err = openFile(ctx, s.path, versions)
+		db, err = openFile(ctx, s.path, steps)
 	}
 	if err != nil {
 		return nil, err
@@ -118,8 +119,8 @@ func (s *Store) open(ctx context.Context) (*sql.DB, error) {
 	return db, nil
 }
 
-// openFile opens a file, checks all of it and brings it to the last of versions.
-func openFile(ctx context.Context, path string, versions []string) (*sql.DB, error) {
+// openFile opens a file, checks all of it and brings it to the last of steps.
+func openFile(ctx context.Context, path string, steps convert.Steps) (*sql.DB, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -135,41 +136,25 @@ func openFile(ctx context.Context, path string, versions []string) (*sql.DB, err
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if err = localstate.CheckDB(ctx, db); err == nil {
-		err = convert(ctx, db, versions)
+	// The version first: what a later version of the app wrote may look damaged to this one.
+	if _, err = steps.Check(ctx, db); err == nil {
+		err = localstate.CheckDB(ctx, db)
+	}
+	if err == nil {
+		err = inTx(ctx, db, func(tx *sql.Tx) error {
+			_, err := steps.Do(ctx, tx)
+			return err
+		})
+	}
+	if errors.Is(err, convert.ErrNoVersion) {
+		err = fmt.Errorf("%w: %w", localstate.ErrDamaged, err)
 	}
 	if err != nil {
 		db.Close()
+		err = steps.Refused(ctx, abs, err)
 		return nil, fmt.Errorf("todos: %s: %w", abs, err)
 	}
 	return db, nil
-}
-
-func convert(ctx context.Context, db *sql.DB, versions []string) error {
-	return inTx(ctx, db, func(tx *sql.Tx) error {
-		var v, tables int
-		if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
-			return err
-		}
-		switch {
-		case v == len(versions):
-			return nil
-		case v > len(versions):
-			return fmt.Errorf("the file is of version %d; this app reads up to %d", v, len(versions))
-		case v < 0 || v == 0 && tables != 0:
-			return fmt.Errorf("%w: it has tables and no version", localstate.ErrDamaged)
-		}
-		for _, stmt := range versions[v:] {
-			if _, err := tx.ExecContext(ctx, stmt); err != nil {
-				return err
-			}
-		}
-		_, err := tx.ExecContext(ctx, `PRAGMA user_version = `+strconv.Itoa(len(versions)))
-		return err
-	})
 }
 
 func inTx(ctx context.Context, db *sql.DB, f func(tx *sql.Tx) error) error {
@@ -214,7 +199,7 @@ func (s *Store) Close() error {
 	return err
 }
 
-const columns = `id, space_id, page_id, title, page_title, remind_at, tz, done_at, lost_at, rev, created, updated`
+const columns = `id, space_id, page_id, title, page_title, remind_at, tz, rrule, done_at, lost_at, rev, created, updated`
 
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
@@ -224,10 +209,12 @@ func scan(sc interface{ Scan(...any) error }) (t Todo, err error) {
 	var space sql.NullString
 	var remind, done, lost sql.NullInt64
 	var created, updated int64
-	if err := sc.Scan(&t.ID, &space, &t.Page, &t.Title, &t.PageTitle, &remind, &t.TZ, &done, &lost, &t.Rev, &created, &updated); err != nil {
+	var rule string
+	if err := sc.Scan(&t.ID, &space, &t.Page, &t.Title, &t.PageTitle, &remind, &t.TZ, &rule, &done, &lost, &t.Rev, &created, &updated); err != nil {
 		return Todo{}, err
 	}
 	t.Space, t.RemindAt, t.DoneAt, t.LostAt = space.String, at(remind), at(done), at(lost)
+	t.Repeat = repeat.Parse(rule)
 	t.Created, t.Updated = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC()
 	return t, nil
 }
@@ -317,9 +304,9 @@ func (s *Store) Add(ctx context.Context, t Todo) (row Todo, made bool, err error
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO todos(id, space_id, page_id, title, page_title, remind_at, sort_key, tz, done_at, rev, created, updated)
-			VALUES (?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.ID, t.Space, t.Page, t.Title, t.PageTitle, ms(t.RemindAt), t.sortKey(), t.TZ, ms(t.DoneAt), t.Rev, ms(t.Created), ms(t.Updated)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO todos(id, space_id, page_id, title, page_title, remind_at, sort_key, tz, rrule, done_at, rev, created, updated)
+			VALUES (?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.ID, t.Space, t.Page, t.Title, t.PageTitle, ms(t.RemindAt), t.sortKey(), t.TZ, repeat.Stored(t.Repeat), ms(t.DoneAt), t.Rev, ms(t.Created), ms(t.Updated)); err != nil {
 			return err
 		}
 		row, made = t, true
@@ -341,8 +328,8 @@ func (s *Store) Save(ctx context.Context, prev, next Todo) (Todo, error) {
 				return err
 			}
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE todos SET title = ?, remind_at = ?, sort_key = ?, tz = ?, done_at = ?, rev = ?, updated = ? WHERE id = ? AND rev = ?`,
-			next.Title, ms(next.RemindAt), next.sortKey(), next.TZ, ms(next.DoneAt), next.Rev, ms(next.Updated), prev.ID, prev.Rev)
+		res, err := tx.ExecContext(ctx, `UPDATE todos SET title = ?, remind_at = ?, sort_key = ?, tz = ?, rrule = ?, done_at = ?, rev = ?, updated = ? WHERE id = ? AND rev = ?`,
+			next.Title, ms(next.RemindAt), next.sortKey(), next.TZ, repeat.Stored(next.Repeat), ms(next.DoneAt), next.Rev, ms(next.Updated), prev.ID, prev.Rev)
 		if err != nil {
 			return err
 		}

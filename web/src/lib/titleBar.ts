@@ -109,14 +109,13 @@ const banners: HTMLElement[] = []
 const grounds: HTMLElement[] = []
 let send = () => {}
 
-function add(list: HTMLElement[], el: HTMLElement, first = false): () => void {
+function add(list: HTMLElement[], el: HTMLElement): () => void {
   const told = () => {
     if (state.on) mark('data-titlebar-covered', banners.length > 0)
     change({ banner: banners.length > 0 })
     send()
   }
-  if (first) list.unshift(el)
-  else list.push(el)
+  list.push(el)
   told()
   return () => {
     list.splice(list.indexOf(el), 1)
@@ -124,19 +123,13 @@ function add(list: HTMLElement[], el: HTMLElement, first = false): () => void {
   }
 }
 
-// The last one has the window's top. `lowest`: one that stands under any other.
-export const addTitleBanner = (el: HTMLElement, lowest = false) => add(banners, el, lowest)
+// The notice at the top of the window, which is then its top row (components/layout/Notice).
+export const addTitleBanner = (el: HTMLElement) => add(banners, el)
+// The notice has another color.
+export const paintTitleBar = () => send()
 export const addTitleGround = (el: HTMLElement) => add(grounds, el)
 
-// A banner above the app is the window's top row: its ref, and the marks it carries where the window has no title bar.
-export function useTitleBanner() {
-  const { on } = useTitleBar()
-  const [el, ref] = useState<HTMLElement | null>(null)
-  useLayoutEffect(() => (el ? addTitleBanner(el) : undefined), [on, el])
-  return { ref, ...(on && { 'data-titlebar-row': '', 'data-titlebar-banner': '' }) }
-}
-
-// The same for a row that has a color of its own and is part of the page (it scrolls or sticks with it).
+// For a row that has a color of its own and is part of the page (it scrolls or sticks with it).
 export function useColoredTitleRow(active = true) {
   const row = useTitleRow(active)
   const [el, ref] = useState<HTMLElement | null>(null)
@@ -234,7 +227,7 @@ function installBar(): () => void {
   const watch = new MutationObserver(paint)
   watch.observe(root(), {
     attributes: true,
-    attributeFilter: ['class', 'data-palette', 'data-view-as', 'data-scoped', 'data-announcing'],
+    attributeFilter: ['class', 'data-palette', 'data-notice'],
   })
 
   const unfocus = onAppFocus(focus)
