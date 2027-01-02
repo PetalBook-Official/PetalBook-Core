@@ -139,8 +139,7 @@ describe('the buttons of the bar on a touch screen', () => {
   })
 
   it('are square once their words are folded away', () => {
-    for (const step of [1, 4] as const)
-      expect(squareFrom[step]).toBe(`fold-${step}:w-9 fold-${step}:px-0`)
+    for (const step of [1, 4] as const) expect(squareFrom[step]).toBe(`fold-${step}:w-9 fold-${step}:px-0`)
     expect(smallSquareFrom[1]).toBe('fold-1:w-7 pointer-coarse:fold-1:w-9 fold-1:px-0')
     const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx'], {
       query: '?raw',
