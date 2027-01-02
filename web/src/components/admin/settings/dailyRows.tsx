@@ -36,7 +36,7 @@ export function dailyLanguagesRow(key: string): RowExtra | undefined {
   if (key !== LANGUAGES) return undefined
   return {
     help: d.languagesHelp,
-    words: (v) => [d.allLanguages, ...list(v)].join(', '),
+    words: (v) => (list(v).length === 0 ? d.allLanguages : list(v).join(t.files.types.sep)),
     editor: (v, write, disabled) => <DailyLanguages value={list(v)} disabled={disabled} onChange={write} />,
   }
 }
