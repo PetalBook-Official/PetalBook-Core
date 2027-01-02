@@ -158,8 +158,13 @@ describe('bold and italic as it is written', () => {
       expect(roundtrip(text)).toBe(`${text}\n`)
   })
 
+  // Four mixes directly before a Chinese letter have no spelling that CommonMark reads: the `**` or `*` at their end has
+  // the mark of the run before it on one side and a letter on the other, and closes nothing. They read back here.
+  const HERE_ALONE = ['i b bi', 'bi b bi', 'b i bi', 'bi i bi']
+
   it('every mix of three runs reads back, here and by CommonMark alone', () => {
     const kinds = ['', 'b', 'i', 'bi']
+    const alone = new Set<string>()
     for (const words of [
       ['重点', '文字', '说明'],
       ['one', 'two', 'six'],
@@ -177,8 +182,12 @@ describe('bold and italic as it is written', () => {
           const markdown = toMarkdown(document)
           expect(fromMarkdown(markdown)).toEqual(normalize(document))
           expect(toMarkdown(fromMarkdown(markdown))).toBe(markdown)
-          expect([markdown, read(standard, markdown)]).toEqual([markdown, spell(runs)])
+          const mix = runs.slice(1, 4).map(([, marks]) => marks)
+          if (after === '文' && HERE_ALONE.includes(mix.join(' '))) {
+            if (String(read(standard, markdown)) !== String(spell(runs))) alone.add(mix.join(' '))
+          } else expect([markdown, read(standard, markdown)]).toEqual([markdown, spell(runs)])
         }
+    expect([...alone].sort()).toEqual([...HERE_ALONE].sort())
   })
 
   // Next to the marks of struck-out text the writer may need a character reference for the letter at the edge, and

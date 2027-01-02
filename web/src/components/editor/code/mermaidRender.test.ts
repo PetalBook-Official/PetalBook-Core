@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const initialize = vi.fn()
 const render = vi.fn<(id: string, text: string) => Promise<{ svg: string }>>()
 vi.mock('mermaid', () => ({
-  default: { initialize: (c: unknown) => initialize(c), render: (id: string, text: string) => render(id, text) },
+  default: {
+    initialize: (c: unknown) => initialize(c),
+    render: (id: string, text: string) => render(id, text),
+    registerPlugins: async () => {},
+  },
 }))
 
 const { renderDiagram, svgToDataUrl, withNaturalSize } = await import('./mermaidRender')
@@ -41,6 +45,7 @@ describe('drawing with mermaid', () => {
         startOnLoad: false,
         htmlLabels: false,
         suppressErrorRendering: true,
+        output: { cssVariables: false },
       }),
     )
     await renderDiagram('graph TD\nA-->B', true)

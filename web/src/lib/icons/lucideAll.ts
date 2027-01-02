@@ -6,11 +6,18 @@ import type { LucideIcon } from 'lucide-react'
 import tags from './iconTags.json'
 import { aliasesZhCN } from './zhAliases/zh-CN'
 import { kebab } from './check'
+import { FORMER_NAMES } from './formerNames'
 
-export const ALL_ICONS: Record<string, LucideIcon> = Object.fromEntries(
+const today: Record<string, LucideIcon> = Object.fromEntries(
   Object.entries(icons).map(([name, icon]) => [kebab(name), icon]),
 )
-export const ALL_NAMES: string[] = Object.keys(ALL_ICONS).sort()
+// What is drawn: every icon by its name, and by the name it had before.
+export const ALL_ICONS: Record<string, LucideIcon> = {
+  ...today,
+  ...Object.fromEntries(Object.entries(FORMER_NAMES).map(([former, name]) => [former, today[name]!])),
+}
+// What the picker offers.
+export const ALL_NAMES: string[] = Object.keys(today).sort()
 // What a name is searched by: itself (with the dashes as spaces), Lucide's tags and the Chinese aliases.
 export const SEARCH_TEXT: Record<string, string> = Object.fromEntries(
   ALL_NAMES.map((n) => [
@@ -18,6 +25,8 @@ export const SEARCH_TEXT: Record<string, string> = Object.fromEntries(
     `${n.replace(/-/g, ' ')} ${(tags as Record<string, string>)[n] ?? ''} ${aliasesZhCN[n] ?? ''}`.toLowerCase(),
   ]),
 )
+
+for (const [former, name] of Object.entries(FORMER_NAMES)) SEARCH_TEXT[name] += ` ${former.replace(/-/g, ' ')}`
 
 // The words of another language, for those who read it (useIcons).
 export function addAliases(aliases: Record<string, string>) {
