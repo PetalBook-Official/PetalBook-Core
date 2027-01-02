@@ -8,7 +8,7 @@ export const storageTargetZhTW = {
   intro:
     '組織的空間可以把儲存庫建在組織自己的 GitHub 組織中：每個空間一個私人儲存庫，由組織自己安裝的 PetalBook 應用程式建立。在此選擇使用哪個安裝；已有的空間不會被移動。',
   loadFailed: '無法載入儲存目標',
-  noInstallations: '尚無可用的 GitHub 安裝。請先在「GitHub」頁將應用程式安裝到組織的 GitHub 組織上。',
+  noInstallations: '尚無可用的 GitHub 安裝。請先在「連線」標籤中將應用程式安裝到組織的 GitHub 組織上。',
   goInstall: '前往連接 GitHub',
   current: '正在使用',
   none: '尚未設定儲存目標：新空間不能建在組織自己的 GitHub 中。',

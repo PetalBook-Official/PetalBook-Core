@@ -74,7 +74,7 @@ export const storageEn = {
       title: 'Spaces that follow a remote',
       help: 'The server keeps the current text and the index of these spaces; old versions are fetched when someone asks for them. What is reclaimed when the disk fills is set by the storage budget.',
       automatic:
-        'Whether a clone is partial is decided for each host by the server, with nothing to set here. The budget page lists the hosts and how each one syncs.',
+        'Whether a clone is partial is decided for each host by the server, with nothing to set here. The “Usage” tab lists the hosts and how each one syncs.',
       invalid: 'Check the numbers: whole numbers, within the ranges shown.',
     },
     assets: {
