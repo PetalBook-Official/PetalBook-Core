@@ -32,6 +32,8 @@ export const w = {
 }
 let root: Root | undefined
 let host: HTMLElement
+// Each app of the test that is over, as what finishes its saves (see finished).
+let over: (() => Promise<unknown>)[] = []
 
 const TRIES = 750
 export const until = (check: () => boolean, what: string, tries = TRIES) => settle(check, what, tries)
@@ -90,9 +92,13 @@ export function setUpWrittenApp(keeps = true) {
   afterEach(async () => {
     w.net.clear()
     await end()
-    w.engine.remove()
-    globalThis.fetch = real
-    window.history.replaceState(null, '', '/')
+    try {
+      await finished()
+    } finally {
+      w.engine.remove()
+      globalThis.fetch = real
+      window.history.replaceState(null, '', '/')
+    }
   })
 }
 
@@ -109,6 +115,13 @@ export async function start(path = `/s/${main()}`) {
   const answers = await import('@/lib/lastAnswers')
   answers.useShelf(w.shelf)
   answers.pacing.settle = 20
+  const sides = await import('@/lib/deviceSides')
+  const { savesOf } = await import('@/editor/saveController')
+  const space = main()
+  over.push(() => {
+    sides.noteSidesKnown()
+    return savesOf(space)
+  })
   const { default: App, queryClient } = await import('@/App')
   await answers.startFromDevice(queryClient)
   host = document.createElement('div')
@@ -135,6 +148,18 @@ export async function end(kill = false) {
   w.disk.killed()
   w.changes.rows.clear()
   rows.forEach(([k, v]) => w.changes.rows.set(k, v))
+}
+/**
+ * The apps of this test send nothing any more. An editor that is left stores its text by itself, which may wait for what
+ * the device has first: an app that is ended here goes on with that, where a real one is gone. The next test has the same
+ * person and the same ids of pages on a server of its own, and would be given the text.
+ */
+async function finished() {
+  const saves = over.map((finish) => finish())
+  over = []
+  let late: ReturnType<typeof setTimeout> | undefined
+  const silent = new Promise((_, no) => (late = setTimeout(() => no(new Error('an ended app still saves')), 5_000)))
+  await Promise.race([Promise.all(saves), silent]).finally(() => clearTimeout(late))
 }
 /** No answer comes from the server, to the app or to the engine. */
 export const cut = () => {
