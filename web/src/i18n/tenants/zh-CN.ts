@@ -373,13 +373,13 @@ export const tenantsZhCN = {
         known: '仅共用空间的用户',
       },
       'sharing.maxOpen': {
-        anyone: '知道链接的任何人',
-        signedIn: '知道链接且已登录的任何人',
+        anyone: '持有链接的任何人',
+        signedIn: '持有链接的已登录用户',
         organization: '组织的所有成员',
         members: '仅空间成员',
       },
       'sharing.maxEdit': {
-        signedIn: '知道链接且已登录的任何人',
+        signedIn: '持有链接的已登录用户',
         organization: '组织的所有成员',
         members: '仅空间成员',
       },
