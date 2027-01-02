@@ -48,7 +48,7 @@ export interface Mounted {
 }
 export type FxMounted = Mounted
 
-// jsdom has no media queries, resize observers or scrolling; the components ask for them.
+// jsdom has no resize observers or scrolling, and setup.ts takes its media queries away; the components ask for them.
 export function installDomShims() {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.matchMedia ??= ((query: string) => ({

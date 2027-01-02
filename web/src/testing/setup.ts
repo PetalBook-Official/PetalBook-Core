@@ -28,3 +28,9 @@ beforeEach(() => {
 })
 afterAll(destroyEditors)
 afterAll(settleToasts)
+
+// jsdom answers media queries itself, for a window of 1024 by 768. A test says what the screen is where it matters, and
+// one that does not gets the stand-in of installDomShims, to which no query applies.
+if (typeof window !== 'undefined') {
+  delete (window as { matchMedia?: unknown }).matchMedia
+}

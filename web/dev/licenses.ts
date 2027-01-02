@@ -15,8 +15,8 @@ export interface LicenseEntry {
   text: string
 }
 
-// Each may be combined with AGPL-3.0. GPL-3.0-or-later is here for packages like elkjs, which offers it beside EPL-2.0 (that one alone
-// may not be combined).
+// Each may be combined with AGPL-3.0. GPL-3.0-or-later is here for packages like elkjs, which offers it beside EPL-2.0
+// (that one alone may not be combined).
 const ALLOWED = new Set([
   'MIT',
   'ISC',
