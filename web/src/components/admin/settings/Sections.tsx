@@ -31,10 +31,11 @@ import {
   type Group,
   type SettingPlace,
 } from './places'
+import { leftOut } from './leftOut'
 import { siteRows, tenantRows } from './rows'
 import { SigninNotices, useSigninRows } from './signinRows'
 import { useTenancyRow } from './tenancyRow'
-import { thirdPartyNothing, thirdPartyRow } from './thirdPartyRows'
+import { thirdPartyRow } from './thirdPartyRows'
 
 const ts = tt.settings
 
@@ -170,9 +171,7 @@ export function OrgLines({
   if (q.isPending) return skeleton
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = tenantRows(q.data.settings).filter(
-    (s: TenantSetting) =>
-      where(s.key) !== false &&
-      !(leavesOut && s.key !== keep && (nothingToChoose(s) || thirdPartyNothing(s, q.data.settings))),
+    (s: TenantSetting) => where(s.key) !== false && !(leavesOut && s.key !== keep && leftOut(s, q.data.settings)),
   )
   if (items.length === 0) return leavesOut && !beside ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
   const forced = tenantForced(q.data.settings)
@@ -328,9 +327,7 @@ export function TenantSettings({ tenant, name, intro }: { tenant: string; name: 
   const leavesOut = useLeavesOutHeld()
   const held = new Set(
     (q.data ? tenantRows(q.data.settings) : [])
-      .filter(
-        (s) => !ELSEWHERE.has(s.key) && !(leavesOut && (nothingToChoose(s) || thirdPartyNothing(s, q.data!.settings))),
-      )
+      .filter((s) => !ELSEWHERE.has(s.key) && !(leavesOut && leftOut(s, q.data!.settings)))
       .map((s) => partOf(s.key)),
   )
   const parts = PARTS.filter((p) => p === 'general' || p === 'secrets' || held.has(p))

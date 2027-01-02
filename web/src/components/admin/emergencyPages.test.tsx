@@ -28,7 +28,13 @@ afterEach(async () => {
 })
 
 // Not lines of the fixtures' organization: they are left out for a reader who has nothing to choose in them.
-const NOT_LINES = ['moderation.filter', 'todos.email']
+const NOT_LINES = [
+  'moderation.filter',
+  'sharing.guest.perPage',
+  'sharing.guest.writesPerHour',
+  'sharing.guestEdit',
+  'todos.email',
+]
 
 const routes = (
   <SidebarProvider>
@@ -64,6 +70,7 @@ groups.adminsAppoint language.default legal.contact legal.privacyUrl legal.terms
 limits.credentialPerMinute mail.useSite moderation.filter moderation.keepDays moderation.respondHours people.showEmails
 publishing.githubPages publishing.site quota.bytesPerPerson quota.pagesPerPerson quota.spacesPerPerson
 registration.approval registration.domains registration.mode registration.perHour sessions.idleDays sessions.maxDays
+sharing.guest.perPage sharing.guest.writesPerHour sharing.guestEdit
 sharing.maxEdit sharing.maxOpen sharing.newPeoplePerHour sharing.peoplePerPage sharing.spaceDefault signin.emailCode
 signin.emailFirst signin.mode signin.passkeyRoles signin.social signin.ssoOnly storage.advanced.archiveDays
 storage.advanced.archiveDaysHigh storage.advanced.evictDays storage.advanced.evictDaysElevated
