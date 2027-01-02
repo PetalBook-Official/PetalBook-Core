@@ -142,13 +142,13 @@ export const pageSharingZhCN = {
       confirm: '分享',
     },
     signedIn: {
-      title: '与持有链接的用户分享？',
+      title: '与持有链接的已登录用户分享？',
       text: '本站任何账号只要持有链接，即可阅读此页面及其使用的文件。链接可以被转发。',
       confirm: '启用链接',
     },
     anyone: {
       title: '无需登录即可访问？',
-      text: '任何持有链接的人无需登录即可阅读此页面及其使用的文件。链接可以被转发。',
+      text: '持有链接的任何人无需登录即可阅读此页面及其使用的文件。链接可以被转发。',
       confirm: '启用链接',
     },
     organizationEdit: {
@@ -156,12 +156,12 @@ export const pageSharingZhCN = {
       text: (org: string) => `${org} 的所有成员都可以通过页面地址阅读和更改此页面。`,
     },
     signedInEdit: {
-      title: '允许持有链接的用户编辑？',
+      title: '允许持有链接的已登录用户编辑？',
       text: '本站任何账号只要持有链接，即可阅读和更改此页面。链接可以被转发。',
     },
     anyoneEdit: {
       title: '无需登录即可编辑？',
-      text: '任何持有链接的人无需登录即可阅读此页面及其使用的文件，并更改正文。链接可以被转发。',
+      text: '持有链接的任何人无需登录即可阅读此页面及其使用的文件，并更改正文。链接可以被转发。',
     },
     allow: '允许',
     everyoneEdit: (org: string) => `${org} 的所有成员也可以。`,

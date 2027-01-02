@@ -81,9 +81,9 @@ export const sharingEn: SharingMessages = {
   allow: 'Allow',
   linkTitle: 'Share the whole space?',
   linkText: (space) =>
-    `Any account on this server that has the link can read all pages and attachments of “${space}”, including pages added later. The link can be passed on.`,
+    `Anyone signed in with the link can read all pages and attachments of “${space}”, including pages added later. Any account on this server is enough. The link can be passed on.`,
   linkEditText: (space) =>
-    `Any account on this server that has the link can read, change, move, and delete all pages of “${space}”, including pages added later, and see their attachments and history. The link can be passed on.`,
+    `Anyone signed in with the link can read, change, move, and delete all pages of “${space}”, including pages added later, and see their attachments and history. Any account on this server is enough. The link can be passed on.`,
   // The question before somebody who opened the link of the space is blocked.
   blockText: 'They will not be able to open this space by any link of it. Access they have as a member stays.',
   openedNote: 'People who manage the sharing of this space can see that you opened it.',

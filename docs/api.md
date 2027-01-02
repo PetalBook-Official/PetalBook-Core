@@ -18073,7 +18073,7 @@ Changed-via: MCP
 
 A change made on `/api` with an API token ends with `Changed-via: API token`
 in the same way. History items carry `"via": "mcp"` or `"via": "token"` for
-such commits, in `GET …/history` (which has its other values) and in `page_history`.
+such commits, in `GET …/history` (which lists the other values) and, the same, in `page_history`.
 
 ### Page item
 

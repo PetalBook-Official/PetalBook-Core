@@ -356,12 +356,7 @@ function Body({
       return ask('page-ends', {
         question: {
           title: tps.ask.revive.title,
-          text:
-            v.general.who === 'anyone' && v.general.access === 'edit'
-              ? `${tps.ask.anyoneEdit.text}${everyone}`
-              : v.general.who === 'anyone'
-                ? `${tps.ask.anyone.text}${everyone}`
-                : `${tps.ask.signedIn.text}${everyone}`,
+          text: stepQuestion(v.general, org).text,
           confirm: tps.ask.revive.confirm,
         },
         run: () => saveEnds(ends),

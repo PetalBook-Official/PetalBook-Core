@@ -143,6 +143,16 @@ describe('the Share dialog of a page', () => {
     await settle(() => rec().link!.ends === null, 'open again')
   })
 
+  it('says that an ended link of a page people may edit lets them edit again', async () => {
+    await open('signedIn', Date.parse('2026-01-02T12:00:00Z'), (fx) => {
+      fx.data.spaces[0].pageSharing![PAGE].access = 'edit'
+    })
+    await click(document.querySelector('[data-slot="page-ends"]'))
+    await settle(() => !!document.querySelector('[role="menuitemradio"]'), 'the choices')
+    await click([...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent === tps.endsNever))
+    await says(tps.ask.signedInEdit.text)
+  })
+
   it('asks before the page goes on the public site', async () => {
     await open('anyone', null, (fx) => {
       const s = fx.data.spaces[0]
