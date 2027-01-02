@@ -7,7 +7,7 @@
    the window; every control in it, and every popup over it, does not. */
 
 :root {
-    /* The area the controls leave free. Read here alone, so that a test can stand in for it. */
+    /* The area the controls leave free, until lib/titleBar holds what they take (--held-l, --held-r). */
     --wco-x: env(titlebar-area-x, 0px);
     --wco-w: env(titlebar-area-width, 100vw);
     /* The row's height, what the controls take at the left and right, and what the rows of the page have to clear. */
@@ -25,12 +25,13 @@ html[data-titlebar] {
     --titlebar-ground: var(--background);
     --titlebar-line: var(--border);
 }
-/* Only where there are controls: in full screen the area may be empty, and says nothing of the sides. */
+/* Only where there are controls: in full screen the area may be empty, and says nothing of the sides. What lib/titleBar
+   holds goes before what the area says just now, which is wrong for a moment at each step of a window that is pulled. */
 html[data-titlebar-start] {
-    --tb-l: max(0px, var(--wco-x));
+    --tb-l: var(--held-l, max(0px, var(--wco-x)));
 }
 html[data-titlebar-end] {
-    --tb-r: max(0px, calc(100vw - var(--wco-x) - var(--wco-w)));
+    --tb-r: var(--held-r, max(0px, calc(100vw - var(--wco-x) - var(--wco-w))));
 }
 
 /* The notice above the app is the row, and as tall; the rows under it clear nothing and do not drag. */

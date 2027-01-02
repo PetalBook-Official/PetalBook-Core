@@ -28,17 +28,36 @@ function places(): Map<string, { el: Element; x: number; y: number }> {
   return found
 }
 
+// The most one picture counts for. The system holds the page while it takes the window to or from full screen, for half a
+// second and at any moment of it, while the clock goes on: by the clock a motion would be over at the next picture.
+const STEP_MS = 34
+
+// Counts `ms` by the pictures that are drawn: tells `step` the time at each, and `done` at the end. Returns how to stop.
+export function whileDrawn(ms: number, done: () => void, step?: (time: number) => void): () => void {
+  let time = 0
+  let last: number | null = null
+  let frame = requestAnimationFrame(function next(now) {
+    if (last !== null) time += Math.min(Math.max(0, now - last), STEP_MS)
+    last = now
+    if (time >= ms) return done()
+    step?.(time)
+    frame = requestAnimationFrame(next)
+  })
+  return () => cancelAnimationFrame(frame)
+}
+
 // The motions of the last change, which one that comes before they are over takes the place of.
 let running: Animation[] = []
+let stop = () => {}
 
 // `change` draws the page without or with the room. `width`: what the buttons took when they were last there: the
 // stylesheet may know that they are gone before the script does.
 export function shiftRows(change: () => void, width: number) {
   const { style } = document.documentElement
-  if (width > 0) style.setProperty('--wco-x', `${width}px`)
+  if (width > 0) style.setProperty('--held-l', `${width}px`)
   const before = places()
+  stop()
   running.forEach((a) => a.cancel())
-  style.removeProperty('--wco-x')
   flushSync(change)
   const back = document.documentElement.hasAttribute('data-titlebar-start')
   const started: Animation[] = []
@@ -53,11 +72,9 @@ export function shiftRows(change: () => void, width: number) {
     started.push(motion)
   }
   running = started
-  // The system holds the page's clock while it takes the window to or from full screen: a motion that began now would be
-  // over at the next picture. So things wait where they stood until the page is drawn again.
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      if (running === started) started.forEach((a) => a.play())
-    }),
+  stop = whileDrawn(
+    MS.base,
+    () => started.forEach((a) => a.finish()),
+    (time) => started.forEach((a) => (a.currentTime = time)),
   )
 }
