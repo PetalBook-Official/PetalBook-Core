@@ -38,6 +38,11 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
     reason: 'the code step of the sign-in page: its button matches its 40 px field, as on the rest of the page',
   },
   {
+    file: '/src/pages/auth/ConsentPage.tsx',
+    has: 'min-h-10',
+    reason: 'Allow and Deny share the width of the card, at the height of the sign-in card',
+  },
+  {
     file: '/src/pages/auth/LoginPage.tsx',
     has: '-10',
     reason:

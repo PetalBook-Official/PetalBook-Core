@@ -188,7 +188,6 @@ function ConsentForm({
           <Button
             type="button"
             variant="outline"
-            className="min-h-10"
             busy={busy === 'deny' && oa.consent.denying}
             disabled={busy !== null || left}
             onClick={() => void decide(false)}
