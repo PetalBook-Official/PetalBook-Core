@@ -2,9 +2,9 @@ name: Go
 description: Install the Go version in go.mod, with the module and build caches, and fail if any other Go is on PATH.
 
 inputs:
-  save-cache:
-    description: Whether the job saves the build cache. One job of each system does, on main, and compiles all that the others need.
-    default: "false"
+  cache-name:
+    description: Names the cache. Jobs that build different things give different names, so each saves what it compiles itself.
+    required: true
 
 runs:
   using: composite
@@ -43,27 +43,35 @@ runs:
           echo "build=$(go env GOCACHE)"
           echo "modules=$(go env GOMODCACHE)"
         } >> "$GITHUB_OUTPUT"
-    # A key per commit, restored from the newest one of the same go.sum, else any. Only
-    # main saves: what a pull request saved no other branch could read, and it would
-    # push main's out of the repository's cache space. Test results come along in
-    # the build cache, so tests run with -count=1.
-    - if: inputs.save-cache == 'true'
+    # A key per commit, restored from the newest one of the same go.sum (else
+    # any). Test results come along in the build cache, so tests run with
+    # -count=1.
+    - id: found
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        lookup-only: true
+        path: |
+          ${{ steps.dirs.outputs.build }}
+          ${{ steps.dirs.outputs.modules }}
+        key: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        restore-keys: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+    # Main saves; a pull request only when there is nothing for its go.sum yet,
+    # so that the repository's cache space stays with main's.
+    - if: github.event_name == 'push' || steps.found.outputs.cache-matched-key == ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ steps.dirs.outputs.build }}
           ${{ steps.dirs.outputs.modules }}
-        key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        key: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
         restore-keys: |
-          go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
-          go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
-    - if: inputs.save-cache != 'true'
+          go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+          go-${{ runner.os }}-${{ inputs.cache-name }}-
+    - if: github.event_name != 'push' && steps.found.outputs.cache-matched-key != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ steps.dirs.outputs.build }}
           ${{ steps.dirs.outputs.modules }}
-        key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
-        restore-keys: |
-          go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
-          go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+        key: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        restore-keys: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-

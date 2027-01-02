@@ -1,24 +1,20 @@
 name: ci
 
 # Every check is a make target (see the Makefile); this file only decides
-# where each one runs. All the tests run on the pull request, each group only when
-# the change can touch it. A branch has to hold the newest main before it is
-# merged (the ruleset of main), so what was tested is what main becomes, and
-# nothing is tested again after the merge: a push to main runs only what no pull
-# request does (compat and release), and fills the build cache that pull requests
-# start from. The one check the ruleset requires is the "ci" job.
+# where each one runs. A pull request tests what its change can touch
+# (scripts/affected, and the web tests that import what changed); a push to main
+# tests everything, and a release packs a commit that passed there (release.yml).
+# The one check branch protection requires is the "ci" job.
 on:
   pull_request:
   push:
     branches: [main]
 
-# A new push to a pull request makes the run in flight stale, so that run is
-# canceled. A push to main is never canceled: it gets a group of its own (the
-# run id), so every commit on main keeps its own verdict even when two merges
-# arrive seconds apart.
+# A new push makes the run in flight stale, so that run is canceled: on main too,
+# where the newest commit holds all that came before it.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 # No permissions by default; each job asks for read access to the code only.
 permissions: {}
@@ -29,11 +25,9 @@ env:
   GOTOOLCHAIN: local
 
 jobs:
-  # Decides which of the slow jobs a pull request needs. It uses plain git, no
-  # third-party action.
+  # Decides what a pull request needs. On a push to main everything runs.
   changes:
     name: changes
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -42,7 +36,10 @@ jobs:
       go: ${{ steps.diff.outputs.go }}
       web: ${{ steps.diff.outputs.web }}
       contract: ${{ steps.diff.outputs.contract }}
-      windows: ${{ steps.diff.outputs.windows }}
+      # The Go packages to test, one a line, and the groups of the go and windows jobs that have any.
+      packages: ${{ steps.packages.outputs.packages }}
+      go-groups: ${{ steps.packages.outputs.go }}
+      windows-groups: ${{ steps.packages.outputs.windows }}
     steps:
       # The whole history, so the diff against the base branch has both ends.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +48,7 @@ jobs:
           persist-credentials: false
       - id: diff
         env:
+          EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -58,84 +56,125 @@ jobs:
           go=false
           web=false
           contract=false
-          # --no-renames: a file moved out of the Go or web tree is listed
-          # under both names, not only the new one (docs/ would skip the checks).
-          # -z and quotePath=false: names are NUL-separated and never quoted,
-          # so a non-ASCII or odd name reaches the patterns below as it is.
-          list="$RUNNER_TEMP/changed-files"
-          git -c core.quotePath=false diff --name-only -z --no-renames "$BASE...$HEAD" > "$list"
-          seen=false
-          while IFS= read -r -d '' f; do
-            seen=true
-            case "$f" in
-              web/*) web=true ;;
-              docs/*) ;;
-              # Only a top-level Markdown file is documentation.
-              */*) go=true ;;
-              *.md) ;;
-              *) go=true ;;
-            esac
-            # The web job runs make targets and the workflows, so those count for it too.
-            case "$f" in
-              Makefile | .github/*) web=true ;;
-            esac
-            # The contract tests (make contract) run against the engine, so a
-            # change to the web client, its types or its test runner needs that job too.
-            case "$f" in
-              web/src/api/* | web/vite.config.ts | web/package.json | web/package-lock.json) contract=true ;;
-            esac
-            # Go tests read or write these web files, so they count for both.
-            # internal/links reads the link fixture, client/userstate keeps
-            # notifyKinds.json, client/localapi checks errorCodes.json and
-            # scripts/interface the names in web/public. engine/export checks the
-            # texts of its codes in myExports.
-            case "$f" in
-              web/src/markdown/__fixtures__/links.json | web/src/i18n/notifyKinds.json | web/src/i18n/errorCodes.json | web/src/i18n/myExports/* | web/public/*) go=true ;;
-            esac
-            # And web tests read these Go-side files: the excerpt cases of
-            # engine/page, the icon names of internal/icons, and the texts and
-            # test vectors of client/push.
-            case "$f" in
-              engine/page/testdata/excerpts.json | internal/icons/lucide.txt | client/push/texts/* | client/push/testdata/*) web=true ;;
-            esac
-          done < "$list"
-          # When in doubt, run: an empty diff runs everything.
-          if [ "$seen" = false ]; then
+          if [ "$EVENT" != "pull_request" ]; then
             go=true
             web=true
             contract=true
+          else
+            # --no-renames: a file moved out of the Go or web tree is listed
+            # under both names, not only the new one (docs/ would skip the checks).
+            # -z and quotePath=false: names are NUL-separated and never quoted,
+            # so a non-ASCII or odd name reaches the patterns below as it is.
+            list="$RUNNER_TEMP/changed-files"
+            git -c core.quotePath=false diff --name-only -z --no-renames "$BASE...$HEAD" > "$list"
+            seen=false
+            while IFS= read -r -d '' f; do
+              seen=true
+              case "$f" in
+                web/*) web=true ;;
+                # Go tests compare what the code does with it.
+                docs/api.md) go=true ;;
+                docs/*) ;;
+                # Only a top-level Markdown file is documentation.
+                */*) go=true ;;
+                *.md) ;;
+                *) go=true ;;
+              esac
+              # The web job runs make targets and the workflows, so those count for it too.
+              case "$f" in
+                Makefile | .github/*) web=true ;;
+              esac
+              # The contract tests (make contract) run against the engine, so a
+              # change to the web client, its types or its test runner needs that job too.
+              case "$f" in
+                web/src/api/* | web/vite.config.ts | web/package.json | web/package-lock.json) contract=true ;;
+              esac
+              # Go tests read or write these web files, so they count for both.
+              # internal/links reads the link fixture, client/userstate keeps
+              # notifyKinds.json, client/localapi checks errorCodes.json and
+              # scripts/interface the names in web/public. engine/export checks the
+              # texts of its codes in myExports.
+              case "$f" in
+                web/src/markdown/__fixtures__/links.json | web/src/i18n/notifyKinds.json | web/src/i18n/errorCodes.json | web/src/i18n/myExports/* | web/public/*) go=true ;;
+              esac
+              # And web tests read these Go-side files: the excerpt cases of
+              # engine/page, the icon names of internal/icons, and the texts and
+              # test vectors of client/push.
+              case "$f" in
+                engine/page/testdata/excerpts.json | internal/icons/lucide.txt | client/push/texts/* | client/push/testdata/*) web=true ;;
+              esac
+            done < "$list"
+            # When in doubt, run: an empty diff runs everything.
+            if [ "$seen" = false ]; then
+              go=true
+              web=true
+              contract=true
+            fi
           fi
-          # The engine's tests on Windows only when Go code changed, the web build there
-          # only when the web app did.
-          windows=
-          if [ "$go" = true ]; then windows='"space-1","space-2","space-3","copies-1","copies-2","stores","rest"'; fi
-          if [ "$web" = true ]; then windows="${windows:+$windows,}\"web\""; fi
           {
             echo "go=$go"
             echo "web=$web"
             echo "contract=$contract"
-            echo "windows=[$windows]"
           } >> "$GITHUB_OUTPUT"
           echo "go=$go web=$web contract=$contract"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - id: packages
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GO: ${{ steps.diff.outputs.go }}
+          WEB: ${{ steps.diff.outputs.web }}
+        run: |
+          set -euo pipefail
+          slow=./engine/space,./engine/filestore,./engine/gitstore,./engine/index,./client/copies,./client/phone
+          if [ "$EVENT" = pull_request ]; then
+            packages="$(go run ./scripts/affected -base "$BASE" -slow "$slow")"
+          else
+            packages="$(go list ./...)"
+          fi
+          has() { grep -qE "/($1)\$" <<< "$packages"; }
+          go='"rest"' windows=
+          if has engine/space; then go="$go,\"space\""; fi
+          if has 'engine/(filestore|gitstore|index)'; then go="$go,\"stores\""; fi
+          if [ "$GO" = true ]; then
+            windows="$go"
+            windows="${windows/\"space\"/\"space-1\",\"space-2\",\"space-3\"}"
+            if has client/copies; then windows="$windows,\"copies-1\",\"copies-2\""; fi
+          fi
+          if [ "$WEB" = true ]; then windows="${windows:+$windows,}\"web\""; fi
+          {
+            echo "packages<<END"
+            echo "$packages"
+            echo END
+            echo "go=[$go]"
+            echo "windows=[$windows]"
+          } >> "$GITHUB_OUTPUT"
+          echo "$packages"
+          echo "go=[$go] windows=[$windows]"
 
   # Everything that only reads the code: formatting, go vet, go mod tidy, the web
   # typecheck, ESLint and Prettier check, known vulnerabilities (make lint), the
-  # workflow files, and a secret scan of the commits being added. It runs on every
-  # pull request, whatever changed.
+  # workflow files, and a secret scan of the commits being added. It always
+  # runs, whatever changed.
   lint:
     name: lint
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
-      # The whole history: the secret scan reads the commits of the pull request.
+      # The whole history: the secret scan reads the commits of the push or pull request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/go
+        with:
+          cache-name: lint
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -143,12 +182,27 @@ jobs:
           cache-dependency-path: web/package-lock.json
       # make lint includes the workflow files (actionlint; the runner has
       # shellcheck, so the run: scripts are checked too) and the secret scan,
-      # here over the commits of the pull request. The output is redacted.
+      # here over the commits of the push or pull request. The output is redacted.
       - name: make lint
         env:
+          EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: make lint SECRETS_RANGE="$BASE..$HEAD"
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # A pull request: its commits. A push: the commits it brought, or only
+          # the last one when the old tip is missing: a new branch (all zeros) or
+          # a forced push (a commit this checkout does not have).
+          if [ "$EVENT" = "pull_request" ]; then
+            range="$BASE..$HEAD"
+          elif [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="0000000000000000000000000000000000000000..$SHA"
+          else
+            range="$BEFORE..$SHA"
+          fi
+          make lint SECRETS_RANGE="$range"
 
   # All the Go tests under the race detector. The tests need no web build:
   # internal/webdist/dist holds only a placeholder. The Go tests in three groups,
@@ -165,17 +219,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [space, stores, rest]
+        group: ${{ fromJSON(needs.changes.outputs.go-groups) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/go
+        with:
+          cache-name: go-${{ matrix.group }}
       # The tests' files are in memory: the stores wait for the disk after every
       # write, and the runners' disks are slow at that.
       - name: make test
         env:
           GROUP: ${{ matrix.group }}
+          PACKAGES: ${{ needs.changes.outputs.packages }}
           TMPDIR: /dev/shm
         run: |
           set -euo pipefail
@@ -183,12 +240,14 @@ jobs:
           # shellcheck disable=SC2086 # the package list is split on purpose
           case "$GROUP" in
             space) pkgs=./engine/space/... ;;
-            stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
-            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $stores)" | tr '\n' ' ') ;;
+            stores) pkgs=$(go list $stores | grep -xF "$PACKAGES" | tr '\n' ' ') ;;
+            rest) pkgs=$(grep -vE '/engine/space(/|$)' <<< "$PACKAGES" | grep -vxF "$(go list $stores)" | tr '\n' ' ') ;;
           esac
           make test PKGS="$pkgs" TESTFLAGS=-count=1
 
-  # The web tests in three parts, each on a runner of its own.
+  # The web tests in three parts, each on a runner of its own. A pull request runs those
+  # that import something it changed, and every one that reads files itself (the
+  # checks of the source), for which the imports say nothing.
   web:
     name: web (${{ matrix.shard }})
     needs: changes
@@ -204,13 +263,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: make web-test WEB_TEST_ARGS=--shard=${{ matrix.shard }}/3
+      - name: make web-test
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          SHARD: ${{ matrix.shard }}/3
+        run: |
+          set -euo pipefail
+          files=
+          if [ "$EVENT" = pull_request ]; then
+            npm --prefix web ci
+            files="$(cd web && { npx vitest list --filesOnly --changed "$BASE"; grep -rlE 'import\.meta\.glob|readFileSync|readdirSync' src dev --include='*.test.ts' --include='*.test.tsx'; } | sort -u | tr '\n' ' ')"
+            echo "$(wc -w <<< "$files") test files"
+          fi
+          make web-test WEB_TEST_ARGS="--shard=$SHARD $files"
 
   # The Go tests and the web build on Windows, side by side with the rest: the
   # engine runs there, and what differs there (drive letters in paths, files
@@ -222,11 +295,12 @@ jobs:
   # break. engine/space starts Git many thousands of times, and Windows is
   # slow to start it: the tests of engine/space are split in three and those of
   # client/copies in two, the other stores are a group and every other package
-  # has one too, each on a runner of its own. The web build is the group "web".
+  # and the web build are one each, all on runners of their own. A pull request gets
+  # the groups that its change can touch.
   windows:
     name: windows (${{ matrix.group }})
     needs: changes
-    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -234,7 +308,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(needs.changes.outputs.windows) }}
+        group: ${{ fromJSON(needs.changes.outputs.windows-groups) }}
     defaults:
       run:
         shell: bash
@@ -249,6 +323,9 @@ jobs:
           if [ -n "$crlf" ]; then echo "$crlf" >&2; exit 1; fi
       - if: matrix.group != 'web'
         uses: ./.github/actions/go
+        with:
+          # The groups of one package build the same, so they share a cache.
+          cache-name: ${{ startsWith(matrix.group, 'space-') && 'space' || startsWith(matrix.group, 'copies-') && 'copies' || matrix.group }}
       - if: matrix.group == 'web'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -263,6 +340,7 @@ jobs:
         if: matrix.group != 'web'
         env:
           GROUP: ${{ matrix.group }}
+          PACKAGES: ${{ needs.changes.outputs.packages }}
           # The tests' files go to D:, as the caches do.
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
@@ -301,11 +379,15 @@ jobs:
           case "$GROUP" in
             space-*) share ./engine/space 3 ;;
             copies-*) share "$copies" 2 ;;
-            stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
-            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $copies $stores)" | tr '\n' ' ') ;;
+            stores) pkgs=$(go list $stores | grep -xF "$PACKAGES" | tr '\n' ' ') ;;
+            rest) pkgs=$(grep -vE '/engine/space(/|$)' <<< "$PACKAGES" | grep -vxF "$(go list $copies $stores)" | tr '\n' ' ') ;;
           esac
           # shellcheck disable=SC2086 # the package list is split on purpose
           go test $pkgs -run "$run" -count=1 -timeout 25m
+
+  # From here on the jobs need a running binary, a second toolchain, or a long
+  # build. contract also runs on a pull request that changes Go or web/src/api;
+  # the rest only on pushes to main.
 
   # The single-user half of the contract tests against the engine
   # (cmd/petalbook-engine), which must answer as the single-user server does
@@ -314,7 +396,7 @@ jobs:
   contract:
     name: contract
     needs: changes
-    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.contract == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.go == 'true' || needs.changes.outputs.contract == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -324,6 +406,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/go
+        with:
+          cache-name: contract
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -331,7 +415,6 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: make contract
 
-  # From here on the jobs run only on a push to main.
   # Where the code meets other platforms: the tests on a case-folding file
   # system (as macOS and Windows have), and a build for a few release targets (release.yml builds them all).
   compat:
@@ -347,32 +430,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/go
         with:
-          save-cache: true
+          cache-name: compat
       # The full-size stress tests (not under -race, see raceDetector in
       # engine/index and engine/space) only run here, on main.
       - run: make test-fullsize TESTFLAGS=-count=1
       # Release builds are static (no cgo): every release target must still compile.
       - run: make cross-compile
-      # Compiles the tests as the go job does and runs none, for the cache.
-      - run: make test PKGS=./... TESTFLAGS="-count=1 -run=NoTestIsCalledThis"
-
-  # Compiles the tests on Windows and runs none: the build cache that the windows job
-  # of a pull request starts from.
-  windows-cache:
-    name: windows cache
-    if: github.event_name == 'push'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/go
-        with:
-          save-cache: true
-      - run: go test ./... -count=1 -run NoTestIsCalledThis
 
   # The release build: the web app is built and embedded in the engine, so a
   # break in either, or in the way they are put together, shows up here and
@@ -389,6 +452,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/go
+        with:
+          cache-name: release
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -398,15 +463,15 @@ jobs:
       # With the app embedded the handler's tests run against the real build.
       - run: go test -count=1 ./client/webui/ ./internal/webdist/ ./cmd/...
 
-  # The one check the ruleset of main requires. Requiring this job alone means a
+  # The one check branch protection requires. Requiring this job alone means a
   # skipped job (a pull request that touches no Go) and a renamed or added job
   # never leave a required check missing or stuck. It fails when any job it
-  # waits for failed or was canceled, or when a job that always runs for the event
-  # was skipped: lint and changes on a pull request, compat, the cache and release on main.
+  # waits for failed or was canceled. On a push to main nothing may be
+  # skipped either: a skipped job there would be a check that silently did not run.
   ci:
     name: ci
     if: always()
-    needs: [changes, lint, go, web, windows, contract, compat, windows-cache, release]
+    needs: [changes, lint, go, web, windows, contract, compat, release]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -420,9 +485,9 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           bad="$(echo "$NEEDS" | jq -r --arg event "$EVENT" '
             to_entries[]
-            | (if $event == "pull_request" then ["changes", "lint"] else ["compat", "windows-cache", "release"] end) as $always
-            | select(.value.result != "success"
-                     and (.value.result != "skipped" or (.key as $k | $always | index($k) != null)))
+            | select(if $event == "pull_request"
+                     then (.value.result != "success" and .value.result != "skipped")
+                     else .value.result != "success" end)
             | .key')"
           if [ -n "$bad" ]; then
             echo "not green:" >&2

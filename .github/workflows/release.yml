@@ -59,9 +59,8 @@ jobs:
             echo "$TAG is not a version tag (vX.Y.Z or vX.Y.Z-rc.N)" >&2
             exit 1
           fi
-      # The tests ran on the pull request; the push run on main adds compat and the release
-      # build, so it is the one that counts. A run from a fork's main branch would
-      # also report the branch "main".
+      # Only the push run on main counts: it tests everything, a pull request's only what
+      # its change touches, and one from a fork's main branch would also report the branch "main".
       - name: ci passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -93,7 +92,7 @@ jobs:
             exit 1
           fi
 
-  # The tests on the platforms that no pull request runs them on. macOS gives the
+  # The tests on the platforms that ci does not run them on. macOS gives the
   # case-insensitive APFS that the compat job in ci.yml imitates on Linux. Only for a
   # stable version: a pre-release, for testers, is the commit that ci passed on, packed.
   verify:
