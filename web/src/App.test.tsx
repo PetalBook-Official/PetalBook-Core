@@ -15,7 +15,7 @@ import { oa } from '@/i18n/oauth'
 import { keys } from '@/api/hooks'
 import { tcn } from '@/i18n/connection'
 import { tg } from '@/i18n/manage'
-import { appFeaturesAnswered, click, installDomShims, settle, startView } from '@/testing/harness'
+import { appFeaturesAnswered, click, installDomShims, openLines, settle, startView } from '@/testing/harness'
 import { addPage, addPerson, addSpace } from '@/testing/adminScene'
 
 // The real route table, in the real app shell: where the addresses go, who gets
@@ -391,6 +391,8 @@ describe('an administrator in a space they are not a member of', () => {
     )
     expect(dialog()!.textContent).not.toContain(t.remote.ownerOnly)
     await click([...dialog()!.querySelectorAll('nav a')].find((a) => a.textContent === t.settingsUi.sections.general))
+    await settle(() => dialog()!.querySelector('[data-spot-opens]') !== null, 'the rows')
+    await openLines(dialog()!)
     await settle(
       () =>
         [...dialog()!.querySelectorAll('input')].some((i) => i.value === '别人的空间') &&

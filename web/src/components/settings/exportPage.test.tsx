@@ -124,6 +124,13 @@ const closeBox = async () => {
   await settle(() => box() === null, 'the dialog to close')
 }
 
+// Delete account is one row of Profile; its export link is behind the press.
+async function openDeletion() {
+  await settle(() => q('[data-delete-account-row]') !== null, 'Profile')
+  if (!q('[data-delete-account-export]')) await click(q('[data-delete-account-row]'))
+  await settle(() => q('[data-delete-account-export]') !== null, 'the section')
+}
+
 describe('the one page', () => {
   it('has the import, the export of the space and my exports, in that order', async () => {
     await open('/settings/import')
@@ -247,7 +254,7 @@ describe('the part an address names', () => {
 
   it('is shown again by a second press of the link to it', async () => {
     await open('/settings/profile')
-    await settle(() => q('[data-delete-account-export]') !== null, 'the section')
+    await openDeletion()
     await click(q('[data-delete-account-export]'))
     await settle(() => times('account-data-heading') === 1, 'the part to be shown')
     await click(q('[data-delete-account-export]'))
@@ -274,7 +281,7 @@ describe('closing the settings after a link into them', () => {
     await open([from, { pathname: '/settings/import', state: { from } }], { rows: [account('ready')] })
     await listed()
     await click(q('[data-slot="exports-limits"] a'))
-    await settle(() => q('[data-delete-account-export]') !== null, 'Profile')
+    await openDeletion()
     await click(q('[data-delete-account-export]'))
     await close()
     expect(where()).toBe(from)
@@ -330,7 +337,7 @@ describe('the account data among my exports', () => {
 
   it('is where Delete account sends the person to export first', async () => {
     await open('/settings/profile')
-    await settle(() => q('[data-delete-account-export]') !== null, 'the section')
+    await openDeletion()
     const a = q<HTMLAnchorElement>('[data-delete-account-export]')!
     expect(a.textContent).toContain(tda.exportFirst)
     expect(a.getAttribute('href')).toBe('/settings/profile#account-data-heading')

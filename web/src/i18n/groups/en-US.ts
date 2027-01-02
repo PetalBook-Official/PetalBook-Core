@@ -223,9 +223,7 @@ export const groupsEn: GroupsMessages = {
   },
   account: {
     title: 'My groups',
-    adminOf: 'You administer this group',
     none: 'You are not in any group.',
-    all: (n: number) => `View all ${n} groups`,
     search: 'Search groups',
     noMatch: 'No group matches.',
     source: { local: 'local', synced: 'synced' },

@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dialog'
 import { formatBytes } from '@/lib/bytes'
 import { exportErrorText, tmx } from '@/i18n/myExports'
-import { SettingsField, SettingsSection } from './SettingsParts'
+import { SettingsLine, SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
 
@@ -170,13 +170,16 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
   // In the settings a copy is asked for on purpose, in a dialog that says what it holds.
   return (
     <div data-slot="account-data">
-      <SettingsField
-        inline
+      <SettingsLine
         title={a.copyTitle}
-        more={a.copyHelp}
-        id="account-data-heading"
+        help={a.copyHelp}
+        headingId="account-data-heading"
+        value={a.open}
+        disabled={busy}
+        onPress={() => setAsking(true)}
+        buttonProps={{ 'data-account-data-open': '', 'aria-busy': start.isPending || undefined }}
         below={
-          <div className="flex flex-col gap-3 text-sm empty:hidden">
+          <div className="flex flex-col gap-3 px-3 pb-2 text-sm empty:hidden">
             <Reveal open={!!last}>
               {last && (
                 <ul className="@container" aria-label={tmx.accountData}>
@@ -192,18 +195,7 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
             {notes}
           </div>
         }
-      >
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          busy={start.isPending && a.starting}
-          onClick={() => setAsking(true)}
-          data-account-data-open
-        >
-          {a.open}
-        </Button>
-      </SettingsField>
+      />
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="account-data-dialog">
           <DialogHeader>

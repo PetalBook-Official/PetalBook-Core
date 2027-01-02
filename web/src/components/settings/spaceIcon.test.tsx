@@ -9,7 +9,7 @@ import type { SpaceInfo } from '@/api/types'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { openLines, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The icon section of a space's settings: an emoji or an icon from the picker, an image checked before it goes, back
@@ -38,7 +38,9 @@ const section = () => document.querySelector<HTMLElement>('section[aria-labelled
 const button = (label: string) =>
   [...(section()?.querySelectorAll<HTMLElement>('button') ?? [])].find((b) => b.textContent?.includes(label))
 // (The "?" of the heading is not one of the section's actions.)
-const actions = () => [...(section()?.querySelectorAll('button:not([data-slot="help-popover"])') ?? [])]
+const actions = () => [
+  ...(section()?.querySelectorAll('button:not([data-slot="help-popover"], [data-spot-opens])') ?? []),
+]
 const labels = () => actions().map((b) => b.textContent?.trim() ?? '')
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && /\/icon$/.test(r.url))
 const spaceInList = () => m!.qc.getQueryData<{ spaces: SpaceInfo[] }>(keys.spaces)?.spaces[0]
@@ -54,6 +56,7 @@ async function open(scene: (d: FixtureData) => void = () => undefined) {
     fixtures: { mode: 'accounts', data: scene },
   })
   await settle(() => section() !== null, 'the icon section')
+  await openLines(section()!)
 }
 async function choose(file: File) {
   const input = section()!.querySelector<HTMLInputElement>('input[type="file"]')!

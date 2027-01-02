@@ -147,14 +147,16 @@ export const apiErrorsEn: ApiErrorTexts = {
   heir_required: 'This person still owns spaces. Name who takes them over first.',
   range_not_satisfiable: 'That part of the file does not exist.',
   quota_exceeded: (p) =>
-    p.quota === 'spaces' && p.limit
-      ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
-      : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
-        : p.quota
-          ? 'A limit is reached, so no more can be created.'
-          : // Who has only a link or one page is told neither which quota nor any number.
-            'This space is full, so changes can’t be saved for now.',
+    p.quota === 'spaces' && String(p.limit) === '0'
+      ? 'This organization may not have spaces: its limit is 0.'
+      : p.quota === 'spaces' && p.limit
+        ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
+        : p.quota === 'bytes' || p.quota === 'pages'
+          ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
+          : p.quota
+            ? 'A limit is reached, so no more can be created.'
+            : // Who has only a link or one page is told neither which quota nor any number.
+              'This space is full, so changes can’t be saved for now.',
   group_not_found: 'There is no such group.',
   group_in_use: (p) =>
     `This group is still in use${p.spaces ? ` (${p.spaces} spaces)` : ''}. Remove where it is used first.`,

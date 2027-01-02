@@ -97,6 +97,8 @@ function unfold(el: HTMLElement) {
   el.closest('[data-slot="setting-row"]')
     ?.querySelector<HTMLElement>(':scope > [data-slot="setting-line"] [data-slot="open-row"][aria-expanded="false"]')
     ?.click()
+  // A row that keeps its control behind a press.
+  el.querySelector<HTMLElement>('[data-spot-opens][aria-expanded="false"]')?.click()
 }
 
 // Marks it: the ground comes in from nothing.

@@ -15,6 +15,7 @@ import { tm } from '@/i18n/mail'
 import { tp } from '@/i18n/publish'
 import { tt } from '@/i18n/templates'
 import {
+  openLines,
   click,
   installDomShims,
   mount,
@@ -145,13 +146,25 @@ describe('publishing', () => {
 
 describe('the name and the inbox', () => {
   it('ties why a field is read only to the field', async () => {
-    await open('general', '#space-name', undefined, { single: true })
-    expect(described(el('#space-name')!)).toContain(t.general.nameReadOnly)
-    expect(described(el('#inbox-folder')!)).toContain(t.inboxSetting.readOnly)
+    await open('general', '[aria-labelledby="inbox-title"]', undefined, { single: true })
+    // Nothing to press: the value, and why it cannot be changed under it.
+    for (const [row, why] of [
+      ['space-name-title', t.general.nameReadOnly],
+      ['inbox-title', t.inboxSetting.readOnly],
+    ]) {
+      const section = el<HTMLElement>(`[aria-labelledby="${row}"]`)!
+      expect(section.textContent).toContain(why)
+      expect(section.querySelector('[data-spot-opens]')).toBeNull()
+    }
   })
 
+  const opened = async (options: Partial<MountOptions> = {}) => {
+    await open('general', '[aria-labelledby="inbox-title"] [data-spot-opens]', undefined, options)
+    await openLines(dialog())
+  }
+
   it('ties an error to the field', async () => {
-    await open('general', '#space-name')
+    await opened()
     await type(el('#space-name')!, ' ')
     await click(button(t.spaces.save, el<HTMLElement>('#space-name')!.closest('form')!))
     expect(el('#space-name')!.getAttribute('aria-invalid')).toBe('true')
@@ -164,7 +177,7 @@ describe('the name and the inbox', () => {
   ])('keeps what is typed into %s while it is saved', async (field, first, then, save) => {
     let done = () => {}
     const held = new Promise<void>((resolve) => (done = resolve))
-    await open('general', field, undefined, { delay: (method) => (method === 'PATCH' ? held : 0) })
+    await opened({ delay: (method) => (method === 'PATCH' ? held : 0) })
     await type(el(field)!, first)
     await click(button(save, el<HTMLElement>(field)!.closest('form')!))
     await type(el(field)!, then)
@@ -304,7 +317,8 @@ describe('installations', () => {
 
 describe('signed-in devices', () => {
   it('gives the exact times where signing one out is confirmed', async () => {
-    await open('security', '[data-slot="devices"]')
+    await open('security', '[data-slot="devices"] [data-spot-opens]')
+    await openLines(el<HTMLElement>('[data-slot="devices"]')!)
     const end = () =>
       [...el<HTMLElement>('[data-slot="devices"]')!.querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === td.end,
@@ -340,10 +354,12 @@ describe('what stays said', () => {
       const line = el<HTMLElement>('[data-slot="email-verification"]')!
       if (mail) {
         await settle(() => button(tm.account.verify, line) !== undefined, 'the button')
-        expect(await openHelp(line)).toBe(tm.account.help)
+        // The "?" of the email row.
+        expect(await openHelp(el<HTMLElement>('[data-slot="profile-values"]')!)).toBe(tm.account.help)
       } else {
         await new Promise((r) => setTimeout(r, 50))
-        expect(line.querySelector('[data-slot="help-popover"]')).toBeNull()
+        expect(line.textContent).toContain(tm.account.unverified)
+        expect(el<HTMLElement>('[data-slot="profile-values"] [data-slot="help-popover"]')).toBeNull()
       }
       await m!.unmount()
       m = undefined

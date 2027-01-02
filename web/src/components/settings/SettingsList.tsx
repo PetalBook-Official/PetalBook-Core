@@ -1,15 +1,15 @@
-import { useId, type ReactNode, type Ref } from 'react'
+import { useId, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Book, ChevronDown, ChevronRight, LogOut } from 'lucide-react'
 import type { SessionUser } from '@/api/types'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { TopBar } from '@/components/layout/TopBar'
 import { topBarBack } from '@/components/layout/topBarStyles'
 import { Avatar } from '@/components/people/Avatar'
 import { DialogTitle } from '@/components/ui/dialog'
-import { Rows } from '@/components/ui/motion'
+import { Reveal, Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ROW, ROW_ICON, ROW_LIST, ROW_LIST_OUT, ROW_SECOND } from '@/lib/listRow'
+import { ROW, ROW_LIST, ROW_SECOND } from '@/lib/listRow'
 import type { Under } from '@/lib/scrolledUnder'
 import { lang, t } from '@/i18n'
 import { languageName } from '@/i18n/languages'
@@ -52,8 +52,37 @@ export function SettingsBar({ title, named = true, onBack }: { title: string; na
 }
 
 const FACE = `${ROW} w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-marked:bg-muted`
+// A block of rows on a quiet ground.
+const BLOCK = 'rounded-2xl bg-muted/60 p-1.5 dark:bg-muted/40'
+// The icon of a row, on a ground of its own hue.
+const TILE =
+  'flex size-9 shrink-0 items-center justify-center rounded-[0.625rem] bg-[oklch(0.62_0.15_var(--h)/0.14)] text-[oklch(0.5_0.14_var(--h))] dark:text-[oklch(0.8_0.11_var(--h))] [&_svg]:size-[1.125rem] [&_svg]:text-current'
+const HUES: Partial<Record<SectionId, number>> = {
+  preferences: 255,
+  notifications: 25,
+  security: 150,
+  tokens: 310,
+  connections: 200,
+  organizations: 285,
+  general: 235,
+  types: 55,
+  templates: 180,
+  members: 200,
+  sync: 350,
+  publishing: 150,
+  import: 80,
+  storage: 55,
+  about: 255,
+}
+const hue = (id: SectionId) => ({ '--h': HUES[id] ?? 255 }) as CSSProperties
+const ROW_FACE = `${FACE} min-h-12 gap-3 rounded-xl py-1`
 const LABEL = 'block truncate text-[0.9375rem]/5'
-const Onward = () => <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/70" />
+const Onward = () => <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/50" />
+
+export interface SpaceFold {
+  open: boolean
+  turn: () => void
+}
 
 // The settings in a window narrower than 768 px: every page is a row, and opens over the list. The list stays under it,
 // so it is where it was when the page goes.
@@ -68,6 +97,8 @@ export function SettingsList({
   state,
   onBack,
   near,
+  fold,
+  onSignOut,
   search,
   found,
 }: {
@@ -83,6 +114,10 @@ export function SettingsList({
   onBack: () => void
   // What an entry is given, to read its section as it is pointed at.
   near: (id: SectionId) => object
+  // The sections of the space are one row that opens in its place.
+  fold?: SpaceFold
+  // Ends the session: the last row.
+  onSignOut?: () => void
   // The search field, over the list; `found` stands in the list's place while something is searched for.
   search?: ReactNode
   found?: ReactNode
@@ -110,7 +145,7 @@ export function SettingsList({
           <nav aria-label={t.settingsUi.nav} className={`${NARROW_COLUMN} ${found ? 'hidden' : ''}`}>
             <Rows as="div" className="flex flex-col gap-6">
               {person && (
-                <div key="person" className={ROW_LIST_OUT}>
+                <div key="person" className={BLOCK}>
                   <Link
                     to={settingsPath('profile')}
                     state={opened}
@@ -137,34 +172,80 @@ export function SettingsList({
                   </Link>
                 </div>
               )}
-              {groupsOf(rest).map(({ group, sections }) => (
-                <Group
-                  key={group}
-                  title={groupTitle(group) + (group === 'space' && spaceName ? ` · ${spaceName}` : '')}
-                >
-                  {sections.map((s) => (
-                    <li key={s.id} data-listed={s.id}>
-                      <Link
-                        to={settingsPath(s.id, group === 'space' ? space : undefined)}
-                        state={opened}
-                        data-section={s.id}
-                        {...near(s.id)}
-                        className={`${FACE} min-h-11 py-1`}
-                      >
-                        <span className={ROW_ICON}>
-                          <SectionIcon id={s.id} />
+              {groupsOf(rest).map(({ group, sections }) => {
+                const rows = sections.map((s) => (
+                  <li key={s.id} data-listed={s.id}>
+                    <Link
+                      to={settingsPath(s.id, group === 'space' ? space : undefined)}
+                      state={opened}
+                      data-section={s.id}
+                      {...near(s.id)}
+                      className={ROW_FACE}
+                    >
+                      <span className={TILE} style={hue(s.id)}>
+                        <SectionIcon id={s.id} />
+                      </span>
+                      <span className={`${LABEL} min-w-0 flex-1`}>{t.settingsUi.sections[s.id]}</span>
+                      {s.id === 'general' && <ProblemDot />}
+                      {s.id === 'preferences' && (
+                        <span className="shrink-0 text-xs/4 text-muted-foreground">{languageName(lang)}</span>
+                      )}
+                      <Onward />
+                    </Link>
+                  </li>
+                ))
+                return group === 'space' && fold ? (
+                  <div key={group} role="group" aria-label={groupTitle(group)} className={BLOCK}>
+                    <button
+                      type="button"
+                      data-slot="space-fold"
+                      aria-expanded={fold.open}
+                      onClick={fold.turn}
+                      className={`${ROW_FACE} cursor-pointer`}
+                    >
+                      <span className={TILE} style={hue('general')}>
+                        <Book aria-hidden="true" />
+                      </span>
+                      <span className={`${LABEL} flex-1`}>{t.remote.spaceSettings}</span>
+                      {!fold.open && <ProblemDot />}
+                      {spaceName && (
+                        <span className="max-w-[45%] min-w-0 shrink truncate text-xs/4 text-muted-foreground">
+                          {spaceName}
                         </span>
-                        <span className={`${LABEL} min-w-0 flex-1`}>{t.settingsUi.sections[s.id]}</span>
-                        {s.id === 'general' && <ProblemDot />}
-                        {s.id === 'preferences' && (
-                          <span className="shrink-0 text-xs/4 text-muted-foreground">{languageName(lang)}</span>
-                        )}
-                        <Onward />
-                      </Link>
-                    </li>
-                  ))}
-                </Group>
-              ))}
+                      )}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`size-4 shrink-0 text-muted-foreground/50 transition-transform duration-base ease-move ${fold.open ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                    <Reveal open={fold.open}>
+                      <Rows className={`${ROW_LIST} mt-1 rounded-xl bg-background`}>{rows}</Rows>
+                    </Reveal>
+                  </div>
+                ) : (
+                  <Group
+                    key={group}
+                    title={groupTitle(group) + (group === 'space' && spaceName ? ` · ${spaceName}` : '')}
+                  >
+                    {rows}
+                  </Group>
+                )
+              })}
+              {onSignOut && (
+                <div key="sign-out" className={BLOCK}>
+                  <button
+                    type="button"
+                    data-slot="sign-out"
+                    onClick={onSignOut}
+                    className={`${ROW_FACE} cursor-pointer`}
+                  >
+                    <span className={`${TILE} bg-muted text-muted-foreground`}>
+                      <LogOut aria-hidden="true" />
+                    </span>
+                    <span className={`${LABEL} flex-1`}>{t.userMenu.signOut}</span>
+                  </button>
+                </div>
+              )}
             </Rows>
           </nav>
         ) : (
@@ -183,10 +264,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   const id = useId()
   return (
     <section role="group" aria-labelledby={id}>
-      <h3 id={id} className="mb-1 truncate text-xs/4 font-medium text-muted-foreground">
+      <h3 id={id} className="mb-2 truncate px-3.5 text-xs/4 font-medium text-muted-foreground">
         {title}
       </h3>
-      <Rows className={`${ROW_LIST} ${ROW_LIST_OUT}`}>{children}</Rows>
+      <Rows className={`${ROW_LIST} ${BLOCK}`}>{children}</Rows>
     </section>
   )
 }

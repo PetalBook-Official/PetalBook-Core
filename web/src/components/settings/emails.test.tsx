@@ -6,7 +6,19 @@ import { addPerson } from '@/api/fixtures/data/scenes'
 import { tm } from '@/i18n/mail'
 import { tp } from '@/i18n/people'
 import { t } from '@/i18n'
-import { byLabel, byText, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  openHelp,
+  openLines,
+  profileRow,
+  byLabel,
+  byText,
+  click,
+  installDomShims,
+  mount,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // More than one address per account (accounts.multipleEmails), against the fixture server: off, the one address as before;
@@ -84,10 +96,9 @@ describe('an account without an address', () => {
   })
 
   it('on a server without mail speaks of no links when there are addresses either, and draws no rules', async () => {
-    await open(noMail, () => list() !== null && section()!.textContent!.includes(tm.emails.helpNoMail))
-    expect(section()!.textContent).toContain(tm.emails.helpNoMail)
-    expect(section()!.textContent).not.toContain(tm.emails.help)
-    expect(section()!.querySelector('[data-slot="help-popover"]')).toBeNull()
+    await open(noMail, () => list() !== null && section()!.querySelector('[data-slot="help-popover"]') !== null)
+    // Behind the "?" of the heading.
+    expect(await openHelp(section()!)).toBe(tm.emails.helpNoMail)
     expect(list()!.className).not.toMatch(/divide-|border/)
   })
 })
@@ -159,6 +170,7 @@ describe('the email addresses of an account', () => {
     await settle(() => row('two@example.test') !== null, 'the new address')
     expect(m!.fx.sent.mail.filter((x) => x.kind === 'verify').map((x) => x.to)).toEqual(['two@example.test'])
     expect(row('two@example.test')!.textContent).toContain(tm.emails.pending)
+    await openLines(list()!)
     expect(byLabel(t.fmt.labeled(tm.emails.resend, 'two@example.test'))).not.toBeNull()
     expect(byLabel(t.fmt.labeled(tm.emails.remove, 'two@example.test'))).not.toBeNull()
     expect(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'two@example.test'))).toBeNull()
@@ -169,9 +181,11 @@ describe('the email addresses of an account', () => {
   it('makes a verified address primary, then removes the old one after asking', async () => {
     await open(second, () => row('work@example.test') !== null)
     expect(row('work@example.test')!.textContent).toContain(tm.emails.verified)
+    await openLines(list()!)
     await click(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'work@example.test')))
     await settle(() => row('work@example.test')!.textContent!.includes(tm.emails.primary), 'the new primary')
     expect(row('admin@example.test')!.textContent).not.toContain(tm.emails.primary)
+    await openLines(list()!)
     await click(byLabel(t.fmt.labeled(tm.emails.remove, 'admin@example.test')))
     await settle(() => byText('[role="alertdialog"] button', tm.emails.remove) !== null, 'the question')
     await click(byText('[role="alertdialog"] button', tm.emails.remove))
@@ -188,6 +202,7 @@ describe('the email addresses of an account', () => {
     })
     const hint = () => document.querySelector('[data-slot="relay-hint"]')
     await settle(() => hint()?.textContent === tm.emails.relayHelp, 'the hint')
+    await openLines(list()!)
     await click(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'work@example.test')))
     await settle(() => hint() === null, 'the hint to go')
   })
@@ -236,7 +251,7 @@ describe('the email addresses of an account', () => {
 
   it('leaves the list as it was while a new primary typed in the profile waits for its link', async () => {
     await open((d) => void (d.auth.users[0].emailVerified = true))
-    await click(byText('button', tp.profile.editProfile))
+    await click(profileRow())
     await settle(() => document.querySelector('input[type="email"]') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('input[type="email"]')!, 'new@example.test')
     await click(byText('button', tp.profile.save))
@@ -256,7 +271,9 @@ describe('the email addresses of an account', () => {
       })
     }
     // The button comes once the server has said that it sends mail.
-    await open(claim, () => byLabel(t.fmt.labeled(tm.emails.resend, 'held@example.test')) !== null)
+    await open(claim, () => row('held@example.test')?.querySelector('[data-spot-opens]') != null)
+    await openLines(list()!)
+    await settle(() => byLabel(t.fmt.labeled(tm.emails.resend, 'held@example.test')) !== null, 'the button')
     expect(row('held@example.test')!.textContent).toContain(tm.emails.pending)
     await click(byLabel(t.fmt.labeled(tm.emails.resend, 'held@example.test')))
     await settle(() => section()!.textContent!.includes(tm.emails.sent('held@example.test')), 'the word of it')

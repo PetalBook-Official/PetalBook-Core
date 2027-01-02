@@ -1,6 +1,5 @@
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
-import { ExternalLink, Save } from 'lucide-react'
-import { Link } from 'react-router'
+import { Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useActiveSpace, useProblemCount, useSession, useUpdateSpace } from '@/api/hooks'
@@ -14,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
-import { SettingsField, SettingsNote, SettingsSave } from './SettingsParts'
+import { SettingsBlock, SettingsLine, SettingsNote, SettingsSave } from './SettingsParts'
 import { AutoCleanupSection } from './AutoCleanupSection'
 import { InboxSection } from './SyncPanel'
 import { SpaceIconSection } from './SpaceIconSection'
@@ -37,18 +36,20 @@ export function GeneralPanel({ space }: { space: string }) {
   const why = single ? undefined : t.general.noManage
   return (
     <div className={`flex flex-col ${SECTION_STACK}`}>
-      {/* The name is committed into the space: not while it is read only over a quota. The inbox is a row of the server's. */}
-      <NameSection
-        space={current}
-        readOnly={readOnly || !!current.readOnly}
-        why={current.readOnly && !readOnly ? tu.readOnly.title(current.readOnly.quota, current.readOnly.scope) : why}
-      />
-      {/* The icon is the space's own, in single-user mode too: its one person manages it. */}
-      <SpaceIconSection space={current} readOnly={!can(current, 'manage') || !!current.readOnly} />
-      <InboxSection space={current} readOnly={readOnly} why={why} />
-      {/* What third-party apps may do in the space is for those who manage it to say (docs/api.md, "Third-party apps and tokens"). */}
-      {!single && can(current, 'manage') && <SpaceThirdPartySection key={current.id} space={current.id} />}
-      <CheckSection space={current.id} />
+      <SettingsBlock>
+        {/* The name is committed into the space: not while it is read only over a quota. The inbox is a row of the server's. */}
+        <NameSection
+          space={current}
+          readOnly={readOnly || !!current.readOnly}
+          why={current.readOnly && !readOnly ? tu.readOnly.title(current.readOnly.quota, current.readOnly.scope) : why}
+        />
+        {/* The icon is the space's own, in single-user mode too: its one person manages it. */}
+        <SpaceIconSection space={current} readOnly={!can(current, 'manage') || !!current.readOnly} />
+        <InboxSection space={current} readOnly={readOnly} why={why} />
+        {/* What third-party apps may do in the space is for those who manage it to say (docs/api.md, "Third-party apps and tokens"). */}
+        {!single && can(current, 'manage') && <SpaceThirdPartySection key={current.id} space={current.id} />}
+        <CheckSection space={current.id} />
+      </SettingsBlock>
       {/* A setting of the space's own, in the server's database or the engine's file: not committed, so also while read only. */}
       <AutoCleanupSection />
     </div>
@@ -86,47 +87,44 @@ function NameSection({ space, readOnly, why }: { space: SpaceInfo; readOnly: boo
   const field = useRef<HTMLInputElement>(null)
   const back = useCallback(() => field.current, [])
   const errorId = useId()
-  const whyId = useId()
-  return (
-    <form onSubmit={(e) => void submit(e)} noValidate>
-      <SettingsField
-        title={t.spaces.nameLabel}
-        id="space-name-title"
-        controlId="space-name"
-        helpId={whyId}
-        // Why it cannot be changed here is how things stand: it stays in view.
-        help={readOnly ? (why ?? inPlace(t.general.nameReadOnly, t.local.nameReadOnly)) : undefined}
-        below={
-          <div className="flex flex-col gap-3 empty:hidden">
-            <Reveal open={!!error}>
-              <p id={errorId} className="text-xs text-destructive">
-                {error}
-              </p>
-            </Reveal>
-            {!readOnly && (
-              <SettingsSave dirty={value.trim() !== space.name} back={back}>
-                <Button type="submit" busy={update.isPending && t.spaces.save}>
-                  <Save aria-hidden="true" />
-                  {t.spaces.save}
-                </Button>
-              </SettingsSave>
-            )}
-          </div>
-        }
-      >
-        <Input
-          ref={field}
-          id="space-name"
-          className="w-full @xl:w-56"
-          value={readOnly ? space.name : value}
-          onChange={(e) => setValue(e.target.value)}
-          readOnly={readOnly}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={[readOnly && whyId, error && errorId].filter(Boolean).join(' ') || undefined}
-          autoComplete="off"
-        />
-      </SettingsField>
+  // Why it cannot be changed here is how things stand: it stays in view.
+  const said = readOnly ? (why ?? inPlace(t.general.nameReadOnly, t.local.nameReadOnly)) : undefined
+  const form = (
+    <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)} noValidate>
+      <Input
+        ref={field}
+        id="space-name"
+        className="bg-background"
+        aria-labelledby="space-name-title"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        autoComplete="off"
+      />
+      <div className="flex flex-col gap-3 empty:hidden">
+        <Reveal open={!!error}>
+          <p id={errorId} className="text-xs text-destructive">
+            {error}
+          </p>
+        </Reveal>
+        <SettingsSave dirty={value.trim() !== space.name} back={back}>
+          <Button type="submit" busy={update.isPending && t.spaces.save}>
+            <Save aria-hidden="true" />
+            {t.spaces.save}
+          </Button>
+        </SettingsSave>
+      </div>
     </form>
+  )
+  return (
+    <SettingsLine
+      title={t.spaces.nameLabel}
+      headingId="space-name-title"
+      value={space.name}
+      note={said}
+      panel={readOnly ? undefined : form}
+    />
   )
 }
 
@@ -134,22 +132,17 @@ function NameSection({ space, readOnly, why }: { space: SpaceInfo; readOnly: boo
 function CheckSection({ space }: { space: string }) {
   const count = useProblemCount().data
   return (
-    <SettingsField
-      inline
+    <SettingsLine
       title={t.general.checkTitle}
-      id="space-check-title"
-      help={
-        count !== undefined && (
+      headingId="space-check-title"
+      to={spaceUrls(space).check()}
+      value={
+        count === undefined ? null : (
           <span className="pb-fade" data-testid="problem-count">
             {count === 0 ? t.general.checkNone : t.general.checkCount(count)}
           </span>
         )
       }
-    >
-      <Button variant="outline" render={<Link to={spaceUrls(space).check()} />}>
-        <ExternalLink aria-hidden="true" />
-        {t.general.checkLink}
-      </Button>
-    </SettingsField>
+    />
   )
 }

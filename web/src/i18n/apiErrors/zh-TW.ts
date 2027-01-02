@@ -131,14 +131,16 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   heir_required: '這個使用者仍擁有空間，請先指定接手的使用者。',
   range_not_satisfiable: '所要求的部分超出檔案範圍。',
   quota_exceeded: (p) =>
-    p.quota === 'spaces' && p.limit
-      ? `空間數量已達上限（最多 ${p.limit} 個${p.used ? `，已有 ${p.used} 個` : ''}）。`
-      : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? '組織' : '空間的擁有者'}的${p.quota === 'bytes' ? '磁碟' : '頁數'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，這個空間現在是唯讀的：可以閱讀和刪除，不能儲存或新增。`
-        : p.quota
-          ? '已達到上限，不能再建立了。'
-          : // Who has only a link or one page is told neither which quota nor any number.
-            '此空間已滿，暫時無法儲存。',
+    p.quota === 'spaces' && String(p.limit) === '0'
+      ? '這個組織不能有空間：空間數上限為 0。'
+      : p.quota === 'spaces' && p.limit
+        ? `空間數量已達上限（最多 ${p.limit} 個${p.used ? `，已有 ${p.used} 個` : ''}）。`
+        : p.quota === 'bytes' || p.quota === 'pages'
+          ? `${p.scope === 'tenant' ? '組織' : '空間的擁有者'}的${p.quota === 'bytes' ? '磁碟' : '頁數'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，這個空間現在是唯讀的：可以閱讀和刪除，不能儲存或新增。`
+          : p.quota
+            ? '已達到上限，不能再建立了。'
+            : // Who has only a link or one page is told neither which quota nor any number.
+              '此空間已滿，暫時無法儲存。',
   group_not_found: '沒有這個群組。',
   group_in_use: (p) => `這個群組仍在使用中${p.spaces ? `（${p.spaces} 個空間）` : ''}，請先移除對它的引用。`,
   group_limit: '群組的數量已達上限。',

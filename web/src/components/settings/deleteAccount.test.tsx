@@ -43,8 +43,11 @@ async function open(scene: (d: FixtureData) => void = () => undefined) {
     </>,
     { entries: ['/settings/profile'], signIn: true, fixtures: { mode: 'accounts', data: scene } },
   )
+  await settle(() => row() !== null, 'the row')
+  await click(row())
   await settle(() => section() !== null && !!section()!.textContent?.includes(tda.grace(7)), 'the section')
 }
+const row = () => document.querySelector<HTMLButtonElement>('[data-delete-account-row]')
 const section = () => document.querySelector<HTMLElement>('[data-slot="delete-account"]')
 const opener = () => document.querySelector<HTMLButtonElement>('[data-delete-account-open]')!
 const exporter = () => document.querySelector<HTMLAnchorElement>('[data-delete-account-export]')!
@@ -63,6 +66,33 @@ async function openDialog() {
 }
 
 describe('the section', () => {
+  it('is one row until it is pressed: nothing of it, and no way to delete, is on the page', async () => {
+    await open(notLast)
+    await click(row())
+    await settle(() => section() === null, 'closed')
+    expect(row()!.getAttribute('aria-expanded')).toBe('false')
+    expect(row()!.textContent).toBe('')
+    expect(document.getElementById('delete-account-heading')!.textContent).toBe(tda.title)
+    expect(opener()).toBeNull()
+    expect(document.body.textContent).not.toContain(tda.intro)
+    expectTapArea(row())
+    await click(row())
+    expect(row()!.getAttribute('aria-expanded')).toBe('true')
+    await settle(() => opener() !== null, 'open again')
+    expect(posts()).toEqual([])
+  })
+
+  it('is open when the address names it', async () => {
+    m = await mount(
+      <Routes>
+        <Route path="/settings/:section?" element={<SettingsRoute />} />
+      </Routes>,
+      { entries: ['/settings/profile#delete-account-heading'], signIn: true, fixtures: { mode: 'accounts' } },
+    )
+    await settle(() => section() !== null, 'the explanation')
+    expect(row()!.getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('says what deleting does, with the days from the server, and offers to export first', async () => {
     await open(notLast)
     const text = section()!.textContent!

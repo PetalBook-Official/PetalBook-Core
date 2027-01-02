@@ -280,7 +280,6 @@ export const signinEn: SigninMessages = {
   methods: {
     title: 'Sign-in methods',
     help: 'Every way you can sign in to this account. Each one shows when it was added and when it last signed you in.',
-    columns: { method: 'Method', added: 'Added', lastUsed: 'Last sign-in', actions: 'Actions' },
     password: 'Password',
     passkey: 'Passkey',
     identity: 'Linked sign-in',
@@ -289,7 +288,6 @@ export const signinEn: SigninMessages = {
     // Of sign-ins alone, not of verifications (docs/api.md, `methods`).
     lastUsed: (date: string) => `Last sign-in ${date}`,
     neverUsed: 'Never used to sign in',
-    actionsFor: (name: string) => `Actions for ${name}`,
     onlyWay: 'Your only way to sign in. Add another first.',
     addTitle: 'Add a sign-in method',
     addHelp: 'You can sign in to this account with each method you add.',

@@ -35,7 +35,7 @@ export const tenantsEn: TenantsMessages = {
       until: (until: string) => `Until ${until}`,
     },
     then: (value: string, source: string) => `Then: ${value} (${source})`,
-    followsAbove: 'what the level above gives',
+    followsAbove: "the site's value",
     waiting: (value: string, window: string) =>
       window ? `Waiting: ${value}, ${window}` : `Manual rule not in effect: ${value}`,
     next: (when: string) => `Changes at ${when}`,
@@ -274,11 +274,11 @@ export const tenantsEn: TenantsMessages = {
     pickLoading: 'Searching…',
     pickFailed: 'Organizations could not be searched',
     sizeUnit: (name: string) => `${name}: unit`,
-    follow: 'Use the value of the level above',
+    follow: "Use the site's setting",
     followed: 'Uses the site value',
     effective: 'In effect',
     notInEffect: 'Not in effect',
-    keptHint: 'A rule above restricts this value. It is kept and applies again once the rule is lifted.',
+    keptHint: 'A rule of the site restricts this value. It is kept and applies again once the rule is lifted.',
     canChange: 'Can organizations change it',
     // Where the next level is not the organizations.
     levels: (space: boolean, person: boolean) =>
@@ -802,11 +802,11 @@ export const tenantsEn: TenantsMessages = {
       'storage.assets.graceDays':
         'While attachments are set on their own: how long a space that is asked has to connect a repository for them.',
       'attachments.types':
-        'Applies to files added from now on. Existing attachments stay usable. Files that arrive through a connected repository are not checked. The drop area is not affected. A file’s type is told by its extension. Unless all types are allowed, some files whose content clearly does not match their extension are refused as well. This keeps pages orderly. It is not a protection against harmful files.',
+        'Applies to files added from now on; those arriving through a connected repository are not checked. Goes by the extension, and is no protection against harmful files.',
       'storage.moveCooldownHours':
-        'The minimum time before a space may be moved again after a successful move. Notes and attachments are counted separately. Moves that failed or were canceled are not counted. Moves made by an administrator on behalf of others are not restricted. A value of 0 disables the restriction; the maximum is 720.',
+        'How long a space waits after a move before it can move again; 0 is no wait. Notes and attachments count apart, and moves by an administrator are not held.',
       'storage.target.createsPerHour':
-        'Repositories created at a storage target when spaces are created or moved are counted together for each installation of the GitHub App. When the limit is reached, further moves wait. A value of 0 allows none.',
+        'Counts repositories made when spaces are created or moved. At the limit further moves wait; 0 makes none.',
       'thirdParty.access':
         'Read and write by default. An organization or a space may only be as strict or stricter, unless the site allows otherwise.',
       'tokens.access': 'Read and write by default. Off, existing tokens stop working and none can be made.',
@@ -814,101 +814,98 @@ export const tenantsEn: TenantsMessages = {
       'tokens.maxDays':
         'A token ends this many days after it was made, also one made without an expiry. Empty for no limit.',
       'features.scim':
-        'Off by default. On: an identity provider such as Okta or Entra ID adds and disables people and groups by itself. Off: syncing stops; people and groups stay.',
+        'On: an identity provider such as Okta or Entra ID adds and disables people and groups by itself. Off: syncing stops; people and groups stay.',
       'tenants.newAuditDefault':
-        'Off by default. The value an organization is created with for "Organization administrators may read their audit log", which is then locked: the organization cannot change it. Only organizations created after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organization\'s.',
+        'Whether administrators of a new organization may read its audit log; the organization cannot change it. Existing organizations are not affected; change those on their own pages.',
       'features.orgCreation':
-        'Off by default. On: the registration page offers "Create my organization": a person gives a name and an address, confirms their email, and becomes the administrator of a new organization (never a site administrator). Needs the "Allow multiple organizations" switch and mail. Site administrators only.',
+        'On: anyone can create an organization on the registration page and becomes its administrator. Needs the "Allow multiple organizations" switch and mail.',
       'orgCreation.perPerson':
-        'At most this many organizations one account may create; 0 allows none. It counts the organizations an account created, and matters once signed-in people can create more (milestone 3.7): a registration creates at most one. Site administrators only.',
+        'How many organizations one account may create; 0 allows none. For now a registration creates at most one.',
       'domains.checksPerMinute':
-        'How many times a minute people may choose Check now on a claimed email domain, all organizations together. Each domain also waits a minute, and each organization has 20 an hour.',
+        'How many times a minute all organizations together may choose Check now. Besides, a domain waits a minute and an organization has 20 an hour.',
       'orgCreation.perHour':
         'Empty (the default) is no cap. Over it, a request is answered as usual and the message says that no organization was created.',
       'orgCreation.plan':
         'The slug of a plan that every organization people create starts with; empty is no plan. Rules of the plan apply to it at once.',
       'features.tenancy':
-        'Off by default: the server has only the default organization. Switching it off leaves the organizations that exist as they are; it only stops new ones. Organizations are kept apart by query conditions in one process and one database.',
+        'Off: no new organizations can be created; existing ones keep working. All organizations share one server process and one database.',
       'storage.remotes.require':
         '"any", or the id of a connection such as "github". Which repositories count; it asks for nothing by itself.',
       'storage.hosts':
-        'One host per line; * allows any. A host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too) is refused by default; see “Connect repositories that must be downloaded in full”. Read only when the server was started with --remote-host.',
+        'One host name per line, such as github.com; * allows any. Read only when the server was started with --remote-host.',
       'daily.languages': 'Full language tags, such as zh-CN and en-US.',
-      'language.default':
-        "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organization may set its own default unless the site locks this one.",
+      'language.default': "Used by accounts that have not chosen a language; a person's own choice always wins.",
       'registration.mode':
-        '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organization; each organization sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
+        "“Registration closed” also stops invitation links and joining by email domain. The site's choice is for people in no organization; each organization makes its own.",
       'registration.perHour': 'The most registrations one organization accepts in an hour.',
       'groups.adminsAppoint':
-        "On: a group's administrators may appoint other people of the group as administrators and remove that appointment. Off (the default): only the organization's administrators do. An administrator can always step down.",
+        "On: a group's administrators may appoint other people of the group, and remove them. Off: only the organization's administrators may.",
       'registration.approval':
-        'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
+        'On: people who register, or join by single sign-on or email domain, wait until an administrator approves. Invited people are not held.',
       'legal.contact':
-        'An email address or an https page where people reach the administrators. It is shown with the content rules, on the report page and in every notice about a report, and the help button of the sign-in page leads to it while there is no help center. Empty shows none.',
+        "An email address or https page, shown with the content rules, on the report page and in notices about reports. Without a help center, the sign-in page's help button opens it too.",
       'moderation.respondHours':
         'Shown to everyone who sends a report. An open report older than this is marked overdue. Reports about the safety of minors are due at once.',
       'moderation.keepDays':
-        'A closed report and the copy of what was reported are deleted after this many days, unless the report is held. Applies to reports closed after the change.',
+        'After this many days the report and the copy of what was reported are deleted, unless it is held. Applies to reports closed from now on.',
       'moderation.filter':
-        'Checks public pages, public titles and names against the word list. Refuse: text with a refused word cannot be made public. Publish and report: it is published and a report is opened. Private pages, drafts and shared spaces are never checked. An organization can only be stricter.',
+        'Refuse: text with a refused word cannot be made public. Publish and report: it is published and a report is opened. Private pages, drafts and shared spaces are never checked.',
       'moderation.words': 'Words that are refused, reported or always allowed, in addition to the built-in list.',
       'legal.version':
-        "Up to 40 characters, such as 2026-12. When it changes, everyone it applies to must agree again before going on: the site's to everyone, an organization's to its members. Empty asks nothing.",
+        'When it changes, everyone it applies to must agree again before going on. Up to 40 characters, such as 2026-12; empty asks nothing.',
       'admin.viewAs.notify':
-        'None: the person is not told. After: they get a notice once an administrator’s view starts. Before: they are asked first and the view starts when they agree, or 24 hours after they were asked if they do not answer; declining ends it. An organization can only tighten what the site sets.',
+        'Before: the view starts once they agree, or after 24 hours without an answer; declining ends it. After: they get a notice when the view starts.',
       'admin.viewAs.approval':
-        'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
+        'On: viewing as a person, or exporting their data, needs a second administrator of the same organization to approve. It lapses after 24 hours.',
       'sharing.maxOpen':
-        'The widest general access a page may have; a space can be opened to its organization at most. Public pages need anyone with the link. A tighter limit closes links, public pages and open spaces at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
-      'sharing.maxEdit':
-        'Who may be allowed to edit a page or a space. A space can let its organization edit at most. Beyond the limit, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
+        'A tighter limit closes links, public pages and open spaces beyond it at once; they come back when it is loosened. Members of a space are not affected.',
+      'sharing.maxEdit': 'Access to edit beyond this becomes reading only. Members of a space are not affected.',
       'sharing.newPeoplePerHour':
-        'Counts people and email addresses that a page is newly shared with, and usernames that are looked up. An organization can only set a lower number.',
+        'Counts people and email addresses newly shared with, and usernames looked up. An organization can only set a lower number.',
       'sharing.peoplePerPage':
-        'Counts the people added by name and the invitations that wait. People who are over a lowered number stay. An organization can only set a lower number.',
+        'Counts the people added by name and the invitations that wait. People over a lowered number stay.',
       'people.showEmails':
-        'On: where people are chosen or listed, the people of an organization are shown with their email address. Off: with their username. People outside the organization never see an address. An organization can only turn it off.',
+        'Off: where people are chosen or listed, only usernames are shown. People outside the organization never see an address.',
       'people.homeSearch':
-        'Who the people search lists in the personal home. A whole username, starting with @, or a whole verified email address finds its account under either choice.',
+        'Who the people search lists in the personal home. A whole @username or verified email address always finds its account.',
       'sharing.spaceDefault':
-        'The general access that a new space starts with. Changing it does not open or close existing spaces. When it is locked, every space of the organization has this access, including existing ones. Personal spaces are not affected.',
+        'Applies to spaces created from now on, not personal ones. Once changing it is restricted or not allowed, existing spaces are affected too.',
       'exports.members':
-        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. No one: nobody. Whoever may not download also cannot print a page, save it as a PDF, or send its text or attachments to another app. API tokens and connected apps do not reach such spaces either. An organization can only tighten what the site sets.',
-      'exports.queueMax':
-        'How many exports may wait for their turn on the whole server (50 by default). Past it, a new export is refused until some have run. Site administrators only.',
+        'Whoever may not export a space also cannot print it, save it as PDF or send it to another app. API tokens and connected apps do not reach it either.',
+      'exports.queueMax': 'At the limit, new exports are refused until earlier ones have run.',
       'exports.diskShare':
-        'The share, 1 to 50 percent (10 by default), of the disk’s free room that exports may take together, counted with what they already take. It follows the room the disk has at the moment. Site administrators only.',
+        "The share of the disk's free room, 1 to 50 percent, that all exports may take together. Existing exports count too.",
       'exports.activePerPerson':
-        'How many exports one person may have waiting or running at once (2 by default). An administrator’s export of several spaces from the console is not counted. A site rule can set it for one organization.',
+        "Counts exports that wait and that run. An administrator's export from the console is not counted.",
       'exports.keptPerPerson':
-        'How many ready exports one person may keep at once (5 by default); they free a place when they are deleted or removed after their days. An administrator’s export from the console is not counted. A site rule can set it for one organization.',
+        "At the limit, a place is free again once an old export is deleted or expires. An administrator's export from the console is not counted.",
       'exports.bytesPerPerson':
-        'How much room one person’s ready exports, and the ones being written, may take together (2 GB by default). An administrator’s export from the console is not counted. A site rule can set it for one organization.',
+        "The room that ready exports and those being written take together. An administrator's export from the console is not counted.",
       'audit.retentionDays':
-        'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organization can only make it longer; the site’s value applies to every organization’s rows.',
+        'Records of views, exports and their approvals are kept at least this long, whatever the other rules say. 0 leaves them to the general rules.',
       'attachments.autoCleanup':
-        'Off by default. On: once a day the server removes the attachments that no page or draft refers to and that are old enough (the days below), in one commit for each space, which can be undone for 30 days. Those who manage a space turn it on in its settings unless it is locked here; the space owners are told when files went. Spaces over a quota, archived, disabled, evicted or with a remote that needs attention are skipped.',
-      'attachments.autoCleanupDays':
-        'How old an attachment must be before it is removed, counted from when it came into the space: 7 to 365 days. Never fewer than 7, whatever is set.',
+        'On: attachments no page or draft refers to are removed once old enough. They can be restored for 30 days, then may be gone for good; spaces can choose unless this is locked.',
+      'attachments.autoCleanupDays': 'Counted from when the attachment came into the space, 7 to 365 days.',
       'daily.own': 'When off, spaces cannot choose a folder, tag or type as the source of the text.',
       'daily.api':
-        "When this is off, spaces cannot choose the site's external interfaces. The server fetches and caches the texts; people's devices never call an external interface.",
+        "Off: spaces cannot choose the site's external interfaces. The server fetches the texts; people's devices never call an external site.",
       'daily.default':
         "An organization may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
       'quota.spacesPerPerson':
-        "How many spaces one person may own; 0 is no limit, and at the limit they cannot create another. --max-spaces, when given, decides. A person's own limit is set under Users and invites.",
-      'quota.bytesPerPerson': "How much disk a person's spaces may take; empty is no limit. Going over only warns.",
-      'quota.pagesPerPerson': "How many pages a person's spaces hold in all; empty is no limit. Going over only warns.",
+        'At the limit a person cannot create another space; 0 is no limit. --max-spaces, when the server was started with it, decides.',
+      'quota.bytesPerPerson':
+        "Over it, the person's spaces become read-only and they cannot create another; nothing is deleted. Content in their own storage is not counted; empty is no limit.",
+      'quota.pagesPerPerson':
+        "Over it, the person's spaces become read-only and they cannot create another; nothing is deleted. Counts all their spaces together; empty is no limit.",
       'files.maxBytes':
-        'The largest a single write may be: every page, attachment and file of an import counts, images too; at most 256 MB. Organizations and users follow the level above by default and may have a smaller value. Over it, saving is refused and what you wrote stays where it is.',
-      'domains.joinRole':
-        "The role given to a person who joins by the domain of their address, at once or when an administrator approves the request. Only roles that are not the administrator's are offered.",
+        'A larger file or page cannot be saved; what was typed is not lost. At most 256 MB; organizations and people may have less.',
+      'domains.joinRole': 'Given to people who join at once or after approval. Administrator roles cannot be chosen.',
       'signin.mode':
-        'How the sign-in page of an organization lays out the ways to sign in. It changes the page only: the site’s single sign-on only rule still holds, and a password-only page does not lift it.',
+        "Changes only which ways the sign-in page shows. It does not lift the site's single sign-on only rule.",
       'signin.emailFirst':
-        'On by default. The sign-in page shows the email field alone; after Continue it goes to the single sign-on of the address’s domain, else sends a code (when sign-in with an emailed code is on), else asks for the password. Off: the username and the password on one form.',
+        'On: the sign-in page asks for the email first, then goes on to single sign-on, a code or the password. Off: username and password on one form.',
       'signin.emailCode':
-        'Whether people may sign in, and sign up where registration allows, with a six-digit code mailed to their verified address. Off for an organization: its own sign-in page does not offer it, and nobody joins it by a code. A code never replaces a required passkey or single sign-on.',
+        'On: people sign in or register with a mailed code; a required passkey or single sign-on is still needed. Off for an organization: its page does not offer it and nobody joins it by one.',
       'signin.passkeyRoles':
         "Roles whose people must sign in with a passkey. An organization may add roles to the site's, never drop one of them.",
       'sessions.idleDays':
@@ -916,21 +913,21 @@ export const tenantsEn: TenantsMessages = {
       'sessions.maxDays':
         'Used or not, after this long a person is signed out and has to sign in again. Devices that are signed in already go by the new time.',
       'apps.access':
-        'For the whole site: whether people may sign in with the PetalBook apps. For an organization: whether its spaces can be opened in them. When not allowed, the web version can still be used, and offline copies stay on the device as read-only.',
+        'Not allowed: the apps cannot sign in or go on; for an organization, only its spaces cannot be opened in them. The web version still works; offline copies become read-only.',
       'apps.platforms':
         'Which apps may be used while the apps are allowed. The platforms that are not selected are treated as not allowed.',
       'apps.idleDays':
-        'After this long without use an app is signed out and has to sign in again, 1 to 90 days. Devices that are signed in already go by the new time.',
+        'After this long without use, 1 to 90 days, an app is signed out. Devices that are signed in already go by the new time.',
       'apps.maxDays':
-        'Used or not, after this long an app is signed out and has to sign in again. Empty is no limit. Devices that are signed in already go by the new time.',
+        'After this long an app is signed out, used or not. Devices that are signed in already go by the new time; empty is no limit.',
       'apps.minVersion.desktop':
-        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
+        'An app below this version must be updated before it connects, for example 1.2.0; empty is no limit. What is on the device is kept and sent after the update.',
       'apps.minVersion.ios':
-        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
+        'An app below this version must be updated before it connects, for example 1.2.0; empty is no limit. What is on the device is kept and sent after the update.',
       'apps.minVersion.android':
-        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
+        'An app below this version must be updated before it connects, for example 1.2.0; empty is no limit. What is on the device is kept and sent after the update.',
       'captcha.contexts':
-        'Which of signing in, password reset and registration ask for a captcha first. An organization’s choice counts on pages opened from its own link; what the site asks is always asked.',
+        "An organization's choice counts on pages opened from its own link. What the site asks is always asked.",
       'audit.signins':
         'On by default. Off: successful sign-ins are not recorded. Security, administration, data and system records cannot be switched off.',
       'audit.reads':
@@ -938,65 +935,61 @@ export const tenantsEn: TenantsMessages = {
       'audit.downloads':
         'Off by default. On: downloading an attachment or a file writes a row. Exports are core and always recorded.',
       'audit.api': 'Off by default. On: a call using an API token or through MCP writes a row.',
-      'audit.keepDays':
-        'A row is kept while it is younger than this many days, subject to the mode below. 0 is no age limit. Every category can also have days of its own, below; nothing is kept by a floor. Site administrators only: the audit log is one table for every organization.',
+      'audit.keepDays': 'Records older than this are deleted, subject to the way chosen below. 0 deletes none by age.',
       'audit.keepRows':
         'A row is kept while it is among this many newest rows, subject to the mode below. Site administrators only.',
       'audit.keepMode':
-        'Only when past both: a record goes when it is older than the days and also outside the newest rows. When past either: it goes as soon as one of the two is passed. Site administrators only.',
+        '“Only when past both” keeps more. “When past either” deletes a record as soon as it is past the days or the number of rows.',
       'audit.optionalKeepDays':
-        'Rows of the optional categories (sign-ins, reads, downloads, API calls) also go after this many days (1 to 3650). A category with days of its own follows those instead. Site administrators only.',
+        'Records of sign-ins, reads, downloads and API calls are deleted after this many days, 1 to 3650. A category with days of its own follows those.',
       'audit.keepDays.security':
-        'Leave empty to follow the days and rows above. 0 keeps Security rows forever; 1 or more deletes them after that many days, whatever the row count says. Site administrators only.',
+        'Security records are deleted after this many days; 0 keeps them forever. Empty follows the general days and rows.',
       'audit.keepDays.admin':
-        'Leave empty to follow the days and rows above. 0 keeps Administration rows forever; 1 or more deletes them after that many days, whatever the row count says. Site administrators only.',
+        'Administration records are deleted after this many days; 0 keeps them forever. Empty follows the general days and rows.',
       'audit.keepDays.data':
-        'Leave empty to follow the days and rows above. 0 keeps Data rows forever; 1 or more deletes them after that many days, whatever the row count says. Site administrators only.',
+        'Data records are deleted after this many days; 0 keeps them forever. Empty follows the general days and rows.',
       'audit.keepDays.system':
-        'Leave empty to follow the days and rows above. 0 keeps System rows forever; 1 or more deletes them after that many days, whatever the row count says. Site administrators only.',
+        'System records are deleted after this many days; 0 keeps them forever. Empty follows the general days and rows.',
       'audit.keepDays.signins':
-        'Leave empty to follow the days and rows above. 0 keeps Sign-ins rows forever; 1 or more deletes them after that many days, whatever the row count says. Site administrators only.',
+        'Sign-in records are deleted after this many days; 0 keeps them forever. Empty follows the general days and rows, and at most the days of the optional categories.',
       'audit.keepDays.reads':
-        'Leave empty to follow the days and rows above. 0 keeps Reads rows forever; 1 or more deletes them after that many days, whatever the row count says. Site administrators only.',
+        'Read records are deleted after this many days; 0 keeps them forever. Empty follows the general days and rows, and at most the days of the optional categories.',
       'audit.keepDays.downloads':
-        'Leave empty to follow the days and rows above. 0 keeps Downloads rows forever; 1 or more deletes them after that many days, whatever the row count says. Site administrators only.',
+        'Download records are deleted after this many days; 0 keeps them forever. Empty follows the general days and rows, and at most the days of the optional categories.',
       'audit.keepDays.api':
-        'Leave empty to follow the days and rows above. 0 keeps API calls rows forever; 1 or more deletes them after that many days, whatever the row count says. Site administrators only.',
+        'API call records are deleted after this many days; 0 keeps them forever. Empty follows the general days and rows, and at most the days of the optional categories.',
       'jobs.maxRunning':
-        'How many bulk actions, exports and moves run at the same time on the whole server; the others wait their turn. Lowering it stops nothing that is running. Site administrators only.',
+        'Counts bulk actions, exports and moves; the others wait their turn. Lowering it stops nothing that is running.',
       'jobs.perTenant':
-        'How many of those one organization may run at the same time (1 by default). A site rule or a plan can raise or cap it for one organization; organizations cannot change it themselves.',
-      'drop.maxBytes':
-        'How much one person’s drop area may hold in all, texts and links included. It is the person’s own and counts apart from their spaces. Site administrators only.',
+        'The others wait their turn. Organizations cannot change it; site administrators can set it for one organization.',
+      'drop.maxBytes': "Texts and links count too, apart from what the person's spaces use.",
       'drop.maxFileBytes': 'The largest single file a person may put in their drop area. Site administrators only.',
       'usage.overview':
-        'Whether the people and devices that use this site each day are counted, by platform and app version. Only numbers are kept, nothing about a person. While it is off nothing is counted.',
-      'todos.email':
-        'Whether reminders about pages of an organization may be sent by email. A reminder always appears in Activity; this only decides whether email may leave.',
+        'Counts the people and devices that use this site each day, nothing about a person. Off: nothing is counted.',
+      'todos.email': 'Off: reminders are no longer sent by email. They still appear in Activity.',
       'recycle.days':
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':
-        'On by default: a person may add more email addresses to their account (each counts once its link is followed), make a verified one primary, and remove the others; any verified address signs in. Every address stays unique on the server. Turned off for the site, the extra addresses are kept but neither shown nor used to sign in. The site may allow, restrict or lock it; an organization decides inside, and while it is off there, its members cannot add or change addresses in that organization.',
+        'On: any verified address of a person signs in. Off for the site: extra ones are kept but do not sign in. Off for an organization: members cannot add or change any while in it.',
       'accounts.disabledData':
-        'On by default: a person whose account a site administrator disabled can still sign in, with the proof a sign-in always needs (a password and its passkey step, a passkey, or single sign-on), to download their own account data and to sign out; nothing else, and no space can be exported. Turn it off when an account was disabled because it was compromised: such sign-ins are then refused as before, and restricted sessions that are open end at their next request. Site administrators only.',
+        'On: a disabled account can still sign in, only to download its own account data. Off: it cannot, and its open sessions end; turn it off when an account was compromised.',
       'users.emailNonAscii':
-        'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalized domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalized and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
+        'Off: addresses with characters outside ASCII cannot be added; existing ones are kept but do not sign in or get account mail. On: the mail server must support SMTPUTF8.',
       'storage.assets':
-        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organization, the site's default, the organization's default, then the space's owner. A space with no remote keeps its attachments on the PetalBook server. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organization's limits table turns the attachments repository off, only the space is possible.",
+        'Where a new space connected to a platform keeps its attachments: its own repository or a separate one. A space without a repository keeps them on the PetalBook server.',
       'storage.assets.ownStorageExempt':
-        "On (the default): in an organization that uses its own storage target, the site's default and lock for where attachments go do not apply to new spaces; the organization's own settings do. Off: they apply there too.",
+        "On: an organization that uses its own storage decides where the attachments of its new spaces go. Off: the site's setting applies.",
       'storage.partial.unsupported':
-        'What happens when a space is connected to a remote that cannot sync partially. Refuse (the default): connecting it is refused, and a host not found out yet is asked as it is connected; spaces already connected keep working. Allow: the space is cloned in full, which takes more room. Refuse is the stricter.',
+        'Refuse: such platforms cannot be connected; spaces already connected keep working. Allow: the whole repository is downloaded, which takes more disk.',
       'mail.useSite':
-        'On by default. On: an organization without a mail server of its own sends through the site’s, under its own name. Off: no mail until it sets a server up. To keep organizations from changing this back, do not allow them to change it.',
+        "On: an organization without a mail server sends through the site's. Off: it sends no mail until it sets one up; it can turn this back on unless changes are not allowed.",
       'daily.useSiteApis':
-        'On by default. On: an organization with no daily text interface of its own uses the site’s, within the site’s allowance. Off: none until it switches its own on. To keep organizations from changing this back, do not allow them to change it.',
+        "On: an organization without an interface of its own uses the site's. Off: it has none until it turns on its own; it can turn this back on unless changes are not allowed.",
       'connections.useSiteApps':
-        'On by default. On: where an organization has no provider app of its own, its people connect their code hosting accounts through the site’s. Off: they cannot until it adds one. Organizations’ own GitHub Apps are not supported yet, so this has no effect for now.',
+        'Off: where an organization has no provider app of its own, its people cannot connect code hosting accounts. No effect for now: organizations cannot have their own GitHub App yet.',
       'outbound.perMinute':
-        "How many outgoing requests a minute the server sends for organizations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
-      'outbound.tenantPerMinute':
-        'The most of that cap one organization may use in a minute, unless a rule for the organization sets its own outgoing calls. Not in effect yet.',
+        'Counts mail, captcha, daily text and provider checks; over it a request is not made. Not in effect yet.',
+      'outbound.tenantPerMinute': 'The most of the total above that one organization may use. Not in effect yet.',
     },
   },
   secrets: {

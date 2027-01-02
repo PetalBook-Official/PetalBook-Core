@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import { openLines, click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { addGrant, addPerson, asTenantAdmin } from '@/testing/adminScene'
 import { ttp } from '@/i18n/thirdParty'
 import { t } from '@/i18n'
@@ -65,6 +65,7 @@ const open = async (...seeds: ((d: FixtureData) => void)[]) => {
     fixtures: { mode: 'accounts', data: (d) => seeds.forEach((s) => s(d)) },
   })
   await settle(() => section() !== null, 'the section')
+  await openLines(section()!)
 }
 
 describe('third-party apps in the settings of a space', () => {
@@ -172,6 +173,7 @@ describe('the same row for who has no rights on the site', () => {
     await settle(() => m!.requests.some((r) => r.url === '/api/spaces/default/third-party'), 'the question')
     await settle(() => document.body.textContent!.includes(t.general.checkTitle), 'the page')
     await new Promise((r) => setTimeout(r, 50))
+    if (section()) await openLines(section()!)
   }
 
   it('lists only what can still be chosen, with no word of who holds it', async () => {

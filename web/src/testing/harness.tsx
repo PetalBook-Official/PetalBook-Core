@@ -268,6 +268,26 @@ export const click = (el: Element | null | undefined) => {
 }
 
 // Opens a submenu with the arrow key: jsdom has no pointer that rests on its entry.
+// The rows of a settings page that keep their controls behind a press (SettingsLine), opened.
+export async function openLines(root: ParentNode = document) {
+  for (const row of root.querySelectorAll<HTMLElement>('[data-spot-opens][aria-expanded="false"]')) await click(row)
+}
+
+// Opens a settings row (SettingsLine) and presses the button written `item` among its controls.
+export async function pickInLine(row: Element | null | undefined, item: string) {
+  if (!row) throw new Error('no row')
+  await openLines(row)
+  const find = () =>
+    [...row.querySelectorAll<HTMLElement>('button:not([data-slot="help-popover"])')].find(
+      (b) => b.textContent?.trim() === item,
+    )
+  await settle(() => find() !== undefined, `"${item}" in the row`)
+  await click(find())
+}
+
+// The first value of the profile; pressing any of them opens the dialog that edits them.
+export const profileRow = () => document.querySelector<HTMLElement>('[data-slot="profile-values"] button')
+
 export const openSubmenu = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to open')
   return act(async () => {
