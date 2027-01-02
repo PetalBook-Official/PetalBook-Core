@@ -11,16 +11,13 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { motionOk } from './motion'
 import { has, onAppFocus, setTitleBar, type WindowControls } from './shell'
-import { shiftRows, whileDrawn } from './titleBarShift'
+import { rowHeight, shiftRows, whileDrawn } from './titleBarShift'
 
 // While the window changes its size the area is told piece by piece: macOS says its buttons stand where they usually do,
 // and where they really are a moment later, at every step; elsewhere the area comes before the page's new width. What
 // the controls take does not change by that, so it is held, and another room counts once it has stayed this long, by
 // the pictures that were drawn: around full screen macOS holds the page for half a second between the two.
 const SETTLE_MS = 120
-
-// One less than the top bar, so its bottom line runs on under the controls.
-export const TITLE_BAR_HEIGHT = 55
 
 // The button that opens the menu, wherever it stands (components/layout/AppMenuButton).
 export const MENU_ATTR = 'data-titlebar-menu'
@@ -176,7 +173,7 @@ function installBar(): () => void {
     const color = style ? style.backgroundColor : page.getPropertyValue('--background').trim()
     const symbol = style ? style.color : page.getPropertyValue(inactive ? '--muted-foreground' : '--foreground').trim()
     if (!color || !symbol) return
-    const bar = { height: TITLE_BAR_HEIGHT, color: hex(color, ctx), symbolColor: hex(symbol, ctx) }
+    const bar = { height: rowHeight(), color: hex(color, ctx), symbolColor: hex(symbol, ctx) }
     // For what the page draws beside a colored row (its scrollbar's column, titlebar.css); there is no
     // line under such a row.
     for (const name of ['--titlebar-ground', '--titlebar-line'])
@@ -275,6 +272,9 @@ function installBar(): () => void {
   overlay?.addEventListener('geometrychange', geometry)
   // On Windows geometrychange may come before the page has its new width, which the measuring compares with.
   window.addEventListener('resize', geometry)
+  // A mouse that is plugged in, or taken away, changes the height of the row.
+  const mouse = window.matchMedia?.('(pointer: fine)')
+  mouse?.addEventListener?.('change', paint)
   const watch = new MutationObserver(paint)
   watch.observe(root(), {
     attributes: true,
@@ -294,6 +294,7 @@ function installBar(): () => void {
     undo.forEach((u) => u())
     overlay?.removeEventListener('geometrychange', geometry)
     window.removeEventListener('resize', geometry)
+    mouse?.removeEventListener?.('change', paint)
     watch.disconnect()
     unfocus?.()
     window.removeEventListener('focus', gained)

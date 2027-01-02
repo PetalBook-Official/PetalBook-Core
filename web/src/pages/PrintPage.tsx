@@ -189,10 +189,12 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
         className="pb-print-bar sticky top-0 z-10 border-b bg-background/95 backdrop-blur"
         {...titleRow}
       >
-        {isRow && !covered && <RowMenuButton className="absolute top-2.5 left-[max(0.75rem,var(--row-l))]" />}
+        {isRow && !covered && (
+          <RowMenuButton className="absolute top-[calc((var(--top-row)-2.25rem)/2)] left-[max(0.75rem,var(--row-l))]" />
+        )}
         <div
           data-slot="print-tools"
-          className={`mx-auto flex flex-wrap items-center gap-2 px-5 py-2 ${isRow ? 'min-h-14' : ''} ${COLUMN[width]}`}
+          className={`mx-auto flex flex-wrap items-center gap-2 px-5 py-2 ${isRow ? 'min-h-(--top-row)' : ''} ${COLUMN[width]}`}
         >
           <Button type="button" variant="outline" size="sm" onClick={back}>
             {t.exporting.back}

@@ -16,7 +16,7 @@ export const topBarFrame =
 /** The head of a side panel: as tall as the bar, inside the panel, with nothing of the window's top to clear, but the
  *  system's window buttons where the panel is the whole window (`--panel-l`, edges.css). */
 export const topBarPanelFrame =
-  'bar-icons bar-strip relative z-10 flex h-[calc(3.5rem+var(--bar-raise))] shrink-0 items-center gap-2 border-b bg-background pr-[max(var(--bar-side),var(--clear-r))] pl-[max(var(--bar-side),var(--panel-l,0px))]'
+  'bar-icons bar-strip relative z-10 flex h-[calc(var(--top-row)+var(--bar-raise))] shrink-0 items-center gap-2 border-b bg-background pr-[max(var(--bar-side),var(--clear-r))] pl-[max(var(--bar-side),var(--panel-l,0px))]'
 
 /** A square icon button: 36 px, a 44 px tap area on touch. On a phone it has no border: three or four boxes side by side fill
  *  the bar and crowd the page's name, and the icon alone says as much (the tap area stays). */

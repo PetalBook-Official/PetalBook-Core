@@ -105,7 +105,7 @@ describe('the tokens', () => {
     const bars = css('src/bars.css')
     // 44 px of buttons over a line of 1 px, in a row of 61: 8 px over and under. With a safe area the row stays 56.
     expect(bars).toContain('--bar-raise: clamp(0px, calc((1px - var(--app-top)) * 9999), 5px);')
-    expect(css('src/index.css')).toContain('--topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));')
+    expect(css('src/index.css')).toContain('--topbar-h: calc(var(--top-row) + var(--app-top) + var(--bar-raise));')
   })
   it('give a popover with words or a button 14 px on a touch screen and 12 with a mouse', () => {
     const index = css('src/index.css')

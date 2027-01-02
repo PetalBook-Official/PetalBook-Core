@@ -47,7 +47,7 @@
     /* Where the page begins while it is laid out over a keyboard (keyboardShell.ts). */
     --kb-top: 0px;
     /* A row of the window's top: its height, what is under it, and what the status takes of its end. */
-    --topbar-row: 3.5rem;
+    --topbar-row: var(--top-row);
     --topbar-under: 0px;
     --row-end: 0px;
     /* (The sidebar stands beside the page: a keyboard lies over its foot and does not move it.) */
@@ -223,7 +223,7 @@ html[data-edges] [data-slot="print-tools"] {
     --clear-r: max(0px, calc(var(--corner) - var(--safe-right)));
     padding: max(var(--layer-top), var(--banner-h)) var(--safe-right) var(--safe-bottom) 0;
     /* What of the window's height is not its page's (the editor asks). */
-    --topbar-h: calc(3.5rem + max(var(--layer-top), var(--banner-h)) + var(--safe-bottom));
+    --topbar-h: calc(var(--top-row) + max(var(--layer-top), var(--banner-h)) + var(--safe-bottom));
 }
 /* A bar in the page's column with a color of its own, which reaches the window's edges. */
 @utility bleed-x {
