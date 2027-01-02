@@ -18,7 +18,7 @@ import { tr } from '@/i18n/roles'
 import { ts } from '@/i18n/signin'
 import { onButton } from '@/i18n/menuWords'
 import { addPerson, addRole, tenancyOn } from '@/testing/adminScene'
-import { openLine } from '@/testing/settingsPage'
+import { customValue, openLine, revealSetting } from '@/testing/settingsPage'
 import { addGroup, addPerson as addAccount } from '@/api/fixtures/data/scenes'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import {
@@ -550,15 +550,18 @@ it('import: the way from the verification step to the security settings asks bef
 })
 
 it('changed settings are asked about when the history jumps to the same page of another organization', async () => {
-  await boot(twoOrgs, '/o/acme/admin/security')
-  const field = () => document.querySelector<HTMLInputElement>('#security-limit-maxFailures')
-  await openLine('security:maxFailures')
+  await boot(twoOrgs, '/o/acme/admin/security/settings')
+  const field = () =>
+    document.querySelector<HTMLInputElement>('[data-key="signin.maxFailures"] input:not([type="checkbox"])')
+  await revealSetting('signin.maxFailures')
+  await openLine('site:signin.maxFailures')
+  await customValue(document.querySelector('[data-key="signin.maxFailures"]'))
   await wait()
   await type(field()!, '12')
   await act(async () => {
     const idx = ((window.history.state as { idx?: number } | null)?.idx ?? 0) + 1
     // An entry of the router's own has a key.
-    window.history.pushState({ idx, key: 'globex' }, '', '/o/globex/admin/security')
+    window.history.pushState({ idx, key: 'globex' }, '', '/o/globex/admin/security/settings')
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
   })
   await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
